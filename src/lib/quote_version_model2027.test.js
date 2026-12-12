@@ -25,7 +25,7 @@ test('versión congelada fija etiqueta sin mutar borrador y verifica integridad/
  assert.equal(v.snapshot.cot.version,'V1');
  assert.deepEqual(v.snapshot.calc,calcCotizacion(v.snapshot.cot));
  assert.equal(verifyFrozenVersion2027(v).ok,true);
- assert.equal(Object.isFrozen(v),true); assert.equal(Object.isFrozen(v.snapshot),true);
+ assert.equal(Object.isFrozen(v),true); assert.equal(Object.isFrozen(v.snapshot),true); assert.equal(Object.isFrozen(v.states),true);
 });
 
 test('alteración simulada dispara alerta de integridad y conserva cálculo almacenado',()=>{

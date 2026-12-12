@@ -58,3 +58,28 @@ test('versionado nuevo solo está disponible para admin en demo',()=>{
   assert.equal(canUseQuoteVersions2027(emp,'demo'),false);
   assert.equal(canUseQuoteVersions2027(admin,'production'),false);
 });
+
+
+test('un número congelado nunca se reutiliza: siguiente = max+1 aunque exista hueco',async()=>{
+  let state={tables:{quote_versions:[
+    {quoteUid:'q-gap',number:1},{quoteUid:'q-gap',number:3}
+  ]},meta:{mailLog:[]}};
+  const store=createQuoteVersions2027({
+    runtime:'demo',getState:()=>state,setState:s=>{state=s;},
+    now:()=> '2027-01-05T00:00:00Z',uuidFactory:()=> 'q-gap'
+  });
+  const c=draft(); c.quoteUid='q-gap';
+  const r=await store.freeze(admin,{cot:c,buildPdf,config:{}});
+  assert.equal(r.data.number,4);
+});
+
+test('costos faltantes advierten pero no bloquean el congelamiento',async()=>{
+  const h=harness(),c=draft();
+  c.equipo=[{id:'eq-missing',productoId:'x',nombre:'Sin costo',usar:true,vis:true,costoConIVA:0,cnts:[1,0,0,0,0]}];
+  const r=await h.store.freeze(admin,{cot:c,buildPdf,config:{}});
+  assert.equal(r.ok,true);
+  assert.ok((r.data.snapshot.warnings.missingCosts||[]).length>0);
+  assert.equal(r.data.states.frozen,true);
+  assert.equal(r.data.states.authorization,'no_iniciada');
+  assert.equal(r.data.states.presented,false);
+});

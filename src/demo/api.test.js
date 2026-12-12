@@ -96,3 +96,15 @@ test('quote_versions: admin puede leer pero update/delete se rechazan como inmut
   const del=await sb.from('quote_versions').delete({count:'exact'});
   assert.equal(del.error?.message,'inmutable'); assert.equal(del.count,0);
 });
+
+
+test('quote_versions se recuperan profundamente congeladas en el almacenamiento demo',()=>{
+  resetDemoData(); setDemoProfile('demo-santiago');
+  const state=getDemoState(),v=state.tables.quote_versions[0];
+  assert.equal(Object.isFrozen(v),true);
+  assert.equal(Object.isFrozen(v.snapshot),true);
+  assert.equal(Object.isFrozen(v.states),true);
+  const original=v.note;
+  assert.throws(()=>{ v.note='mutado'; },TypeError);
+  assert.equal(v.note,original);
+});
