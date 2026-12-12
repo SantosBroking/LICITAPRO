@@ -22,4 +22,9 @@ test('empleado recibe workspace sanitizado',async()=>{
   const j=await r.json();
   assert.equal(j.ok,true);
   assert.equal(j.data.projects.length,4);
+  const p=j.data.projects.find(x=>x.id==='demo-broking-01');
+  const partida=p?.cotizacion?.partidas?.[0] || {};
+  assert.equal(partida.utilidadDeseada,undefined);
+  assert.equal(partida.utilidadPct,undefined);
+  assert.equal(p?.cotizacion?.retornos,undefined);
 });
