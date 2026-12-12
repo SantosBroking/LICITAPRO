@@ -11,7 +11,9 @@ import {
 } from './lib/attention2027.js';
 import { daysUntilAt } from './lib/date_alerts.js';
 import { PROJECT_GROUPS } from './lib/project_groups.js';
-import { COMMERCIAL_OPERATION_TYPES, classifyCommercial2027, commercialOperationType, nextCommercialKeyDate2027 } from './lib/commercial2027.js';
+import { COMMERCIAL_OPERATION_TYPES, classifyCommercial2027, commercialOperationType, nextCommercialKeyDate2027, mergeCommercialQuoteRows } from './lib/commercial2027.js';
+import { quoteStore2027, canUseStandaloneQuotes2027 } from './lib/quote_store2027.js';
+import QuoteWorkspace2027 from './views/QuoteWorkspace2027.js';
 import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
@@ -310,13 +312,54 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
   );
 }
 
-export function Commercial2027({ projects, vehicles, societyFilter, onNav, onUpdate, user }) {
+export function Commercial2027({ projects, allProjects, vehicles, companies, config, onSaveConfig, societyFilter, onNav, onUpdate, user }) {
   const isAdmin=user?.role==='admin';
+  const standaloneEnabled=canUseStandaloneQuotes2027(user);
   const tabs=isAdmin?['Oportunidades','Licitaciones','Cotizaciones']:['Oportunidades','Licitaciones'];
   const [tab,setTab]=useState('Oportunidades');
   const [typeFilter,setTypeFilter]=useState('Todos');
+  const [selected,setSelected]=useState(null);
+  const [standalone,setStandalone]=useState(()=>standaloneEnabled?(quoteStore2027.list(user).data||[]):[]);
   const {opportunities,tenders,projectQuotes}=classifyCommercial2027(projects||[],new Date());
   const visibleOpps=typeFilter==='Todos'?opportunities:opportunities.filter(p=>commercialOperationType(p)===typeFilter);
+  const visibleStandalone=(standalone||[]).filter(q=>{
+    if(!societyFilter||societyFilter==='Global') return true;
+    if(societyFilter==='Sin clasificar') return !q.sociedad;
+    return q.sociedad===societyFilter;
+  });
+  const quoteRows=mergeCommercialQuoteRows(projectQuotes,visibleStandalone);
+  const sourceProjects=allProjects||projects||[];
+  const refreshStandalone=()=>setStandalone(standaloneEnabled?(quoteStore2027.list(user).data||[]):[]);
+
+  const createStandalone=()=>{
+    const society=['BROKING','SATHRI'].includes(societyFilter)?societyFilter:'';
+    const r=quoteStore2027.create(user,{sociedad:society,clienteNombre:''});
+    if(!r.ok){alert(r.error);return;}
+    refreshStandalone();
+    setSelected({kind:'standalone',id:r.data.id});
+  };
+  const updateStandalone=(id,patch)=>{
+    const r=quoteStore2027.update(user,id,patch);
+    if(!r.ok){alert(r.error);return;}
+    refreshStandalone();
+  };
+  const linkStandalone=async(id,projectId)=>{
+    const p=sourceProjects.find(x=>x.id===projectId);
+    const r=quoteStore2027.linkToProject(user,id,p);
+    if(!r.ok){alert(r.error);return;}
+    await onUpdate(r.project);
+    refreshStandalone();
+    setSelected({kind:'project',id:r.project.id});
+  };
+
+  if(selected&&isAdmin){
+    const record=selected.kind==='standalone'?(standalone||[]).find(q=>q.id===selected.id):null;
+    const project=selected.kind==='project'?sourceProjects.find(p=>p.id===selected.id):null;
+    return h(QuoteWorkspace2027,{
+      kind:selected.kind,record,project,projects:sourceProjects,companies,config,user,onSaveConfig,onNav,
+      onUpdateProject:onUpdate,onUpdateStandalone:updateStandalone,onLink:linkStandalone,onBack:()=>setSelected(null)
+    });
+  }
 
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap',marginBottom:14}},
@@ -326,7 +369,8 @@ export function Commercial2027({ projects, vehicles, societyFilter, onNav, onUpd
       ),
       h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
         h('button',{onClick:()=>onNav('project_new','opportunity'),style:{minHeight:44}},'Nueva oportunidad'),
-        h('button',{onClick:()=>onNav('project_new','tender'),style:{minHeight:44}},'Nueva licitación')
+        h('button',{onClick:()=>onNav('project_new','tender'),style:{minHeight:44}},'Nueva licitación'),
+        isAdmin&&standaloneEnabled&&h('button',{className:'bp',onClick:createStandalone,style:{minHeight:44}},'Nueva cotización')
       )
     ),
     h('div',{style:{display:'flex',gap:6,borderBottom:'1px solid var(--b1)',marginBottom:14,overflowX:'auto'}},
@@ -352,18 +396,20 @@ export function Commercial2027({ projects, vehicles, societyFilter, onNav, onUpd
 
     isAdmin&&tab==='Cotizaciones'&&h('div',null,
       h('div',{className:'card',style:{marginBottom:12,padding:12,fontSize:11,color:'var(--t2)'}},
-        'Regla de presentación: una cotización de proyecto aparece si tiene folio o alguna partida activa con cantidad mayor que 0.'
+        'Regla de presentación: una cotización de proyecto aparece si tiene folio o alguna partida activa con cantidad mayor que 0. Las cotizaciones independientes solo existen en Preview hasta 003D.'
       ),
-      projectQuotes.length?h('div',{className:'card'},projectQuotes.map(q=>
-        h('button',{key:q.projectId,onClick:()=>onNav('project_detail',q.projectId,'cotizacion'),style:{width:'100%',textAlign:'left',padding:'10px 12px',minHeight:44,marginBottom:5}},
-          h('div',{style:{fontSize:12,fontWeight:600}},q.folio+' · '+q.projectName),
-          h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:3}},'Vinculada a: '+q.projectName)
-        )
-      )):h('div',{className:'card',style:{padding:18,color:'var(--t3)'}},'No hay cotizaciones visibles')
+      quoteRows.length?h('div',{className:'card'},quoteRows.map(q=>{
+        const linkedProject=q.kind==='standalone'&&q.projectId?sourceProjects.find(p=>p.id===q.projectId):null;
+        const title=q.kind==='standalone'?(q.clienteNombre||'Cliente sin nombre'):(q.projectName||q.projectId);
+        const status=q.kind==='standalone'?(q.projectId?'Vinculada a: '+(linkedProject?.name||q.projectId):'Independiente'):'Vinculada a: '+q.projectName;
+        return h('button',{key:q.key,onClick:()=>q.kind==='standalone'&&q.projectId?setSelected({kind:'project',id:q.projectId}):setSelected({kind:q.kind,id:q.kind==='standalone'?q.quoteId:q.projectId}),style:{width:'100%',textAlign:'left',padding:'10px 12px',minHeight:44,marginBottom:5}},
+          h('div',{style:{fontSize:12,fontWeight:600}},q.folio+' · '+title),
+          h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:3}},status+(q.society?' · '+q.society:''))
+        );
+      })):h('div',{className:'card',style:{padding:18,color:'var(--t3)'}},'No hay cotizaciones visibles')
     )
   );
 }
-
 export function Inventory2027({ vehicles, projects, onNav }) {
   const byId=new Map((projects||[]).map(p=>[p.id,p]));
   return h('div',null,
