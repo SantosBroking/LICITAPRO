@@ -18,6 +18,15 @@ function quote(folio,{tipo,marca,modelo,cantidad,costo,techo}) {
   return q;
 }
 
+function standaloneQuote(id,sociedad,clienteNombre,createdBy,partida) {
+  const cotizacion=newCotizacion();
+  const p=cotizacion.partidas[0];
+  Object.assign(p,{activo:true,tipo:partida.tipo,marca:partida.marca,modelo:partida.modelo,ano:new Date().getUTCFullYear()+1,version:'DEMO',cantidad:partida.cantidad,costoMSMS:partida.costo,utilidadDeseada:partida.utilidad});
+  cotizacion.fechaCotizacion=isoDay(0);
+  cotizacion.condicionesComerciales='Cotización independiente ficticia para Preview.';
+  return {id,sociedad,clienteNombre,clienteNotas:'Solo demostración',cotizacion,createdBy,createdAt:isoStamp(-2),updatedAt:isoStamp(-1),linkedProjectId:null,history:[]};
+}
+
 function project(id,name,company,extra={}) {
   return {
     id,name,dependencia:'Cliente ficticio',nivelGobierno:'',municipio:'Ciudad Demo',
@@ -144,17 +153,23 @@ export function createInitialDemoState() {
     );
   });
 
+  const standaloneQuotes=[
+    standaloneQuote('demo-standalone-broking','BROKING','Cliente independiente BROKING','santiago@demo.local',{tipo:'SUV demo',marca:'Marca Norte',modelo:'Q1',cantidad:2,costo:350000,utilidad:55000}),
+    standaloneQuote('demo-standalone-sathri','SATHRI','Cliente independiente SATHRI','thiago@demo.local',{tipo:'Sedán demo',marca:'Marca Centro',modelo:'Q2',cantidad:3,costo:245000,utilidad:42000}),
+  ];
+
   const config=clone(DEFAULT_CONFIG);
   config.proveedores=[]; config.equipo=[]; config.notif={...(config.notif||{}),lastReminderSent:isoDay(0).slice(0,7)};
 
   return {
-    version:3,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
+    version:4,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
     tables:{
       projects:projects.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       vehicles:vehicles.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,project_id:data.projectId,data,updated_at:isoStamp(0)})),
       companies:companies.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       config:[{user_id:DEMO_WORKSPACE_ID,data:config,updated_at:isoStamp(0)}],audit_log:[],project_financials:[],
-      user_profiles:DEMO_PROFILES.map(p=>({...p,created_at:isoStamp(-30)})),inbox_items:inboxItems
+      user_profiles:DEMO_PROFILES.map(p=>({...p,created_at:isoStamp(-30)})),inbox_items:inboxItems,
+      quotes_standalone:standaloneQuotes
     }
   };
 }

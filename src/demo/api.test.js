@@ -39,3 +39,21 @@ test('empleado ve Inbox creado por él o asignado a él, igual que producción',
   assert.ok(j.items.some(i=>i.assigned_to==='eduardo@demo.local'));
   assert.ok(j.items.every(i=>i.created_by==='eduardo@demo.local'||i.assigned_to==='eduardo@demo.local'));
 });
+
+
+test('quotes_standalone: empleado no recibe workspace ni acceso por cliente demo',async()=>{
+  resetDemoData(); setDemoProfile('demo-mauricio');
+  let r=await handleDemoApiRequest('/api/get-workspace-data');
+  let j=await r.json();
+  assert.equal(Object.prototype.hasOwnProperty.call(j.data,'quotes_standalone'),false);
+  const { createDemoClient }=await import('./client.js');
+  const sb=createDemoClient();
+  const sel=await sb.from('quotes_standalone').select('*');
+  assert.equal(sel.error?.message,'no autorizado');
+  assert.deepEqual(sel.data,[]);
+  assert.equal(sel.count,0);
+  const ins=await sb.from('quotes_standalone').insert({id:'forbidden'});
+  assert.equal(ins.error?.message,'no autorizado');
+  assert.equal(ins.count,0);
+  assert.equal(getDemoState().tables.quotes_standalone.some(q=>q.id==='forbidden'),false);
+});

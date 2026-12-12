@@ -38,6 +38,7 @@ jobs:
           node --check src/lib/project_groups.js
           node --check src/lib/dashboard_metrics.js
           node --check src/lib/commercial2027.js
+          node --check src/lib/quote_store2027.js
 
       - name: Verify all 10 serverless endpoints fail closed outside production
         run: |
