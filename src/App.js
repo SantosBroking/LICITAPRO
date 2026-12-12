@@ -147,6 +147,7 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [societyFilter, setSocietyFilter] = useState('Global');
+  const [projectNewPreset, setProjectNewPreset] = useState(null);
   const nav2027 = isNavigation2027Enabled(IS_DEMO, typeof localStorage !== 'undefined' ? localStorage : null);
   const activeMainNav = nav2027 ? NAV_2027_MAIN : NAV_ITEMS;
   const navItemsPermitidos = activeMainNav.filter(item => canView(item.id, user));
@@ -417,7 +418,9 @@ export default function App() {
       else if (tab) setProjTab(safeTab);
       setProjId(id); setView('project_detail'); // 'project_detail' permitido para ambos roles; el guard de pre-render valida projId
     } else if (dest === 'project_new') {
-      _lastProjId.current = null; setView('project_new');
+      _lastProjId.current = null;
+      setProjectNewPreset(id==='opportunity'?{tipoOperacion:''}:id==='tender'?{tipoOperacion:'Licitación pública'}:null);
+      setView('project_new');
     } else if (dest === 'save_vehicle') {
       handleSaveVehicle(id);
     } else if (dest === 'delete_vehicle') {
@@ -628,10 +631,10 @@ export default function App() {
       ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
     work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
-    commercial:      h(Commercial2027,{ projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    commercial:      h(Commercial2027,{ projects:listProjects, vehicles:listVehicles, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav }),
-    project_new:     h(ProjectForm,   { companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
+    project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
     companies:      h(Companies,     { companies, setCompanies, projects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),

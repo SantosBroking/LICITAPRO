@@ -289,9 +289,10 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   );
 }
 
-export function ProjectForm({ project, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
+export function ProjectForm({ project, initialValues, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
   const isE = !!project;
-  const [p, sP] = useState(project || { id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' });
+  const baseNew={ id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' };
+  const [p, sP] = useState(project || {...baseNew,...(initialValues||{})});
   const set = (k,v) => sP(prev=>({...prev,[k]:v}));
   const [basesMsg, setBasesMsg] = useState('');
   // ── Fase 1C: directorio de usuarios activos (user_profiles), reemplaza config.equipo ──
@@ -449,7 +450,7 @@ export function ProjectForm({ project, companies, config, onSave, onCancel, user
         // criterio que TIPOS_PROCEDIMIENTO/TIPOS_PRODUCTO (Inp no soporta
         // labels separadas del value, así que se usa el string legible
         // directamente como valor almacenado).
-        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'Licitación pública', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),
+        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),
         h(Inp, { label:'Nivel de gobierno', value:p.nivelGobierno, onChange:v=>set('nivelGobierno',v), options:[...DEPENDENCIAS_COMUNES,...(config?.customStatuses||[])] }),
         h(Inp, { label:'Dependencia (nombre)', value:p.dependencia, onChange:v=>set('dependencia',v), placeholder:'Dirección de Desarrollo Urbano…' }),
         h(Inp, { label:'Municipio / Ciudad', value:p.municipio||'', onChange:v=>set('municipio',v), placeholder:'Tultitlán, Tlalnepantla…' }),

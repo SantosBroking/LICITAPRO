@@ -11,6 +11,7 @@ import {
 } from './lib/attention2027.js';
 import { daysUntilAt } from './lib/date_alerts.js';
 import { PROJECT_GROUPS } from './lib/project_groups.js';
+import { COMMERCIAL_OPERATION_TYPES, classifyCommercial2027, commercialOperationType, nextCommercialKeyDate2027 } from './lib/commercial2027.js';
 import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
@@ -309,12 +310,57 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
   );
 }
 
-export function Commercial2027({ projects, vehicles, onNav, onUpdate, user }) {
+export function Commercial2027({ projects, vehicles, societyFilter, onNav, onUpdate, user }) {
+  const isAdmin=user?.role==='admin';
+  const tabs=isAdmin?['Oportunidades','Licitaciones','Cotizaciones']:['Oportunidades','Licitaciones'];
+  const [tab,setTab]=useState('Oportunidades');
+  const [typeFilter,setTypeFilter]=useState('Todos');
+  const {opportunities,tenders,projectQuotes}=classifyCommercial2027(projects||[],new Date());
+  const visibleOpps=typeFilter==='Todos'?opportunities:opportunities.filter(p=>commercialOperationType(p)===typeFilter);
+
   return h('div',null,
-    h('div',{className:'card',style:{marginBottom:14,padding:'12px 14px',fontSize:12,color:'var(--t2)'}},
-      'La base actual no contiene un campo fiable único para separar oportunidad, licitación y cotización. Se muestra la lista completa sin inventar clasificación.'
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap',marginBottom:14}},
+      h('div',null,
+        h('div',{className:'page-title'},'Comercial'),
+        h('div',{style:{fontSize:12,color:'var(--t2)',marginTop:3}},'Oportunidades, licitaciones y cotizaciones sin etapas artificiales · '+(societyFilter||'Global'))
+      ),
+      h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
+        h('button',{onClick:()=>onNav('project_new','opportunity'),style:{minHeight:44}},'Nueva oportunidad'),
+        h('button',{onClick:()=>onNav('project_new','tender'),style:{minHeight:44}},'Nueva licitación')
+      )
     ),
-    h(ProjectsList,{projects,vehicles,onNav,onUpdate,user})
+    h('div',{style:{display:'flex',gap:6,borderBottom:'1px solid var(--b1)',marginBottom:14,overflowX:'auto'}},
+      tabs.map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44,whiteSpace:'nowrap'}},x))
+    ),
+
+    tab==='Oportunidades'&&h('div',null,
+      h('div',{className:'card',style:{marginBottom:12,padding:12}},
+        h('label',{style:{fontSize:11,color:'var(--t2)'}},'Tipo de operación'),
+        h('select',{value:typeFilter,onChange:e=>setTypeFilter(e.target.value),style:{marginTop:5,maxWidth:260}},
+          ['Todos',...COMMERCIAL_OPERATION_TYPES].map(x=>h('option',{key:x,value:x},x))
+        )
+      ),
+      visibleOpps.length?h('div',{className:'card'},visibleOpps.map(p=>projectRow(p,onNav,commercialOperationType(p)+' · '+statusName(p.status)))):h('div',{className:'card',style:{padding:18,color:'var(--t3)'}},'Nada pendiente')
+    ),
+
+    tab==='Licitaciones'&&h('div',{className:'card'},
+      tenders.length?tenders.map(p=>{
+        const next=nextCommercialKeyDate2027(p,new Date());
+        return projectRow(p,onNav,(p.numLicitacion||'Sin número')+' · '+(next?(next.label+' '+next.date):'Sin fecha próxima')+' · '+statusName(p.status));
+      }):h('div',{style:{padding:18,color:'var(--t3)'}},'Nada pendiente')
+    ),
+
+    isAdmin&&tab==='Cotizaciones'&&h('div',null,
+      h('div',{className:'card',style:{marginBottom:12,padding:12,fontSize:11,color:'var(--t2)'}},
+        'Regla de presentación: una cotización de proyecto aparece si tiene folio o alguna partida activa con cantidad mayor que 0.'
+      ),
+      projectQuotes.length?h('div',{className:'card'},projectQuotes.map(q=>
+        h('button',{key:q.projectId,onClick:()=>onNav('project_detail',q.projectId,'cotizacion'),style:{width:'100%',textAlign:'left',padding:'10px 12px',minHeight:44,marginBottom:5}},
+          h('div',{style:{fontSize:12,fontWeight:600}},q.folio+' · '+q.projectName),
+          h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:3}},'Vinculada a: '+q.projectName)
+        )
+      )):h('div',{className:'card',style:{padding:18,color:'var(--t3)'}},'No hay cotizaciones visibles')
+    )
   );
 }
 
