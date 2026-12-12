@@ -21,10 +21,21 @@ test('empleado recibe workspace sanitizado',async()=>{
   const r=await handleDemoApiRequest('/api/get-workspace-data');
   const j=await r.json();
   assert.equal(j.ok,true);
-  assert.equal(j.data.projects.length,4);
+  assert.equal(j.data.projects.length,9);
   const p=j.data.projects.find(x=>x.id==='demo-broking-01');
   const partida=p?.cotizacion?.partidas?.[0] || {};
   assert.equal(partida.utilidadDeseada,undefined);
   assert.equal(partida.utilidadPct,undefined);
   assert.equal(p?.cotizacion?.retornos,undefined);
+});
+
+
+test('empleado ve Inbox creado por él o asignado a él, igual que producción',async()=>{
+  resetDemoData(); setDemoProfile('demo-eduardo');
+  const r=await handleDemoApiRequest('/api/inbox-list');
+  const j=await r.json();
+  assert.equal(j.ok,true);
+  assert.ok(j.items.some(i=>i.created_by==='eduardo@demo.local'));
+  assert.ok(j.items.some(i=>i.assigned_to==='eduardo@demo.local'));
+  assert.ok(j.items.every(i=>i.created_by==='eduardo@demo.local'||i.assigned_to==='eduardo@demo.local'));
 });
