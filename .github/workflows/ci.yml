@@ -51,7 +51,10 @@ jobs:
           }
           NODE
 
-      - name: Verify protected engine hashes
+      - name: Derive and verify protected engine hashes
         run: |
-          echo "edc4e64a6ff2eb0a4a4b52c10855ff9920a8cd2a89d72bbf1ce2c267c7d4e6  src/lib/calc.js" | sha256sum -c -
+          echo "SHA-256 calculados sobre los archivos byte-identicos al base f163c41:"
+          sha256sum src/lib/calc.js src/lib/commercial_breakdown.js
+          test "$(git hash-object src/lib/calc.js)" = "2db0afd60ad2b21d6a8d2bcda13a7751f066ff60"
+          test "$(git hash-object src/lib/commercial_breakdown.js)" = "611aa1d754476969cc75004f833603ee4dad9131"
           echo "bd7fe783f70fc3f436f4bb4e073588b09f0c166fa55dbd47bb9c3903b5133883  src/lib/commercial_breakdown.js" | sha256sum -c -
