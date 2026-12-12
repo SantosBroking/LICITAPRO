@@ -84,3 +84,18 @@ test('crear independiente deja proyectos idénticos, por lo que no entra a grupo
   h.store.create(admin,{sociedad:'BROKING'});
   assert.equal(JSON.stringify(h.getState().tables.projects),before);
 });
+
+
+test('quoteUid viaja intacto al vincular y history del borrador puede preservarse',()=>{
+  const h=harness(),created=h.store.create(admin,{sociedad:'BROKING'}).data;
+  created.cotizacion.quoteUid='44444444-4444-4444-8444-444444444444';
+  const discarded=[{action:'discarded_draft_before_restore',at:'2027-06-15T12:00:00Z'}];
+  h.store.update(admin,created.id,{cotizacion:created.cotizacion,history:discarded});
+  const p={id:'p',name:'Vacío',status:'prospecto',cotizacion:{}};
+  const linked=h.store.linkToProject(admin,created.id,p);
+  assert.equal(linked.ok,true);
+  assert.equal(linked.project.cotizacion.quoteUid,'44444444-4444-4444-8444-444444444444');
+  assert.equal(linked.quote.cotizacion.quoteUid,'44444444-4444-4444-8444-444444444444');
+  assert.ok(linked.quote.history.some(x=>x.action==='discarded_draft_before_restore'));
+  assert.ok(linked.quote.history.some(x=>x.action==='linked'));
+});

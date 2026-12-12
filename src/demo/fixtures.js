@@ -2,6 +2,7 @@
 import { newCotizacion } from '../lib/calc.js';
 import { DEFAULT_CONFIG } from '../lib/constants.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
+import { buildFrozenVersion2027 } from '../lib/quote_version_model2027.js';
 
 export const DEMO_WORKSPACE_ID='demo-workspace-lp2027';
 const DAY=86400000;
@@ -158,18 +159,80 @@ export function createInitialDemoState() {
     standaloneQuote('demo-standalone-sathri','SATHRI','Cliente independiente SATHRI','thiago@demo.local',{tipo:'Sedán demo',marca:'Marca Centro',modelo:'Q2',cantidad:3,costo:245000,utilidad:42000}),
   ];
 
+  // DEV-003B: identidad estable y versiones congeladas 100% ficticias.
+  const standaloneBroking=standaloneQuotes[0];
+  standaloneBroking.cotizacion.quoteUid='11111111-1111-4111-8111-111111111111';
+  standaloneBroking.cotizacion.equipo=[{
+    id:'eq-demo-versionado',productoId:'demo-catalog-versionado',nombre:'Equipo congelado original',
+    descripcion:'Descripción original al congelar',marca:'Demo',modelo:'OLD',usar:true,vis:true,
+    costoConIVA:11600,llevaIVA:true,cnts:[1,0,0,0,0],cantidadGlobal:0
+  }];
+
+  const companyAtFreeze={name:'BROKING',nombreComercial:'BROKING DEMO ORIGINAL',rfc:'BDE270101AA1',address:'Dirección original congelada'};
+  const catalogAtFreeze={id:'demo-catalog-versionado',cat:'Demo',nom:'Equipo congelado original',desc:'Descripción original al congelar',photo:'data:image/png;base64,T0xEX0ZPVE8=',vis:true,price:11600};
+  const frozenContext={
+    companyObj:clone(companyAtFreeze),
+    config:{empresa:{nombreComercial:'BROKING DEMO ORIGINAL'},customProducts:[clone(catalogAtFreeze)],kits:{}},
+    catalogEntries:[clone(catalogAtFreeze)]
+  };
+
+  const v1Cot=clone(standaloneBroking.cotizacion);
+  const standaloneV1=buildFrozenVersion2027({
+    cot:v1Cot,number:1,frozenAt:isoStamp(-6),frozenBy:'santiago@demo.local',basedOn:null,note:'Versión inicial demo',
+    pdfContext:frozenContext,
+    pdfClienteHtml:'<!DOCTYPE html><html><body><h1>V1 — BROKING DEMO ORIGINAL</h1><p>Equipo congelado original · OLD</p><p>Foto: OLD_FOTO</p></body></html>'
+  });
+
+  const v2Cot=clone(v1Cot);
+  v2Cot.basedOn=1;
+  v2Cot.partidas[0].cantidad=3;
+  v2Cot.condicionesComerciales='Condiciones congeladas V2 — escenario ficticio.';
+  const standaloneV2=buildFrozenVersion2027({
+    cot:v2Cot,number:2,frozenAt:isoStamp(-4),frozenBy:'santiago@demo.local',basedOn:1,note:'Ajuste de cantidad demo',
+    pdfContext:frozenContext,
+    pdfClienteHtml:'<!DOCTYPE html><html><body><h1>V2 — BROKING DEMO ORIGINAL</h1><p>Equipo congelado original · OLD</p><p>Foto: OLD_FOTO</p></body></html>'
+  });
+
+  // Borrador actual con cambios todavía no congelados.
+  standaloneBroking.cotizacion=clone(v2Cot);
+  standaloneBroking.cotizacion.version='BORRADOR';
+  standaloneBroking.cotizacion.partidas[0].cantidad=4;
+  standaloneBroking.cotizacion.condicionesComerciales='Cambio de borrador posterior a V2 — todavía no congelado.';
+  standaloneBroking.updatedAt=isoStamp(-1);
+
+  // Cotización vinculada a proyecto con V1 congelada.
+  broking.cotizacion.quoteUid='33333333-3333-4333-8333-333333333333';
+  const projectV1=buildFrozenVersion2027({
+    cot:broking.cotizacion,number:1,frozenAt:isoStamp(-3),frozenBy:'mau@demo.local',basedOn:null,note:'Versión de proyecto demo',
+    pdfContext:{companyObj:clone(companyAtFreeze),config:{empresa:{},customProducts:[],kits:{}},catalogEntries:[]},
+    pdfClienteHtml:'<!DOCTYPE html><html><body><h1>V1 — proyecto BROKING congelado</h1></body></html>'
+  });
+
+  const quoteVersions=[standaloneV1,standaloneV2,projectV1];
+
   const config=clone(DEFAULT_CONFIG);
+  // Estado VIVO posterior al congelamiento: deliberadamente distinto al snapshot.
+  config.customProducts=[{
+    id:'demo-catalog-versionado',cat:'Demo',nom:'Equipo vivo MODIFICADO',desc:'Descripción cambiada después de congelar',
+    photo:'data:image/png;base64,TkVXX0ZPVE8=',vis:true,price:99999
+  }];
   config.proveedores=[]; config.equipo=[]; config.notif={...(config.notif||{}),lastReminderSent:isoDay(0).slice(0,7)};
+  const brokingCompany=companies.find(c=>c.name==='BROKING');
+  if(brokingCompany){
+    brokingCompany.nombreComercial='BROKING DEMO VIVO MODIFICADO';
+    brokingCompany.address='Dirección viva cambiada después de congelar';
+  }
 
   return {
-    version:4,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
+    version:5,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
     tables:{
       projects:projects.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       vehicles:vehicles.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,project_id:data.projectId,data,updated_at:isoStamp(0)})),
       companies:companies.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       config:[{user_id:DEMO_WORKSPACE_ID,data:config,updated_at:isoStamp(0)}],audit_log:[],project_financials:[],
       user_profiles:DEMO_PROFILES.map(p=>({...p,created_at:isoStamp(-30)})),inbox_items:inboxItems,
-      quotes_standalone:standaloneQuotes
+      quotes_standalone:standaloneQuotes,
+      quote_versions:quoteVersions
     }
   };
 }

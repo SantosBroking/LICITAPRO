@@ -64,3 +64,35 @@ test('quotes_standalone: empleado no recibe workspace ni acceso por cliente demo
   assert.equal(getDemoState().tables.quotes_standalone.some(q=>q.id==='forbidden'),false);
   assert.ok(getDemoState().tables.quotes_standalone.some(q=>q.id==='demo-standalone-broking'));
 });
+
+
+test('quote_versions: empleado no recibe datos y RLS demo bloquea todas las operaciones',async()=>{
+  resetDemoData(); setDemoProfile('demo-mauricio');
+  let r=await handleDemoApiRequest('/api/get-workspace-data');
+  let j=await r.json();
+  assert.equal(Object.prototype.hasOwnProperty.call(j.data,'quote_versions'),false);
+  const { createDemoClient }=await import('./client.js');
+  const sb=createDemoClient();
+  for(const operation of ['select','insert','update','delete']){
+    let q=sb.from('quote_versions');
+    if(operation==='select') q=q.select('*');
+    if(operation==='insert') q=q.insert({quoteUid:'forbidden'});
+    if(operation==='update') q=q.update({note:'forbidden'});
+    if(operation==='delete') q=q.delete({count:'exact'});
+    const result=await q;
+    assert.equal(result.error?.message,'no autorizado',operation);
+    assert.equal(result.count,0,operation);
+  }
+});
+
+test('quote_versions: admin puede leer pero update/delete se rechazan como inmutables',async()=>{
+  resetDemoData(); setDemoProfile('demo-santiago');
+  const { createDemoClient }=await import('./client.js');
+  const sb=createDemoClient();
+  const sel=await sb.from('quote_versions').select('*');
+  assert.equal(sel.error,null); assert.equal(sel.data.length,3);
+  const upd=await sb.from('quote_versions').update({note:'alterado'});
+  assert.equal(upd.error?.message,'inmutable'); assert.equal(upd.count,0);
+  const del=await sb.from('quote_versions').delete({count:'exact'});
+  assert.equal(del.error?.message,'inmutable'); assert.equal(del.count,0);
+});

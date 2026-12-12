@@ -71,7 +71,7 @@ export function createQuoteStore2027({
       if(idx<0) return {ok:false,error:'cotización no encontrada',data:null};
       if(rows[idx].linkedProjectId) return {ok:false,error:'cotización vinculada — solo lectura',data:clone(rows[idx])};
       const allowed={};
-      for(const k of ['sociedad','clienteNombre','clienteNotas','cotizacion']) if(Object.prototype.hasOwnProperty.call(patch,k)) allowed[k]=patch[k];
+      for(const k of ['sociedad','clienteNombre','clienteNotas','cotizacion','history']) if(Object.prototype.hasOwnProperty.call(patch,k)) allowed[k]=patch[k];
       const updated={...rows[idx],...clone(allowed),updatedAt:now()};
       rows[idx]=clone(updated); setState(state);
       return {ok:true,data:clone(updated)};

@@ -68,3 +68,27 @@ test('CotizacionOperativa conserva el acceso existente del empleado sin campos e
   assert.equal(safe.retornos,undefined);
   assert.equal(safe.fianzas,undefined);
 });
+
+
+test('DEV-003B fixtures incluyen V1/V2 standalone, V1 proyecto y cambio vivo de catálogo/empresa sin alterar snapshots',()=>{
+  const state=createInitialDemoState();
+  const versions=state.tables.quote_versions||[];
+  assert.equal(versions.length,3);
+  const standalone=state.tables.quotes_standalone.find(q=>q.id==='demo-standalone-broking');
+  assert.equal(standalone.cotizacion.quoteUid,'11111111-1111-4111-8111-111111111111');
+  assert.equal(standalone.cotizacion.partidas[0].cantidad,4);
+  const sv=versions.filter(v=>v.quoteUid===standalone.cotizacion.quoteUid).sort((a,b)=>a.number-b.number);
+  assert.deepEqual(sv.map(v=>v.number),[1,2]);
+  assert.equal(sv[1].basedOn,1);
+  assert.equal(sv[1].snapshot.cot.partidas[0].cantidad,3);
+  assert.equal(sv[1].states.authorization,'no_iniciada');
+  assert.equal(sv[1].states.presented,false);
+  assert.match(sv[0].snapshot.pdfClienteHtml,/BROKING DEMO ORIGINAL/);
+  assert.doesNotMatch(sv[0].snapshot.pdfClienteHtml,/VIVO MODIFICADO/);
+  assert.equal(sv[0].snapshot.pdfContext.catalogEntries[0].nom,'Equipo congelado original');
+  assert.equal(state.tables.config[0].data.customProducts[0].nom,'Equipo vivo MODIFICADO');
+  assert.equal(state.tables.companies.find(r=>r.data.name==='BROKING').data.nombreComercial,'BROKING DEMO VIVO MODIFICADO');
+  const project=state.tables.projects.find(r=>r.id==='demo-broking-01').data;
+  const pv=versions.filter(v=>v.quoteUid===project.cotizacion.quoteUid);
+  assert.equal(pv.length,1); assert.equal(pv[0].number,1);
+});
