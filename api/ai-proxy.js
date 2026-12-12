@@ -12,6 +12,9 @@ const MAX_PAYLOAD_BYTES = 4 * 1024 * 1024; // 4MB, por debajo del límite real d
 // antes de llamar a Anthropic, y registra un log OBLIGATORIO (no opcional)
 // antes de cada llamada, usando SUPABASE_SERVICE_ROLE_KEY.
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   // ── Sesión: anon key + token del usuario ──

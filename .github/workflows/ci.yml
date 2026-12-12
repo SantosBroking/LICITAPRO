@@ -1,0 +1,57 @@
+name: LP 2027 isolated preview CI
+
+on:
+  push:
+    branches: [lp2027/dev-001]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@1e60f620b9541dceaf244f001e9c4a5d62a1b90c # v4.0.3
+        with:
+          node-version: '22'
+
+      - name: Existing deterministic tests
+        run: node --test src/lib/*.test.js
+
+      - name: Demo isolation tests
+        run: node --test src/demo/*.test.js
+
+      - name: Verify all 10 serverless endpoints fail closed outside production
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const expected = [
+            'admin-users.js','ai-proxy.js','get-workspace-data.js','inbox-create.js','inbox-list.js',
+            'inbox-update.js','monthly-email.js','save-company.js','save-project.js','send-email.js'
+          ];
+          const actual = fs.readdirSync('api').filter(x => x.endsWith('.js')).sort();
+          if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) {
+            throw new Error('El conjunto de funciones api/ cambió: ' + actual.join(', '));
+          }
+          const guard = "if (process.env.VERCEL_ENV !== 'production')";
+          const response = "return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });";
+          for (const file of expected) {
+            const src = fs.readFileSync('api/' + file,'utf8');
+            const handler = src.indexOf('module.exports = async function handler(req, res) {');
+            const guardAt = src.indexOf(guard, handler);
+            const secretAt = src.indexOf('process.env.', handler);
+            if (handler < 0 || guardAt < 0 || !src.includes(response)) throw new Error('Guard faltante: '+file);
+            if (secretAt >= 0 && guardAt > secretAt) throw new Error('Guard posterior a lectura de secreto: '+file);
+          }
+          NODE
+
+      - name: Verify protected engine hashes
+        run: |
+          echo "edc4e64a6ff2eb0a4a4b52c10855ff9920a8cd2a89d72bbf1ce2c267c7d4e6  src/lib/calc.js" | sha256sum -c -
+          echo "bd7fe783f70fc3f436f4bb4e073588b09f0c166fa55dbd47bb9c3903b5133883  src/lib/commercial_breakdown.js" | sha256sum -c -

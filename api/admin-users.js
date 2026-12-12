@@ -8,6 +8,9 @@ const ACCIONES_PERMITIDAS = ['list', 'update'];
 // nunca expuesta al cliente ni regresada en ninguna respuesta. Sin política
 // de UPDATE directa en user_profiles a propósito (decisión de diseño).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   // ── Sesión real ──

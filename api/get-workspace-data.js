@@ -15,6 +15,9 @@ const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
 // Supabase Auth -> perfil en user_profiles -> solo entonces se consulta con
 // SUPABASE_SERVICE_ROLE_KEY (nunca expuesta al cliente).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'GET') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   // ── Sesión real ──

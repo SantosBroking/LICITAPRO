@@ -16,6 +16,8 @@ import { ProjectsList, ProjectForm, ProjectDetail } from './views/Projects.js';
 import { Reports, Settings, AuditLogView } from './views/Admin.js';
 import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
+import { IS_DEMO } from './lib/runtime.js';
+import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -145,6 +147,15 @@ export default function App() {
   window._lpGetUID = getUID;
   const isAdmin = getPermissions(user).isAdmin;
   const userName = user?.name || user?.email?.split('@')[0] || 'Usuario';
+  const activeDemoProfile = IS_DEMO ? getActiveDemoProfile() : null;
+  const changeDemoProfile = (id) => {
+    setDemoProfile(id);
+    window.location.reload();
+  };
+  const resetPreviewData = () => {
+    resetDemoData();
+    window.location.reload();
+  };
 
   const reloadData = async () => {
     try {
@@ -597,10 +608,28 @@ export default function App() {
   })[effectiveView] || h(Dashboard, { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, companies, onNav:nav, onUpdate:upProject });
 
 
-  return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)' } },
+  return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)', paddingTop:IS_DEMO?42:0 } },
+
+    IS_DEMO && h('div', { style:{
+      position:'fixed', top:0, left:0, right:0, minHeight:42, zIndex:500,
+      display:'flex', alignItems:'center', justifyContent:'space-between', gap:12,
+      padding:'6px 14px', background:'#fff7ed', borderBottom:'1px solid #fdba74',
+      color:'#9a3412', fontSize:12, fontWeight:600, flexWrap:'wrap'
+    } },
+      h('div', null, 'PREVIEW AISLADO — DATOS FICTICIOS — SIN CONEXIÓN A PRODUCCIÓN'),
+      h('div', { style:{ display:'flex', alignItems:'center', gap:8, fontWeight:400 } },
+        h('label', { style:{ display:'flex', alignItems:'center', gap:6, whiteSpace:'nowrap' } },
+          'Perfil',
+          h('select', { value:activeDemoProfile?.id||'', onChange:e=>changeDemoProfile(e.target.value), style:{ width:'auto', minWidth:130, padding:'4px 8px', fontSize:12 } },
+            DEMO_PROFILES.map(p=>h('option',{ key:p.id, value:p.id }, p.name+' — '+(p.role==='admin'?'Admin':'Empleado')))
+          )
+        ),
+        h('button', { onClick:resetPreviewData, style:{ padding:'4px 9px', fontSize:12 } }, 'Reiniciar datos')
+      )
+    ),
 
     // Sidebar desktop
-    h('aside', { className:'sidebar' },
+    h('aside', { className:'sidebar', style:IS_DEMO?{top:42}:undefined },
       h('div', { className:'sidebar-logo' },
         h('div', { className:'sidebar-brand' }, 'LICITAPRO'),
         h('div', { className:'sidebar-name' }, 'LicitaPro'),
@@ -616,12 +645,12 @@ export default function App() {
       ),
       h('div', { className:'sidebar-footer' },
         h('div', { className:'sidebar-email' }, user.email),
-        h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
+        IS_DEMO ? h('div', { style:{ fontSize:11, color:'var(--t3)' } }, 'Perfil demo — usa el selector superior') : h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
       ),
     ),
 
     // Header móvil
-    h('div', { className:'mobile-header' },
+    h('div', { className:'mobile-header', style:IS_DEMO?{top:42}:undefined },
       h('button', { onClick:()=>setMobileMenuOpen(true), style:{ border:'none', background:'transparent', fontSize:22, cursor:'pointer', padding:'4px 6px' } }, '☰'),
       h('div', { className:'mobile-header-title' }, 'LicitaPro'),
       h('button', { className:'bp', onClick:()=>nav('project_new'), style:{ fontSize:12, padding:'6px 12px' } }, '+ Nuevo'),
@@ -644,7 +673,7 @@ export default function App() {
         }),
         h('div', { style:{ marginTop:20, paddingTop:16, borderTop:'1px solid var(--b1)' } },
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:8 } }, user.email),
-          h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
+          IS_DEMO ? h('div', { style:{ fontSize:11, color:'var(--t3)' } }, 'Perfil demo — usa el selector superior') : h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
         ),
       ),
     ),

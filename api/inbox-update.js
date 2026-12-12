@@ -32,6 +32,9 @@ const ESTATUS_VALIDOS = ['pendiente', 'en_revision', 'aprobado', 'rechazado', 'c
 //      cerrar:true para también fijar status:'cerrado' en la misma
 //      escritura atómica (evita un estado intermedio inconsistente).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');

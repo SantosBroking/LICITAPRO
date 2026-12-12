@@ -43,6 +43,9 @@ const CAMPOS_DATA_PERMITIDOS = [
 // referencia (ids/folio/nombre) -- NUNCA se acepta un snapshot completo de
 // proyecto (misma lección aprendida de firmas[].proyecto en Fase 2E).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');

@@ -1,5 +1,8 @@
 // supabase.js — Supabase para datos y Auth real (Fase 0B)
 import { createClient } from '@supabase/supabase-js';
+import { IS_PRODUCTION, IS_DEMO } from './runtime.js';
+import { createDemoClient } from '../demo/client.js';
+import { installDemoNetworkGuard } from '../demo/network_guard.js';
 
 const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
@@ -7,10 +10,14 @@ const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 // Cliente Supabase — Auth real habilitado (persistencia de sesión + refresco de token).
 // persistSession/autoRefreshToken en true es indispensable para que el login
 // real de Supabase Auth mantenga la sesión entre recargas de página.
-export const sb = createClient(SUPA_URL, SUPA_KEY, {
+const realClient = IS_PRODUCTION ? createClient(SUPA_URL, SUPA_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
-});
-window.__sb = sb; // diagnóstico
+}) : null;
+export const sb = IS_PRODUCTION ? realClient : createDemoClient();
+if (typeof window !== 'undefined') {
+  window.__sb = sb; // diagnóstico
+  if (IS_DEMO) installDemoNetworkGuard();
+}
 
 // ── Compatibilidad temporal con el modelo de datos actual (Fase 0B) ────
 // Todo usuario autenticado real sigue leyendo/escribiendo bajo este mismo
