@@ -27,6 +27,12 @@ jobs:
       - name: Demo isolation tests
         run: node --test src/demo/*.test.js
 
+      - name: Parse browser entrypoints
+        run: |
+          node --check src/App.js
+          node --check src/ui2027.js
+          node --check src/lib/navigation2027.js
+
       - name: Verify all 10 serverless endpoints fail closed outside production
         run: |
           node --input-type=module <<'NODE'
