@@ -121,7 +121,7 @@ function htmlToPdfBase64(html, filename) {
   });
 }
 
-function openPrint(html, title) {
+export function openPrint(html, title) {
   // Overlay in-app con generación de PDF propia (sin encabezado/pie del navegador)
   const prev = document.getElementById('lp-print-overlay');
   if (prev) prev.remove();
@@ -204,7 +204,7 @@ const fmtDate = d => {
 // datos viven exclusivamente en printResumenInterno (admin-only por uso).
 // Si en el futuro se agrega una sección nueva aquí, verificar primero que no
 // filtre ninguna cifra de costo/utilidad/margen internos.
-export async function printCotizacionCliente({ project, cot, calc, config, companyObj }) {
+export async function buildCotizacionClienteHTML({ project, cot, calc, config, companyObj }) {
   // Datos del encabezado: priorizar la empresa del proyecto (si tiene datos), si no usar la config general
   const cfgEmp = config?.empresa || {};
   const emp = companyObj && companyObj.name ? {
@@ -723,7 +723,13 @@ ${(cot.condicionesLista||[]).length > 0 ? `<div style="background:#f6f6f4;paddin
   // "Cotizacion_{FOLIO}.pdf" de forma consistente.
   const folioParaArchivo = cot.folio || (project.folioProyecto ? project.folioProyecto + '-COT-01' : '');
   const nombreArchivo = ('Cotizacion ' + (folioParaArchivo || project.name || '')).trim() || 'Cotizacion';
-  openPrint(html, nombreArchivo);
+  return { html, nombreArchivo };
+}
+
+export async function printCotizacionCliente(args) {
+  const built = await buildCotizacionClienteHTML(args);
+  if (!built) return;
+  openPrint(built.html, built.nombreArchivo);
 }
 
 // ══════════════════════════════════════════════════════════════
