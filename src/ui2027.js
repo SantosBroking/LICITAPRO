@@ -1,17 +1,23 @@
-// LP-2027-DEV-002 — superficies de lectura 2027; no crean estado de negocio paralelo.
+// LP-2027-DEV-002 iteración 2 — Inicio y Mi trabajo consumen la misma capa attention2027.
 import { h, useState } from './lib/core.js';
 import { ProjectsList } from './views/Projects.js';
 import Dashboard from './views/Dashboard.js';
 import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
-import { FINAL_STATUS, STATUSES } from './lib/constants.js';
-import { projectSociety } from './lib/navigation2027.js';
+import { STATUSES } from './lib/constants.js';
+import { projectSociety, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import {
-  filterSignalsBySociety, signalBelongsToPerson, selectUserDecisions, sortSignals
+  filterSignalsBySociety, orderSignalsForLens, buildWorkQueue2027, filterWorkItemsBySociety, WORK_BUCKETS
 } from './lib/attention2027.js';
 import { daysUntilAt } from './lib/date_alerts.js';
+import { PROJECT_GROUPS } from './lib/project_groups.js';
+import { getDashboardMetrics } from './lib/dashboard_metrics.js';
+import { fmt } from './lib/utils.js';
+import { Badge } from './ui/primitives.js';
 
-const LENSES=['Dirección','Finanzas','Operación','Mis asuntos'];
+const LENSES=['Dirección','Finanzas','Comercial','Operación'];
+const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
+const DATE_FIELDS=[['Aclaraciones','fechaAclaraciones'],['Propuesta','fechaPropuesta'],['Fallo','fechaFallo']];
 
 function useLens(user,profiles) {
   const profile=(profiles||[]).find(p=>p.id===user?.id||p.email===user?.email);
@@ -31,156 +37,228 @@ function useLens(user,profiles) {
 function LensPicker({lens,onChange}) {
   return h('label',{style:{display:'flex',alignItems:'center',gap:6,fontSize:11,color:'var(--t2)'}},
     'Lente',
-    h('select',{value:lens,onChange:e=>onChange(e.target.value),style:{width:'auto',padding:'5px 8px',fontSize:12}},
+    h('select',{value:lens,onChange:e=>onChange(e.target.value),style:{width:'auto',padding:'7px 9px',fontSize:12,minHeight:36}},
       LENSES.map(x=>h('option',{key:x,value:x},x))
     )
   );
 }
 
-function openSignal(s,onNav) {
-  if(!s?.action) return;
-  if(s.action.view==='project_detail') onNav('project_detail',s.action.projId||s.projectId,s.action.projTab);
-  else onNav(s.action.view,s.action.projId);
+function openAction(item,onNav) {
+  const a=item?.action;
+  if(!a) return;
+  if(a.view==='project_detail') onNav('project_detail',a.projId||item.projectId,a.projTab);
+  else onNav(a.view,a.projId);
 }
 
-function SignalRows({items,onNav,onDismissDate,empty='Nada pendiente',readOnly=false}) {
-  if(!(items||[]).length) return h('div',{style:{padding:'12px 0',fontSize:12,color:'var(--t3)'}},empty);
-  return h('div',{style:{display:'flex',flexDirection:'column',gap:7}},
-    items.map(s=>h('div',{key:s.id,style:{display:'flex',gap:10,alignItems:'flex-start',padding:'9px 10px',border:'1px solid var(--b2)',borderRadius:8,background:'var(--bg1)'}},
-      h('button',{onClick:()=>openSignal(s,onNav),style:{flex:1,textAlign:'left',padding:0,border:'none',background:'transparent',cursor:'pointer',minWidth:0}},
-        h('div',{style:{fontSize:12,fontWeight:600}},s.title),
-        h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:3,lineHeight:1.35}},s.cause),
-        s.waitingOn&&h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Espera de: '+s.waitingOn)
+function fmtDate(v){
+  if(!v) return '';
+  try { return new Date(v).toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}); }
+  catch(e){ return String(v); }
+}
+
+function MetaLine({item,showBucket=false}) {
+  const parts=[];
+  if(showBucket&&item.bucket) parts.push(item.bucket);
+  if(item.society) parts.push(item.society);
+  else if(item.society===null) parts.push('Sin clasificar');
+  if(item.since) parts.push('Desde '+fmtDate(item.since));
+  if(item.dueDate) parts.push('Límite '+fmtDate(item.dueDate));
+  return parts.length?h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4,lineHeight:1.4}},parts.join(' · ')):null;
+}
+
+function SignalRows({items,onNav,onDismissDate,empty='Nada pendiente',readOnly=false,showBucket=false}) {
+  if(!(items||[]).length) return h('div',{style:{padding:'10px 0',fontSize:12,color:'var(--t3)'}},empty);
+  return h('div',{style:{display:'flex',flexDirection:'column',gap:6}},
+    items.map(s=>h('div',{key:s.id||s.key,style:{display:'flex',gap:8,alignItems:'stretch',padding:'8px 10px',border:'1px solid var(--b2)',borderRadius:'var(--r)',background:'var(--bg1)',minWidth:0}},
+      h('button',{onClick:()=>openAction(s,onNav),style:{flex:1,textAlign:'left',padding:'2px 0',border:'none',background:'transparent',cursor:'pointer',minWidth:0,minHeight:44}},
+        h('div',{style:{fontSize:12,fontWeight:600,lineHeight:1.3}},s.title),
+        h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:3,lineHeight:1.4}},s.cause),
+        s.waitingOn&&h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Espera de: '+s.waitingOn),
+        h(MetaLine,{item:s,showBucket})
       ),
       !readOnly && onDismissDate && s.source?.type==='project_date' &&
-        h('button',{title:'Descartar alerta de fecha',onClick:()=>onDismissDate(s),style:{padding:'2px 7px',fontSize:12}},'✕')
+        h('button',{title:'Descartar alerta de fecha',onClick:()=>onDismissDate(s),style:{padding:'0 10px',fontSize:13,minWidth:44,minHeight:44}},'✕')
     ))
   );
 }
 
-function Section({title,children,sub}) {
-  return h('div',{className:'card',style:{marginBottom:14}},
-    h('div',{style:{fontSize:14,fontWeight:600,marginBottom:sub?3:10}},title),
-    sub&&h('div',{style:{fontSize:11,color:'var(--t3)',marginBottom:10}},sub),
+function Section({title,children,sub,open=true}) {
+  return h('details',{className:'card',open,style:{marginBottom:12}},
+    h('summary',{style:{cursor:'pointer',fontSize:14,fontWeight:600,minHeight:44,display:'flex',alignItems:'center'}},title),
+    sub&&h('div',{style:{fontSize:11,color:'var(--t3)',margin:'0 0 10px',lineHeight:1.45}},sub),
     children
   );
 }
 
-function lensSignals(signals,lens,user) {
-  const list=signals||[];
-  if(lens==='Mis asuntos') return list.filter(s=>signalBelongsToPerson(s,user)||s.kind==='decision');
-  if(lens==='Finanzas') return list.filter(s=>['decision','authorization','finance_followup'].includes(s.kind));
-  if(lens==='Operación') return list.filter(s=>['date_alert','doc_health','company_doc','stalled'].includes(s.kind));
-  return list;
+function statusName(id){return STATUSES.find(s=>s.id===id)?.label||id||'Sin estatus';}
+
+function nextKeyDate(project,now) {
+  const options=DATE_FIELDS.map(([label,field])=>({label,date:project?.[field],days:project?.[field]?daysUntilAt(project[field],now):null}))
+    .filter(x=>x.date&&x.days!==null&&x.days>=0)
+    .sort((a,b)=>a.days-b.days);
+  return options[0]||null;
 }
 
-function stageCounts(projects) {
-  const m={};
-  (projects||[]).filter(p=>!FINAL_STATUS.includes(p.status)).forEach(p=>{m[p.status]=(m[p.status]||0)+1;});
-  return m;
+function projectRow(p,onNav,extra) {
+  return h('button',{key:p.id,onClick:()=>onNav('project_detail',p.id,'resumen'),style:{width:'100%',textAlign:'left',padding:'9px 10px',minHeight:44,marginBottom:5}},
+    h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}},
+      h('span',{style:{fontSize:12,fontWeight:600,minWidth:0}},p.name||p.id),
+      h(Badge,{statusId:p.status})
+    ),
+    extra&&h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4,lineHeight:1.4}},extra)
+  );
 }
+
+function scopeKey(label){return label==='Sin clasificar'?null:label;}
 
 export function Home2027({projects,vehicles,classicProjects,classicVehicles,companies,user,attention,profiles,societyFilter,onNav,onUpdateProject}) {
   const [classic,setClassic]=useState(false);
   const [lens,setLens]=useLens(user,profiles);
   const [focus,setFocus]=useState(null);
-  const isAdmin=user?.role==='admin';
-  const scope=arr=>filterSignalsBySociety(arr||[],societyFilter);
-  const scopedAll=scope(attention?.signals||[]);
-  const top=sortSignals(lensSignals(scopedAll,lens,user)).slice(0,10);
-  const dates=scope([...(attention?.dates||[]),...(attention?.companyDocs||[])]);
-  const decisions=scope(attention?.decisions||[]);
-  const auths=scope(attention?.authorizations||[]);
-  const stalled=scope(attention?.stalled||[]);
-  const now=new Date();
+  const isAdmin=user?.role==='admin',now=new Date();
+  const scopedProjects=filterProjectsBySociety(projects||[],societyFilter);
+  const scopedVehicles=filterVehiclesBySociety(vehicles||[],projects||[],societyFilter);
+  const scopeSignals=arr=>filterSignalsBySociety(arr||[],societyFilter);
+  const decisions=orderSignalsForLens(scopeSignals(attention?.decisions||[]),lens,user,now);
+  const auths=isAdmin?orderSignalsForLens(scopeSignals(attention?.authorizations||[]),lens,user,now):[];
+  const stalled=orderSignalsForLens(scopeSignals(attention?.stalled||[]),lens,user,now);
+  const commitments=orderSignalsForLens(scopeSignals([...(attention?.dates||[]),...(attention?.companyDocs||[])]),lens,user,now);
 
   const dismissDate=s=>{
     const p=(projects||[]).find(x=>x.id===s.projectId);
     if(!p||s.source?.type!=='project_date') return;
-    const key=s.source.ref;
-    const current=p.alertasDescartadas||[];
+    const key=s.source.ref,current=p.alertasDescartadas||[];
     if(current.includes(key)) return;
     onUpdateProject&&onUpdateProject({...p,alertasDescartadas:[...current,key]});
   };
 
   if(classic) return h('div',null,
-    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,gap:8}},
-      h('button',{onClick:()=>setClassic(false),style:{fontSize:12}},'← Inicio 2027'),
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,gap:8,flexWrap:'wrap'}},
+      h('button',{onClick:()=>setClassic(false),style:{fontSize:12,minHeight:44}},'← Inicio 2027'),
       h(LensPicker,{lens,onChange:setLens})
     ),
     h(Dashboard,{projects:classicProjects,vehicles:classicVehicles,companies,onNav,onUpdate:onUpdateProject})
   );
 
-  const groups=[
-    {key:'BROKING',label:'BROKING'},
-    {key:'SATHRI',label:'SATHRI'}
-  ];
-  if(isAdmin&&(projects||[]).some(p=>projectSociety(p)===null)) groups.push({key:null,label:'Sin clasificar'});
-  const visibleGroups=societyFilter==='Global'?groups:groups.filter(g=>g.key===societyFilter);
+  const societyCards=societyFilter==='Global'
+    ? ['BROKING','SATHRI',...(isAdmin&&(projects||[]).some(p=>projectSociety(p)===null)?['Sin clasificar']:[])]
+    : [societyFilter];
 
-  const cardFor=g=>{
-    const ps=(projects||[]).filter(p=>projectSociety(p)===g.key&&!FINAL_STATUS.includes(p.status));
-    const sc=stageCounts(ps);
-    const sig=(attention?.signals||[]).filter(s=>s.society===g.key);
-    const due=[...(attention?.dates||[]),...(attention?.companyDocs||[])].filter(s=>s.society===g.key);
-    const st=(attention?.stalled||[]).filter(s=>s.society===g.key);
-    const au=(attention?.authorizations||[]).filter(s=>s.society===g.key);
-    const setSignalFocus=(title,items)=>setFocus({title,items,type:'signals'});
-    return h('div',{key:g.label,className:'card',style:{minWidth:0}},
-      h('div',{style:{fontSize:15,fontWeight:700,marginBottom:10}},g.label),
-      h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:5}},'PROYECTOS ACTIVOS POR ETAPA'),
-      Object.keys(sc).length?h('div',{style:{display:'flex',gap:5,flexWrap:'wrap',marginBottom:12}},
-        Object.entries(sc).map(([status,n])=>{
-          const label=STATUSES.find(x=>x.id===status)?.label||status;
-          return h('button',{key:status,onClick:()=>setFocus({title:g.label+' — '+label,items:ps.filter(p=>p.status===status),type:'projects'}),style:{fontSize:10,padding:'3px 7px'}},label+' '+n);
-        })
-      ):h('div',{style:{fontSize:11,color:'var(--t3)',marginBottom:12}},'Nada pendiente'),
-      h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:6}},
-        h('button',{onClick:()=>setSignalFocus(g.label+' — Requieren atención',sig),style:{fontSize:11,padding:8,textAlign:'left'}},'Atención ',h('strong',null,sig.length)),
-        h('button',{onClick:()=>setSignalFocus(g.label+' — Vencimientos',due),style:{fontSize:11,padding:8,textAlign:'left'}},'Vencimientos ',h('strong',null,due.length)),
-        h('button',{onClick:()=>setSignalFocus(g.label+' — Detenidas',st),style:{fontSize:11,padding:8,textAlign:'left'}},'Detenidas ',h('strong',null,st.length)),
-        isAdmin
-          ? h('button',{onClick:()=>setSignalFocus(g.label+' — Esperan autorización',au),style:{fontSize:11,padding:8,textAlign:'left'}},'Autorización ',h('strong',null,au.length))
-          : h('div',{style:{fontSize:10,padding:8,color:'var(--t3)',border:'1px solid var(--b2)',borderRadius:6}},'Autorización: según rol')
-      )
-    );
-  };
+  const situation=h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:8}},
+    societyCards.map(label=>{
+      const key=scopeKey(label);
+      const ps=(projects||[]).filter(p=>projectSociety(p)===key);
+      const work=(attention?.work?.items||[]).filter(i=>i.society===key);
+      const groups=[
+        ['Proyecciones','proyecciones'],['Nuestros','nuestros'],['Cerradas','cerradas']
+      ];
+      return h('div',{key:label,style:{border:'1px solid var(--b2)',borderRadius:'var(--r)',padding:10,minWidth:0}},
+        h('div',{style:{fontSize:13,fontWeight:700,marginBottom:8}},label),
+        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:5}},
+          groups.map(([name,g])=>h('button',{key:g,onClick:()=>setFocus({title:label+' — '+name,items:ps.filter(p=>PROJECT_GROUPS[g].includes(p.status))}),style:{padding:8,textAlign:'left',minHeight:44,fontSize:10}},
+            name,h('div',{style:{fontSize:18,fontWeight:700,marginTop:2}},String(ps.filter(p=>PROJECT_GROUPS[g].includes(p.status)).length))
+          )),
+          h('button',{onClick:()=>onNav('work'),style:{padding:8,textAlign:'left',minHeight:44,fontSize:10}},
+            'Mi trabajo',h('div',{style:{fontSize:18,fontWeight:700,marginTop:2}},String(work.length))
+          )
+        )
+      );
+    })
+  );
+
+  const opportunities=scopedProjects.filter(p=>PROJECT_GROUPS.proyecciones.includes(p.status));
+  const opportunityGroups={};
+  opportunities.forEach(p=>{
+    const type=(typeof p.tipoOperacion==='string'&&p.tipoOperacion.trim())?p.tipoOperacion.trim():'Sin tipo';
+    if(!opportunityGroups[type]) opportunityGroups[type]=[];
+    opportunityGroups[type].push(p);
+  });
+
+  const awarded=scopedProjects.filter(p=>AWARDED_STATUSES.has(p.status));
+  const deliveryRows=awarded.map(p=>{
+    const vs=scopedVehicles.filter(v=>v.projectId===p.id);
+    const pending=vs.filter(v=>!v.actaEntrega?.fechaEntrega).length;
+    return {project:p,total:vs.length,pending};
+  });
+  const deliveryPending=deliveryRows.filter(x=>x.pending>0);
 
   const dueBuckets={
-    'Vencido':dates.filter(s=>s.dueDate&&daysUntilAt(s.dueDate,now)<0),
-    '7 días':dates.filter(s=>{const d=s.dueDate?daysUntilAt(s.dueDate,now):null;return d!==null&&d>=0&&d<=7;}),
-    '30 días':dates.filter(s=>{const d=s.dueDate?daysUntilAt(s.dueDate,now):null;return d!==null&&d>7&&d<=30;})
+    'Vencido':commitments.filter(s=>s.dueDate&&daysUntilAt(s.dueDate,now)<0),
+    '7 días':commitments.filter(s=>{const d=s.dueDate?daysUntilAt(s.dueDate,now):null;return d!==null&&d>=0&&d<=7;}),
+    '30 días':commitments.filter(s=>{const d=s.dueDate?daysUntilAt(s.dueDate,now):null;return d!==null&&d>7&&d<=30;})
   };
+
+  const metrics=isAdmin?getDashboardMetrics(scopedProjects,scopedVehicles):null;
 
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap',marginBottom:14}},
-      h('div',null,h('div',{className:'page-title'},'Inicio'),h('div',{style:{fontSize:12,color:'var(--t2)',marginTop:3}},'Qué requiere atención, decisión o seguimiento ahora.')),
-      h('div',{style:{display:'flex',gap:8,alignItems:'center'}},h(LensPicker,{lens,onChange:setLens}),h('button',{onClick:()=>setClassic(true),style:{fontSize:11}},'Vista clásica'))
+      h('div',null,h('div',{className:'page-title'},'Inicio'),h('div',{style:{fontSize:12,color:'var(--t2)',marginTop:3}},'Dirección y operación sobre datos existentes. La lente ordena prioridades; nunca oculta asuntos.')),
+      h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h(LensPicker,{lens,onChange:setLens}),h('button',{onClick:()=>setClassic(true),style:{fontSize:11,minHeight:44}},'Vista clásica'))
     ),
-    h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginBottom:14}},visibleGroups.map(cardFor)),
-    focus&&h(Section,{title:focus.title},focus.type==='projects'
-      ? ((societyFilter==='Global'?focus.items:focus.items.filter(p=>projectSociety(p)===societyFilter)).length?h('div',{style:{display:'flex',flexDirection:'column',gap:6}},(societyFilter==='Global'?focus.items:focus.items.filter(p=>projectSociety(p)===societyFilter)).map(p=>h('button',{key:p.id,onClick:()=>onNav('project_detail',p.id),style:{textAlign:'left',padding:'8px 10px'}},p.name||p.id))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente'))
-      : h(SignalRows,{items:scope(focus.items),onNav,onDismissDate:dismissDate})
-    ),
-    h(Section,{title:'Requieren atención',sub:'Las 10 señales principales para la lente '+lens+'.'},h(SignalRows,{items:top,onNav,onDismissDate:dismissDate})),
-    h(Section,{title:'Decisiones que debes tomar'},h(SignalRows,{items:decisions,onNav})),
-    isAdmin&&h(Section,{title:'Esperan autorización'},h(SignalRows,{items:auths,onNav})),
-    h(Section,{title:'Próximos vencimientos'},
-      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}},
-        Object.entries(dueBuckets).map(([label,items])=>h('div',{key:label},
-          h('div',{style:{fontSize:11,fontWeight:700,marginBottom:6}},label+' · '+items.length),
-          h(SignalRows,{items,onNav,onDismissDate:dismissDate})
-        ))
+
+    h(Section,{title:'1. Situación general'},situation),
+    focus&&h(Section,{title:focus.title},(focus.items||[]).length?h('div',null,focus.items.map(p=>projectRow(p,onNav))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente')),
+
+    h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))',gap:12,alignItems:'start'}},
+      h('div',null,
+        h(Section,{title:'2. Oportunidades y licitaciones',sub:'Clasificación por tipoOperacion existente; un valor ausente permanece “Sin tipo”.'},
+          Object.keys(opportunityGroups).length?h('div',null,Object.entries(opportunityGroups).map(([type,list])=>
+            h('div',{key:type,style:{marginBottom:10}},
+              h('div',{style:{fontSize:11,fontWeight:700,marginBottom:5}},type+' · '+list.length),
+              list.map(p=>{const next=nextKeyDate(p,now);return projectRow(p,onNav,next?(next.label+': '+next.date+' · '+statusName(p.status)):('Sin fecha próxima · '+statusName(p.status)));})
+            )
+          )):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente')
+        ),
+
+        h(Section,{title:'3. Adjudicados y en ejecución',sub:'No existe un campo de fecha comprometida de entrega; no se infiere.'},
+          awarded.length?h('div',null,deliveryRows.map(({project:p,total,pending})=>projectRow(
+            p,onNav,
+            statusName(p.status)+(p.fechaContrato?' · Contrato '+p.fechaContrato:'')+' · '+pending+' de '+total+' vehículo(s) sin acta de entrega'
+          ))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente')
+        ),
+
+        h(Section,{title:'5. Próximos compromisos y entregas',sub:'Fechas de proyecto y documentos usan reglas existentes. Las entregas sin fecha comprometida se muestran aparte.'},
+          h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}},
+            Object.entries(dueBuckets).map(([label,items])=>h('div',{key:label},
+              h('div',{style:{fontSize:11,fontWeight:700,marginBottom:5}},label+' · '+items.length),
+              h(SignalRows,{items,onNav,onDismissDate:dismissDate})
+            ))
+          ),
+          h('div',{style:{fontSize:11,fontWeight:700,margin:'12px 0 5px'}},'Entregas pendientes sin fecha comprometida · '+deliveryPending.length),
+          deliveryPending.length?h('div',null,deliveryPending.map(({project:p,total,pending})=>projectRow(p,onNav,pending+' de '+total+' vehículo(s) sin acta de entrega'))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente')
+        )
+      ),
+
+      h('div',null,
+        h(Section,{title:'4. Operaciones detenidas y motivos',sub:'Solo bloqueos explícitos: cambios/rechazos, firma rechazada, CRITICO documental o fecha vencida sin avance.'},
+          h(SignalRows,{items:stalled,onNav})
+        ),
+
+        h(Section,{title:'6. Decisiones que requieren atención'},
+          h('div',{style:{fontSize:11,fontWeight:700,marginBottom:5}},'Tus decisiones · '+decisions.length),
+          h(SignalRows,{items:decisions,onNav}),
+          isAdmin&&h('div',{style:{marginTop:12}},
+            h('div',{style:{fontSize:11,fontWeight:700,marginBottom:5}},'Esperan autorización · '+auths.length),
+            h(SignalRows,{items:auths,onNav})
+          )
+        ),
+
+        isAdmin&&h(Section,{title:'7. Indicadores económicos existentes',sub:'Montos estimados capturados en cada proyecto — no provienen del motor financiero'},
+          h('div',{style:{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:8}},
+            [
+              ['Ganados estimado',fmt(metrics.pipelineAmount)],
+              ['En proceso',fmt(metrics.inProcessAmount)],
+              ['Conversión',metrics.conversionRate+'%'],
+              ['Proyectos activos',String(metrics.activeProjects.length)],
+              ['Vehículos',String(metrics.totalVehicles)],
+              ['Vehículos sin facturar',String(metrics.unbilledVehicles)]
+            ].map(([label,value])=>h('div',{key:label,style:{border:'1px solid var(--b2)',borderRadius:'var(--r)',padding:10}},
+              h('div',{style:{fontSize:10,color:'var(--t3)'}},label),
+              h('div',{style:{fontSize:18,fontWeight:700,marginTop:3}},value)
+            ))
+          )
+        )
       )
-    ),
-    h(Section,{title:'Detenidas y por qué',sub:'Solo reglas explícitas; no se infieren causas.'},h(SignalRows,{items:stalled,onNav})),
-    isAdmin&&h(Section,{title:'Equipo',sub:'Carga derivada de responsable, Inbox y Firmas.'},
-      (attention?.team||[]).length?h('div',{style:{overflowX:'auto'}},h('table',{style:{fontSize:12}},
-        h('thead',null,h('tr',null,['PERSONA','PROYECTOS','ASIGNADOS','ESPERA RESPUESTA','FIRMAS','TOTAL'].map(x=>h('th',{key:x,style:{textAlign:'left',padding:'6px'}},x)))),
-        h('tbody',null,(attention.team||[]).map(r=>h('tr',{key:r.person},
-          [r.person,r.projects,r.inboxAssigned,r.createdWaiting,r.signatures,r.total].map((v,i)=>h('td',{key:i,style:{padding:'7px 6px',borderTop:'1px solid var(--b3)'}},String(v)))
-        )))
-      )):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente')
     )
   );
 }
@@ -192,14 +270,10 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
   const people=(profiles||[]).length?profiles:[user].filter(Boolean);
   const target=people.find(p=>p.email===viewAs||p.name===viewAs)||user;
   const readOnly=isAdmin&&target&&(target.email||target.name)!==(user.email||user.name);
-  const scoped=arr=>filterSignalsBySociety(arr||[],societyFilter);
-  const personal=scoped(attention?.signals||[]).filter(s=>s.kind!=='decision'&&signalBelongsToPerson(s,target));
-  const targetDecisions=scoped(selectUserDecisions(inboxItems||[],target,projects));
-  const queue=sortSignals([...personal,...targetDecisions]);
-  const now=new Date();
-  const overdue=queue.filter(s=>s.dueDate&&daysUntilAt(s.dueDate,now)<=0);
-  const week=queue.filter(s=>{const d=s.dueDate?daysUntilAt(s.dueDate,now):null;return d!==null&&d>0&&d<=7;});
-  const later=queue.filter(s=>!overdue.includes(s)&&!week.includes(s));
+  const work=readOnly?buildWorkQueue2027({projects,inboxItems,user:target}):(attention?.work||buildWorkQueue2027({projects,inboxItems,user:target}));
+  const items=filterWorkItemsBySociety(work.items||[],societyFilter);
+  const upcoming=filterWorkItemsBySociety(work.upcoming||[],societyFilter);
+  const byBucket=Object.fromEntries(WORK_BUCKETS.map(b=>[b,items.filter(i=>i.bucket===b)]));
 
   const dismiss=s=>{
     if(readOnly||s.source?.type!=='project_date') return;
@@ -210,12 +284,12 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
 
   return h('div',null,
     h('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap',alignItems:'center'}},
-      h('button',{className:tab==='queue'?'bp':'',onClick:()=>setTab('queue')},'Mi cola'),
-      h('button',{className:tab==='inbox'?'bp':'',onClick:()=>setTab('inbox')},'Inbox'),
-      h('button',{className:tab==='firmas'?'bp':'',onClick:()=>setTab('firmas')},'Firmas'),
+      h('button',{className:tab==='queue'?'bp':'',onClick:()=>setTab('queue'),style:{minHeight:44}},'Mi cola'),
+      h('button',{className:tab==='inbox'?'bp':'',onClick:()=>setTab('inbox'),style:{minHeight:44}},'Inbox'),
+      h('button',{className:tab==='firmas'?'bp':'',onClick:()=>setTab('firmas'),style:{minHeight:44}},'Firmas'),
       isAdmin&&tab==='queue'&&h('label',{style:{marginLeft:'auto',display:'flex',gap:6,alignItems:'center',fontSize:11,color:'var(--t2)'}},
         'Ver como:',
-        h('select',{value:viewAs,onChange:e=>setViewAs(e.target.value),style:{width:'auto',fontSize:12,padding:'5px 8px'}},
+        h('select',{value:viewAs,onChange:e=>setViewAs(e.target.value),style:{width:'auto',fontSize:12,padding:'7px 8px',minHeight:36}},
           people.map(p=>h('option',{key:p.id||p.email,value:p.email||p.name},p.name||p.email))
         )
       )
@@ -224,10 +298,13 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
     tab==='firmas'?h(FirmasView,{projects,companies,user,onUpdateProject,onNav}):
     tab==='inbox'?h(Inbox,{user,onNav,projects,onSeenChange}):
     h('div',null,
-      h(Section,{title:'Vencido / hoy'},h(SignalRows,{items:overdue,onNav,onDismissDate:dismiss,readOnly})),
-      h(Section,{title:'Esta semana'},h(SignalRows,{items:week,onNav,onDismissDate:dismiss,readOnly})),
-      h(Section,{title:'Después'},h(SignalRows,{items:later,onNav,onDismissDate:dismiss,readOnly})),
-      isAdmin&&h(Section,{title:'Por decidir'},h(SignalRows,{items:targetDecisions,onNav,readOnly}))
+      h(Section,{title:'Próximo a vencer · '+upcoming.length,sub:'Vista de tiempo sobre las mismas bandejas; no suma asuntos nuevos.'},
+        h(SignalRows,{items:upcoming,onNav,onDismissDate:dismiss,readOnly,showBucket:true})
+      ),
+      WORK_BUCKETS.map(bucket=>h(Section,{key:bucket,title:bucket+' · '+byBucket[bucket].length},
+        h(SignalRows,{items:byBucket[bucket],onNav,onDismissDate:dismiss,readOnly})
+      )),
+      h('div',{style:{fontSize:11,color:'var(--t3)',padding:'4px 2px 14px'}},'Inbox y Firmas abren la herramienta de origen. El esquema actual no ofrece una ruta para enfocar automáticamente un ítem exacto dentro de esas vistas.')
     )
   );
 }
@@ -255,7 +332,7 @@ export function Inventory2027({ vehicles, projects, onNav }) {
         h('td',{style:{padding:'10px 6px',fontFamily:'monospace',fontSize:11}},v.vin||'—'),
         h('td',{style:{padding:'10px 6px',fontWeight:500}},[v.marca,v.modelo,v.version].filter(Boolean).join(' ')||'—'),
         h('td',{style:{padding:'10px 6px'}},v.ano||'—'),h('td',{style:{padding:'10px 6px'}},v.statusEntrega||v.status||'—'),
-        h('td',{style:{padding:'10px 6px'}},p?h('button',{onClick:()=>onNav('project_detail',p.id),style:{fontSize:12,padding:'4px 8px'}},p.name||p.folioProyecto||p.id):'Proyecto no clasificado')
+        h('td',{style:{padding:'10px 6px'}},p?h('button',{onClick:()=>onNav('project_detail',p.id,'operacion'),style:{fontSize:12,padding:'4px 8px',minHeight:44}},p.name||p.folioProyecto||p.id):'Proyecto no clasificado')
       );}))
     )))
   );

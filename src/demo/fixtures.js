@@ -60,7 +60,7 @@ export function createInitialDemoState() {
   });
   const sathri=project('demo-sathri-01','SATHRI — Expediente pendiente','SATHRI',{
     responsable:'Victoria',dependencia:'Organismo Ficticio Centro',numLicitacion:'DEMO-LP-002',
-    status:'contrato',fechaAclaraciones:isoDay(-20),fechaPropuesta:isoDay(-12),fechaFallo:isoDay(-5),fechaContrato:isoDay(6),
+    status:'entrega',fechaAclaraciones:isoDay(-20),fechaPropuesta:isoDay(-12),fechaFallo:isoDay(-5),fechaContrato:isoDay(-2),
     montoEstimado:1780000,cotizacion:quote('SAT-COT-01',{tipo:'Sedán demo',marca:'Marca Centro',modelo:'C1',cantidad:5,costo:250000,techo:305000}),
     docs:[{id:'sat-bases',name:'Bases demo',category:'Bases',date:isoDay(-30)}]
   });
@@ -81,14 +81,14 @@ export function createInitialDemoState() {
     activity:[{tipo:'nota',author:'Mauricio',date:isoStamp(-20)}],montoEstimado:1320000
   });
   const noActivity=project('demo-noactivity-01','SATHRI — Sin actividad fechada','SATHRI',{
-    responsable:'Victoria',status:'analisis',fechaAclaraciones:isoDay(12),fechaPropuesta:isoDay(20),activity:[],montoEstimado:880000
+    responsable:'Victoria',tipoOperacion:'',status:'analisis',fechaAclaraciones:isoDay(12),fechaPropuesta:isoDay(20),activity:[],montoEstimado:880000
   });
   const billing=project('demo-billing-01','BROKING — Facturado por cobrar','BROKING',{
-    responsable:'Eduardo',status:'facturado',fechaAclaraciones:isoDay(-45),fechaPropuesta:isoDay(-35),fechaFallo:isoDay(-25),fechaContrato:isoDay(-18),
+    responsable:'Eduardo',tipoOperacion:'Compra interna',status:'facturado',fechaAclaraciones:isoDay(-45),fechaPropuesta:isoDay(-35),fechaFallo:isoDay(-25),fechaContrato:isoDay(-18),
     docs:[{id:'bill-fact',name:'Factura demo',category:'Facturas',date:isoDay(-5)}],montoEstimado:3100000
   });
   const unclassified=project('demo-unclassified-01','Registro sin clasificar','Operadora Ficticia',{
-    empresaLicitante:'',responsable:'Santiago',status:'analisis',fechaAclaraciones:isoDay(7),fechaPropuesta:isoDay(16),montoEstimado:950000
+    empresaLicitante:'',responsable:'Santiago',tipoOperacion:'Otro',status:'analisis',fechaAclaraciones:isoDay(7),fechaPropuesta:isoDay(16),montoEstimado:950000
   });
   const ocProject=project('demo-oc-01','SATHRI — OC en firma','SATHRI',{
     responsable:'Eduardo',status:'contrato',fechaAclaraciones:isoDay(-25),fechaPropuesta:isoDay(-18),fechaFallo:isoDay(-10),fechaContrato:isoDay(-6),
@@ -97,12 +97,15 @@ export function createInitialDemoState() {
   });
   const projects=[broking,sathri,delta,privada,stalled,noActivity,billing,unclassified,ocProject];
 
+  const AWARDED_DEMO=new Set(['ganada','contrato','entrega','facturado']);
   const vehicles=Array.from({length:20},(_,i)=>{
     const p=projects[i%projects.length],n=String(i+1).padStart(2,'0');
     return {id:'demo-veh-'+n,projectId:p.id,vin:'DEMO-VIN-'+n,marca:['Marca Norte','Marca Centro','Marca Delta','Marca Sur'][i%4],
       modelo:'Modelo '+String.fromCharCode(65+(i%4)),ano:new Date().getUTCFullYear()+1,version:'DEMO',color:['Blanco','Gris','Azul','Negro'][i%4],
       status:i<6?'disponible':(i<14?'asignado':'en preparación'),placas:'DEMO-'+n,precioUnitario:300000+i*5000,
-      precioTotal:300000+i*5000,facturaAgencia:null,notas:'Unidad ficticia para preview aislado.'};
+      precioTotal:300000+i*5000,facturaAgencia:null,
+      actaEntrega:AWARDED_DEMO.has(p.status)&&i%2===0?{fechaEntrega:isoDay(-1)}:null,
+      notas:'Unidad ficticia para preview aislado.'};
   });
 
   const companies=[
@@ -124,11 +127,28 @@ export function createInitialDemoState() {
     inbox('demo-firma-final','firma_documento','en_revision','victoria@demo.local','santiago@demo.local',sathri.id,{prioridad:'media',accionSolicitada:'revisar',title:'Visto final documento demo',created_at:isoStamp(-3),data:{firmaStatus:'firmado',documentoFolio:'DOC-DEMO-9',firmanteEmail:'santiago@demo.local'}})
   ];
 
+  // Iteración 2: cinco bandejas visibles para cada uno de los seis perfiles.
+  // Todos los actores, correos, proyectos y fechas son ficticios.
+  const queueProjects=[broking,sathri,delta,privada,stalled,noActivity,billing,unclassified,ocProject];
+  DEMO_PROFILES.forEach((profile,idx)=>{
+    const next=DEMO_PROFILES[(idx+1)%DEMO_PROFILES.length];
+    const next2=DEMO_PROFILES[(idx+2)%DEMO_PROFILES.length];
+    const p=queueProjects[idx%queueProjects.length];
+    const slug=profile.id.replace('demo-','');
+    inboxItems.push(
+      inbox('demo-q-auth-'+slug,'aprobar_precio','pendiente',next.email,profile.email,p.id,{prioridad:'alta',accionSolicitada:'aprobar',title:'Autorizar — '+profile.name,data:{dueDate:isoDay(3)}}),
+      inbox('demo-q-review-'+slug,'revisar_documento','pendiente',next.email,profile.email,p.id,{prioridad:'media',accionSolicitada:'revisar',title:'Revisar — '+profile.name,data:{dueDate:isoDay(6)}}),
+      inbox('demo-q-do-'+slug,'otro','pendiente',next.email,profile.email,p.id,{prioridad:'media',accionSolicitada:'corregir',title:'Hacer — '+profile.name}),
+      inbox('demo-q-wait-'+slug,'otro','en_revision',profile.email,next.email,p.id,{prioridad:'media',title:'Esperando respuesta — '+profile.name,created_at:isoStamp(-4),updated_at:isoStamp(-1)}),
+      inbox('demo-q-delegated-'+slug,'otro','pendiente',profile.email,next2.email,p.id,{prioridad:'baja',title:'Delegado — '+profile.name,created_at:isoStamp(-2),updated_at:isoStamp(-2)})
+    );
+  });
+
   const config=clone(DEFAULT_CONFIG);
   config.proveedores=[]; config.equipo=[]; config.notif={...(config.notif||{}),lastReminderSent:isoDay(0).slice(0,7)};
 
   return {
-    version:2,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
+    version:3,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
     tables:{
       projects:projects.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       vehicles:vehicles.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,project_id:data.projectId,data,updated_at:isoStamp(0)})),

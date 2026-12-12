@@ -20,7 +20,7 @@ import { IS_DEMO } from './lib/runtime.js';
 import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
-import { buildAttention2027, filterSignalsBySociety, signalBelongsToPerson } from './lib/attention2027.js';
+import { buildAttention2027, filterWorkItemsBySociety } from './lib/attention2027.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -412,8 +412,9 @@ export default function App() {
 
   const nav = useCallback((dest, id, tab) => {
     if (dest === 'project_detail') {
-      if (id !== _lastProjId.current) { setProjTab(tab || 'info'); _lastProjId.current = id; }
-      else if (tab) setProjTab(tab);
+      const safeTab = sanitizeProjectTab(tab || 'resumen', user);
+      if (id !== _lastProjId.current) { setProjTab(safeTab); _lastProjId.current = id; }
+      else if (tab) setProjTab(safeTab);
       setProjId(id); setView('project_detail'); // 'project_detail' permitido para ambos roles; el guard de pre-render valida projId
     } else if (dest === 'project_new') {
       _lastProjId.current = null; setView('project_new');
@@ -614,7 +615,7 @@ export default function App() {
     ? buildAttention2027({ projects:roleProjects, companies, inboxItems:attentionInboxItems, profiles:attentionProfiles, user })
     : null;
   const mobileWorkCount = attention2027
-    ? filterSignalsBySociety(attention2027.signals, societyFilter).filter(s => signalBelongsToPerson(s,user) || s.kind==='decision').length
+    ? filterWorkItemsBySociety(attention2027.work?.items||[], societyFilter).length
     : 0;
   const currentProject = projects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
@@ -626,7 +627,7 @@ export default function App() {
     dashboard:      nav2027
       ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
-    work:            h(Work2027,      { projects:listProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
+    work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
     commercial:      h(Commercial2027,{ projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav }),
