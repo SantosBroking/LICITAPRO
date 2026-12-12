@@ -43,7 +43,7 @@ function workspaceData(){
 function listInbox(){
   const state=getDemoState(), p=getActiveDemoProfile();
   let items=[...(state.tables.inbox_items||[])];
-  if(p.role!=='admin') items=items.filter(x=>x.created_by===p.email);
+  if(p.role!=='admin') items=items.filter(x=>x.created_by===p.email || x.assigned_to===p.email);
   items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   const unreadCount=items.filter(x=>p.role==='admin'?!x.seen_by_admin_at:!x.seen_by_creator_at).length;
   return {items,unreadCount};
@@ -70,7 +70,7 @@ function updateInbox(payload){
     for(const item of rows){
       if(ids && !ids.has(item.id)) continue;
       if(p.role==='admin') item.seen_by_admin_at=new Date().toISOString();
-      else if(item.created_by===p.email) item.seen_by_creator_at=new Date().toISOString();
+      else if(item.created_by===p.email || item.assigned_to===p.email) item.seen_by_creator_at=new Date().toISOString();
       n++;
     }
     setDemoState(state); return {updated:n};
