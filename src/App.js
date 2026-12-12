@@ -18,6 +18,8 @@ import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
 import { IS_DEMO } from './lib/runtime.js';
 import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
+import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
+import { Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -138,8 +140,17 @@ export default function App() {
   const _timer         = useRef(null);
   const [authError, setAuthError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navItemsPermitidos = NAV_ITEMS.filter(item => canView(item.id, user));
-  const MOBILE_NAV = navItemsPermitidos.slice(0, 5); // de la lista YA filtrada, no de NAV_ITEMS crudo
+  const [societyFilter, setSocietyFilter] = useState('Global');
+  const nav2027 = isNavigation2027Enabled(IS_DEMO, typeof localStorage !== 'undefined' ? localStorage : null);
+  const activeMainNav = nav2027 ? NAV_2027_MAIN : NAV_ITEMS;
+  const navItemsPermitidos = activeMainNav.filter(item => canView(item.id, user));
+  const MOBILE_NAV = nav2027
+    ? NAV_2027_MOBILE.filter(item => item.id === 'more' || canView(item.id, user))
+    : navItemsPermitidos.slice(0, 5); // navegación legacy intacta con el interruptor apagado
+  const adminNav2027 = nav2027 ? NAV_2027_ADMIN.filter(item => canView(item.id, user)) : [];
+  const drawerItems = nav2027
+    ? [...NAV_2027_MAIN.filter(item => ['inventory','catalog','companies'].includes(item.id)), ...adminNav2027]
+    : navItemsPermitidos;
   // Compatibilidad temporal (Fase 0B): todo usuario real sigue leyendo el
   // mismo workspace compartido. Se retira cuando exista el modelo de
   // organización/empresa (Fase 1). Ver nota en supabase.js.
@@ -587,6 +598,10 @@ export default function App() {
   // no solo que no se use en el render.
   const visibleProjects = sanitizeProjectsForRole(projects, user);
   const visibleVehicles = sanitizeVehiclesForRole(vehicles, user);
+  const roleProjects = isAdmin ? projects : visibleProjects;
+  const roleVehicles = isAdmin ? vehicles : visibleVehicles;
+  const listProjects = nav2027 ? filterProjectsBySociety(roleProjects, societyFilter) : roleProjects;
+  const listVehicles = nav2027 ? filterVehiclesBySociety(roleVehicles, roleProjects, societyFilter) : roleVehicles;
   const currentProject = projects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
@@ -594,9 +609,12 @@ export default function App() {
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
-    dashboard:      h(Dashboard,     { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, companies, onNav:nav, onUpdate:upProject }),
-    projects:       h(ProjectsList,  { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
-    project_new:    h(ProjectForm,   { companies, config, user, projects: isAdmin?projects:visibleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
+    dashboard:      h(Dashboard,     { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
+    work:            h(Work2027,      { projects:listProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
+    commercial:      h(Commercial2027,{ projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav }),
+    project_new:     h(ProjectForm,   { companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
     companies:      h(Companies,     { companies, setCompanies, projects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
@@ -605,7 +623,7 @@ export default function App() {
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
     audit:          h(AuditLogView,  { audit }),
     inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?projects:visibleProjects, onSeenChange:refreshInboxUnread }),
-  })[effectiveView] || h(Dashboard, { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, companies, onNav:nav, onUpdate:upProject });
+  })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 
   return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)', paddingTop:IS_DEMO?42:0 } },
@@ -635,6 +653,12 @@ export default function App() {
         h('div', { className:'sidebar-name' }, 'LicitaPro'),
         h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
       ),
+      nav2027 && h('div',{style:{padding:'0 12px 10px'}},
+        h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
+        h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+          SOCIETY_OPTIONS.map(s=>h('option',{key:s,value:s},s))
+        )
+      ),
       h('nav', { style:{ flex:1, padding:'10px 8px', overflowY:'auto' } },
         navItemsPermitidos.map(item => {
           const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
@@ -643,7 +667,15 @@ export default function App() {
           );
         })
       ),
-      h('div', { className:'sidebar-footer' },
+      nav2027 ? h('details',{className:'sidebar-footer'},
+        h('summary',{style:{cursor:'pointer',fontSize:12,fontWeight:600,marginBottom:8}},userName),
+        adminNav2027.length>0 && h('div',{style:{padding:'4px 0 8px'}},
+          h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:4}},'ADMINISTRACIÓN'),
+          adminNav2027.map(item=>h('button',{key:item.id,onClick:()=>nav(item.id),style:{fontSize:12,padding:'6px 8px',width:'100%',textAlign:'left',marginBottom:2}},item.label))
+        ),
+        h('div',{className:'sidebar-email'},user.email),
+        IS_DEMO ? h('div',{style:{fontSize:11,color:'var(--t3)'}},'Perfil demo — usa el selector superior') : h('button',{onClick:()=>signOut(),style:{fontSize:12,padding:'6px 12px',width:'100%',color:'var(--t2)',textAlign:'left'}},'Cerrar sesión')
+      ) : h('div', { className:'sidebar-footer' },
         h('div', { className:'sidebar-email' }, user.email),
         IS_DEMO ? h('div', { style:{ fontSize:11, color:'var(--t3)' } }, 'Perfil demo — usa el selector superior') : h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
       ),
@@ -665,7 +697,13 @@ export default function App() {
           h('div', { className:'sidebar-name' }, 'LicitaPro'),
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
         ),
-        navItemsPermitidos.map(item => {
+        nav2027 && h('div',{style:{marginBottom:14}},
+          h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
+          h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+            SOCIETY_OPTIONS.map(s=>h('option',{key:s,value:s},s))
+          )
+        ),
+        drawerItems.map(item => {
           const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
           return h('button', { key:item.id, onClick:()=>{ nav(item.id); setMobileMenuOpen(false); }, className:'nav-item' + (active?' active':''), style:{ marginBottom:2, display:'flex', alignItems:'center', justifyContent:'space-between' } },
             h('span', null, item.icon && h('span', { className:'nav-icon' }, item.icon), item.label),
@@ -682,8 +720,8 @@ export default function App() {
     h('div', { className:'mobile-nav' },
       h('div', { className:'mobile-nav-inner' },
         MOBILE_NAV.map(item => {
-          const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
-          return h('button', { key:item.id, onClick:()=>nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
+          const active = item.id==='more' ? mobileMenuOpen : (effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project')));
+          return h('button', { key:item.id, onClick:()=>item.id==='more'?setMobileMenuOpen(true):nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
             item.icon && h('span', { className:'nav-dot' }, item.icon),
             item.label,
           );
