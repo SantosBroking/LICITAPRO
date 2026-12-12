@@ -29,6 +29,9 @@ test('permisos y deep links conservan seguridad',()=>{
   assert.equal(canView('reports',admin),true);
   assert.equal(sanitizeView('project_detail',employee),'project_detail');
   assert.equal(sanitizeView('reports',employee),'dashboard');
+  // El espacio compacto no es una ruta global: un deep-link inventado nunca lo abre.
+  assert.equal(canView('quote_workspace_2027',employee),false);
+  assert.equal(sanitizeView('quote_workspace_2027',employee),'dashboard');
 });
 
 test('selector de sociedad usa solo campos existentes y ambiguos quedan solo Global',()=>{

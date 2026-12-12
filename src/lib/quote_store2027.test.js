@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcCotizacion } from './calc.js';
-import { createQuoteStore2027,QUOTE_STORE_UNAVAILABLE,QUOTE_STORE_UNAUTHORIZED } from './quote_store2027.js';
+import { createQuoteStore2027,QUOTE_STORE_UNAVAILABLE,QUOTE_STORE_UNAUTHORIZED,canUseStandaloneQuotes2027 } from './quote_store2027.js';
 
 const admin={id:'a',name:'Santiago',email:'santiago@demo.local',role:'admin'};
 const emp={id:'e',name:'Mauricio',email:'mauricio@demo.local',role:'empleado'};
@@ -69,4 +69,18 @@ test('vincular a proyecto con cotización queda bloqueado y sin cambios',()=>{
   assert.match(r.error,/ya tiene una cotización/i);
   assert.equal(JSON.stringify(p),p0);
   assert.equal(JSON.stringify(h.store.get(admin,created.id).data),q0);
+});
+
+
+test('capacidad nueva solo existe para admin demo',()=>{
+  assert.equal(canUseStandaloneQuotes2027(admin,'demo'),true);
+  assert.equal(canUseStandaloneQuotes2027(emp,'demo'),false);
+  assert.equal(canUseStandaloneQuotes2027(admin,'production'),false);
+});
+
+test('crear independiente deja proyectos idénticos, por lo que no entra a grupos, métricas ni Inicio',()=>{
+  const h=harness();
+  const before=JSON.stringify(h.getState().tables.projects);
+  h.store.create(admin,{sociedad:'BROKING'});
+  assert.equal(JSON.stringify(h.getState().tables.projects),before);
 });

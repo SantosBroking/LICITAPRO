@@ -55,5 +55,12 @@ test('quotes_standalone: empleado no recibe workspace ni acceso por cliente demo
   const ins=await sb.from('quotes_standalone').insert({id:'forbidden'});
   assert.equal(ins.error?.message,'no autorizado');
   assert.equal(ins.count,0);
+  const upd=await sb.from('quotes_standalone').update({clienteNombre:'forbidden'}).eq('id','demo-standalone-broking');
+  assert.equal(upd.error?.message,'no autorizado');
+  assert.equal(upd.count,0);
+  const del=await sb.from('quotes_standalone').delete({count:'exact'}).eq('id','demo-standalone-broking');
+  assert.equal(del.error?.message,'no autorizado');
+  assert.equal(del.count,0);
   assert.equal(getDemoState().tables.quotes_standalone.some(q=>q.id==='forbidden'),false);
+  assert.ok(getDemoState().tables.quotes_standalone.some(q=>q.id==='demo-standalone-broking'));
 });

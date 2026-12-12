@@ -65,6 +65,13 @@ jobs:
           }
           NODE
 
+      - name: Verify DEV-003A preserved role/PDF baseline blobs
+        run: |
+          test "$(git hash-object src/views/CotizacionOperativa.js)" = "06de5f2d28798108e740301dac134bf6acc9fa15"
+          test "$(git hash-object src/lib/data_sanitize.js)" = "26d4e9610f20728f68a075f7c10ec15daa2b1857"
+          test "$(git hash-object src/lib/permissions.js)" = "6953a74801042ba836dedaef13be43af3b59731f"
+          test "$(git hash-object src/lib/pdf_export.js)" = "c1e255a74c15dc0e26d801f1ee8a64a73e6debbe"
+
       - name: Verify protected engine SHA-256 hashes
         run: |
           echo "edc4e64a6ff2eb2b0a4a4b52c10855ff9920a8cd2a89d72bbf1ce2c267c7d4e6  src/lib/calc.js" | sha256sum -c -
