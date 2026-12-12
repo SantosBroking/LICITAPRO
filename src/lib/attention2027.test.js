@@ -33,6 +33,7 @@ test('C1: tiempo solo nunca clasifica detenido y umbrales están deshabilitados'
   const stalled=selectStalledSignals([p],[oldInbox],NOW);
   assert.equal(stalled.length,0);
   assert.ok(selectStalledSignals([], [{...oldInbox,status:'cambios_solicitados'}], NOW).some(s=>s.id==='S1:old'));
+  assert.ok(selectStalledSignals([], [{...oldInbox,id:'rejected',status:'rechazado'}], NOW).some(s=>s.id==='S1:rejected'));
   assert.ok(selectStalledSignals([baseProject({firmas:[{...oldFirma,estatus:'rechazado'}]})],[],NOW).some(s=>s.id==='S2:p:f'));
   assert.ok(selectStalledSignals([baseProject({fechaPropuesta:day(-1)})],[],NOW).some(s=>s.id==='S3:p:fechaPropuesta'));
   assert.ok(!selectStalledSignals([baseProject({status:'presentada',fechaPropuesta:day(-1)})],[],NOW).some(s=>s.id.startsWith('S3:')));
@@ -120,4 +121,19 @@ test('enlaces de cada asunto resuelven a vista/pestaña permitida para empleado'
     if(i.action.view==='project_detail') assert.equal(sanitizeProjectTab(i.action.projTab,emp),i.action.projTab);
     else assert.equal(canView(i.action.view,emp),true);
   });
+});
+
+test('bandejas cubren firma Inbox, proyecto asignado, OC con firmante y delegado admin con pendiente real',()=>{
+  const firmaInbox=inbox({id:'fi',type:'firma_documento',assigned_to:emp.email,data:{accionSolicitada:'firmar',firmaStatus:'pendiente_firma'}});
+  const assignedProject=baseProject({id:'pa',fechaPropuesta:day(2),responsable:emp.name});
+  const ocProject=baseProject({id:'po',responsable:'Victoria',ordenesCompra:[{id:'oc',folio:'OC',fecha:day(-1),estadoOperativo:'en_firma',requiereFirma:true,firmanteEmail:emp.email}]});
+  const e=buildWorkQueue2027({projects:[assignedProject,ocProject],inboxItems:[firmaInbox],user:emp,now:NOW});
+  assert.equal(e.items.find(x=>x.key==='inbox:fi').bucket,'Autorizar');
+  assert.ok(e.items.some(x=>x.key.startsWith('signal:A1:pa:')&&x.bucket==='Hacer'));
+  assert.equal(e.items.find(x=>x.key==='oc:po:oc').bucket,'Autorizar');
+
+  const delegatedProject=baseProject({id:'pd',responsable:'Victoria'});
+  const pending=inbox({id:'pd-i',project_id:'pd',created_by:'victoria@demo.local',assigned_to:'eduardo@demo.local'});
+  const a=buildWorkQueue2027({projects:[delegatedProject],inboxItems:[pending],user:admin,now:NOW});
+  assert.equal(a.items.find(x=>x.key==='project-delegated:pd').bucket,'Delegado');
 });

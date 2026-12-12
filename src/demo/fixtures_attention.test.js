@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialDemoState } from './fixtures.js';
 import { buildAttention2027, WORK_BUCKETS } from '../lib/attention2027.js';
+import { canView, sanitizeProjectTab } from '../lib/permissions.js';
 
 test('DEV-002 iteración 2 fixtures cubren secciones y cinco bandejas en los seis perfiles',()=>{
   const state=createInitialDemoState();
@@ -14,6 +15,12 @@ test('DEV-002 iteración 2 fixtures cubren secciones y cinco bandejas en los sei
   for(const profile of profiles){
     const q=buildAttention2027({projects,companies,inboxItems:inbox,profiles,user:profile}).work;
     for(const bucket of WORK_BUCKETS) assert.ok(q.buckets[bucket].length>0,profile.name+' sin '+bucket);
+    assert.equal(new Set(q.items.map(i=>i.key)).size,q.items.length,profile.name+' tiene asuntos duplicados');
+    q.items.forEach(i=>{
+      assert.ok(i.action?.view,profile.name+' sin destino en '+i.key);
+      if(i.action.view==='project_detail') assert.equal(sanitizeProjectTab(i.action.projTab,profile),i.action.projTab);
+      else assert.equal(canView(i.action.view,profile),true,profile.name+' no puede abrir '+i.action.view);
+    });
   }
   for(const type of ['Licitación pública','Venta privada','Compra interna','Otro','']) assert.ok(projects.some(p=>(p.tipoOperacion||'')===type),'falta tipoOperacion '+type);
   const awarded=new Set(['ganada','contrato','entrega','facturado']);

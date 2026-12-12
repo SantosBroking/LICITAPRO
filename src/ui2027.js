@@ -284,7 +284,7 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
 
   return h('div',null,
     h('div',{style:{display:'flex',gap:8,marginBottom:14,flexWrap:'wrap',alignItems:'center'}},
-      h('button',{className:tab==='queue'?'bp':'',onClick:()=>setTab('queue'),style:{minHeight:44}},'Mi cola'),
+      h('button',{className:tab==='queue'?'bp':'',onClick:()=>{setTab('queue');onSeenChange&&onSeenChange();},style:{minHeight:44}},'Mi cola'),
       h('button',{className:tab==='inbox'?'bp':'',onClick:()=>setTab('inbox'),style:{minHeight:44}},'Inbox'),
       h('button',{className:tab==='firmas'?'bp':'',onClick:()=>setTab('firmas'),style:{minHeight:44}},'Firmas'),
       isAdmin&&tab==='queue'&&h('label',{style:{marginLeft:'auto',display:'flex',gap:6,alignItems:'center',fontSize:11,color:'var(--t2)'}},

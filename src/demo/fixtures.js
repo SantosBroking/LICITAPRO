@@ -77,7 +77,7 @@ export function createInitialDemoState() {
     cotizacion:quote('PRIV-COT-01',{tipo:'Hatchback demo',marca:'Marca Sur',modelo:'S2',cantidad:2,costo:230000,techo:285000})
   });
   const stalled=project('demo-stalled-01','BROKING — Fecha vencida sin avance','BROKING',{
-    responsable:'Mauricio',status:'preparacion',fechaAclaraciones:isoDay(-8),fechaPropuesta:isoDay(-2),fechaFallo:isoDay(12),
+    responsable:'Mauricio',tipoOperacion:'Compra interna',status:'preparacion',fechaAclaraciones:isoDay(-8),fechaPropuesta:isoDay(-2),fechaFallo:isoDay(12),
     activity:[{tipo:'nota',author:'Mauricio',date:isoStamp(-20)}],montoEstimado:1320000
   });
   const noActivity=project('demo-noactivity-01','SATHRI — Sin actividad fechada','SATHRI',{
