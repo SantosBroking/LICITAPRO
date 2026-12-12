@@ -39,7 +39,7 @@ function LensPicker({lens,onChange}) {
 
 function openSignal(s,onNav) {
   if(!s?.action) return;
-  if(s.action.view==='project_detail') onNav('project_detail',s.action.projId||s.projectId);
+  if(s.action.view==='project_detail') onNav('project_detail',s.action.projId||s.projectId,s.action.projTab);
   else onNav(s.action.view,s.action.projId);
 }
 
@@ -159,8 +159,8 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
     ),
     h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,marginBottom:14}},visibleGroups.map(cardFor)),
     focus&&h(Section,{title:focus.title},focus.type==='projects'
-      ? (focus.items.length?h('div',{style:{display:'flex',flexDirection:'column',gap:6}},focus.items.map(p=>h('button',{key:p.id,onClick:()=>onNav('project_detail',p.id),style:{textAlign:'left',padding:'8px 10px'}},p.name||p.id))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente'))
-      : h(SignalRows,{items:focus.items,onNav,onDismissDate:dismissDate})
+      ? ((societyFilter==='Global'?focus.items:focus.items.filter(p=>projectSociety(p)===societyFilter)).length?h('div',{style:{display:'flex',flexDirection:'column',gap:6}},(societyFilter==='Global'?focus.items:focus.items.filter(p=>projectSociety(p)===societyFilter)).map(p=>h('button',{key:p.id,onClick:()=>onNav('project_detail',p.id),style:{textAlign:'left',padding:'8px 10px'}},p.name||p.id))):h('div',{style:{fontSize:12,color:'var(--t3)'}},'Nada pendiente'))
+      : h(SignalRows,{items:scope(focus.items),onNav,onDismissDate:dismissDate})
     ),
     h(Section,{title:'Requieren atención',sub:'Las 10 señales principales para la lente '+lens+'.'},h(SignalRows,{items:top,onNav,onDismissDate:dismissDate})),
     h(Section,{title:'Decisiones que debes tomar'},h(SignalRows,{items:decisions,onNav})),

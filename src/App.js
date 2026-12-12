@@ -410,9 +410,10 @@ export default function App() {
     saveAuditLog(entry, u?.id).catch(()=>{});
   }, []);
 
-  const nav = useCallback((dest, id) => {
+  const nav = useCallback((dest, id, tab) => {
     if (dest === 'project_detail') {
-      if (id !== _lastProjId.current) { setProjTab('info'); _lastProjId.current = id; }
+      if (id !== _lastProjId.current) { setProjTab(tab || 'info'); _lastProjId.current = id; }
+      else if (tab) setProjTab(tab);
       setProjId(id); setView('project_detail'); // 'project_detail' permitido para ambos roles; el guard de pre-render valida projId
     } else if (dest === 'project_new') {
       _lastProjId.current = null; setView('project_new');
