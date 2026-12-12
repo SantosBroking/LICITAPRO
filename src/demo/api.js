@@ -156,6 +156,9 @@ export async function handleDemoApiRequest(input,init={}){
   if(path==='/api/send-email' || path==='/api/monthly-email'){
     state.meta.mailLog=[...(state.meta.mailLog||[]),{at:new Date().toISOString(),path,payload}];
     setDemoState(state);
+    if(path==='/api/send-email' && typeof window!=='undefined' && typeof window.alert==='function') {
+      queueMicrotask(()=>window.alert('Correo simulado — no enviado'));
+    }
     return json({ok:true,status:200,resend:{id:'demo-no-send'},message:'Correo simulado — no enviado'});
   }
 
