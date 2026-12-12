@@ -672,7 +672,7 @@ export default function App() {
       nav2027 && h('div',{style:{padding:'0 12px 10px'}},
         h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
         h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
-          SOCIETY_OPTIONS.map(s=>h('option',{key:s,value:s},s))
+          SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
         )
       ),
       h('nav', { style:{ flex:1, padding:'10px 8px', overflowY:'auto' } },
@@ -716,7 +716,7 @@ export default function App() {
         nav2027 && h('div',{style:{marginBottom:14}},
           h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
           h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
-            SOCIETY_OPTIONS.map(s=>h('option',{key:s,value:s},s))
+            SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
           )
         ),
         drawerItems.map(item => {

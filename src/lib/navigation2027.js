@@ -23,7 +23,7 @@ export const NAV_2027_MOBILE = Object.freeze([
   { id:'more', label:'Más', icon:'' },
 ]);
 
-export const SOCIETY_OPTIONS = Object.freeze(['Global','BROKING','SATHRI']);
+export const SOCIETY_OPTIONS = Object.freeze(['Global','BROKING','SATHRI','Sin clasificar']);
 
 export function isNavigation2027Enabled(isDemo, storage) {
   if (isDemo) return true;
@@ -44,6 +44,7 @@ export function projectSociety(project) {
 export function filterProjectsBySociety(projects, society) {
   const list=Array.isArray(projects)?projects:[];
   if (!society || society==='Global') return list;
+  if (society==='Sin clasificar') return list.filter(p=>projectSociety(p)===null);
   if (!SOCIETY_OPTIONS.includes(society)) return list;
   return list.filter(p=>projectSociety(p)===society);
 }

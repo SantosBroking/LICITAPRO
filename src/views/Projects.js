@@ -17,6 +17,7 @@ import { getPermissions, canProjectTab, getAllowedSubTabs } from '../lib/permiss
 // sanitizeProjectForRole (ver data_sanitize.js) y se usa tal cual, nunca se
 // recalcula dos veces.
 import { computeDocumentHealth } from '../lib/document_health.js';
+import { PROJECT_GROUPS as GRUPOS } from '../lib/project_groups.js';
 import {
   inboxFirmaDeOC as inboxFirmaDeOCBase, ocAprobada as ocAprobadaBase, enFlujoOC as enFlujoOCBase,
   ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
@@ -38,12 +39,6 @@ import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
 // map no se tocan), pero el label visible pasa a 'Expediente' porque ahora
 // agrupa Documentos + Bases + Preguntas como sub-pestañas internas.
 const PROJ_TABS = [{id:'resumen',l:'Resumen'},{id:'cotizacion',l:'Cotización'},{id:'operacion',l:'Operación'},{id:'docs',l:'Expediente'}];
-
-const GRUPOS = {
-  proyecciones: ['prospecto','analisis','preparacion','aclaraciones','presentada','evaluacion'],
-  nuestros:     ['ganada','contrato','entrega','facturado','cobrado'],
-  cerradas:     ['perdida','cancelada'],
-};
 
 export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   const [view, setView]     = useState('table');

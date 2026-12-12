@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NAV_2027_MAIN,NAV_2027_ADMIN,NAV_2027_MOBILE,isNavigation2027Enabled,
-  projectSociety,filterProjectsBySociety,filterVehiclesBySociety
+  projectSociety,filterProjectsBySociety,filterVehiclesBySociety,SOCIETY_OPTIONS
 } from './navigation2027.js';
 import { canView, sanitizeView } from './permissions.js';
 
@@ -45,6 +45,8 @@ test('selector de sociedad usa solo campos existentes y ambiguos quedan solo Glo
   assert.equal(projectSociety(ps[3]),null);
   assert.deepEqual(filterProjectsBySociety(ps,'BROKING').map(p=>p.id),['a']);
   assert.equal(filterProjectsBySociety(ps,'Global').length,5);
+  assert.deepEqual(filterProjectsBySociety(ps,'Sin clasificar').map(p=>p.id),['c','d','e']);
+  assert.deepEqual(SOCIETY_OPTIONS,['Global','BROKING','SATHRI','Sin clasificar']);
   const vs=[{id:'v1',projectId:'a'},{id:'v2',projectId:'b'},{id:'v3',projectId:'d'}];
   assert.deepEqual(filterVehiclesBySociety(vs,ps,'SATHRI').map(v=>v.id),['v2']);
 });
