@@ -11,9 +11,9 @@ function baselineBuilder(src){
   assert.ok(start>=0&&end>start,'no se encontró printCotizacionCliente en baseline');
   let seg=src.slice(start,end).trim();
   seg=seg.replace('export async function printCotizacionCliente','export async function buildCotizacionClienteHTML');
-  const tail='\n  openPrint(html, nombreArchivo);\n}';
-  assert.ok(seg.endsWith(tail.trimStart()),'baseline no termina en openPrint esperado');
-  seg=seg.slice(0,-tail.trimStart().length)+'  return { html, nombreArchivo };\n}';
+  const tail='  openPrint(html, nombreArchivo);\n}';
+  assert.ok(seg.endsWith(tail),'baseline no termina en openPrint esperado');
+  seg=seg.slice(0,-tail.length)+'  return { html, nombreArchivo };\n}';
   return seg;
 }
 
