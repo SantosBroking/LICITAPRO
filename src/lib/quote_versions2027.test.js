@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newCotizacion,calcCotizacion } from './calc.js';
-import { createQuoteVersions2027,VERSION_STORE_UNAVAILABLE,VERSION_STORE_UNAUTHORIZED } from './quote_versions2027.js';
+import { createQuoteVersions2027,VERSION_STORE_UNAVAILABLE,VERSION_STORE_UNAUTHORIZED,canUseQuoteVersions2027 } from './quote_versions2027.js';
 
 const admin={role:'admin',email:'santiago@demo.local'},emp={role:'empleado',email:'mauricio@demo.local'};
 function harness(runtime='demo'){
@@ -50,4 +50,11 @@ test('dos congelamientos concurrentes del mismo quoteUid se serializan',async()=
    h.store.freeze(admin,{cot:c,buildPdf,config:{}})
  ]);
  assert.deepEqual(results.map(x=>x.data.number).sort(),[1,2]);
+});
+
+
+test('versionado nuevo solo está disponible para admin en demo',()=>{
+  assert.equal(canUseQuoteVersions2027(admin,'demo'),true);
+  assert.equal(canUseQuoteVersions2027(emp,'demo'),false);
+  assert.equal(canUseQuoteVersions2027(admin,'production'),false);
 });

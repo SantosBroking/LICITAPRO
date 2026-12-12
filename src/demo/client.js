@@ -8,6 +8,14 @@ let memoryState = null;
 const authListeners = new Set();
 
 function clone(v){ return v == null ? v : JSON.parse(JSON.stringify(v)); }
+function deepFreeze(v){
+  if(!v||typeof v!=='object'||Object.isFrozen(v)) return v;
+  Object.freeze(v); Object.keys(v).forEach(k=>deepFreeze(v[k])); return v;
+}
+function freezeVersionRows(state){
+  (state?.tables?.quote_versions||[]).forEach(deepFreeze);
+  return state;
+}
 function storageAvailable(){ return typeof localStorage !== 'undefined'; }
 
 function persist(state) {
@@ -20,12 +28,12 @@ export function getDemoState() {
   if (storageAvailable()) {
     const raw=localStorage.getItem(DEMO_STORAGE_KEY);
     if (raw) {
-      try { return JSON.parse(raw); }
+      try { return freezeVersionRows(JSON.parse(raw)); }
       catch(e) { localStorage.removeItem(DEMO_STORAGE_KEY); }
     }
   }
-  if (memoryState) return clone(memoryState);
-  return persist(createInitialDemoState());
+  if (memoryState) return freezeVersionRows(clone(memoryState));
+  return freezeVersionRows(persist(createInitialDemoState()));
 }
 
 export function setDemoState(state){ return persist(state); }

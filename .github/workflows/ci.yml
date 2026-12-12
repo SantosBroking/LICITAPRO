@@ -44,6 +44,7 @@ jobs:
           node --check src/lib/quote_version_model2027.js
           node --check src/lib/quote_versions2027.js
           node --check src/views/QuoteWorkspace2027.js
+          node --check src/demo/client.js
           node --check src/lib/pdf_export.js
 
       - name: Verify all 10 serverless endpoints fail closed outside production
