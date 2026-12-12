@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@1e60f620b9541dceaf244f001e9c4a5d62a1b90c # v4.0.3
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
