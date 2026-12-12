@@ -19,7 +19,8 @@ import FirmasView from './views/Firmas.js';
 import { IS_DEMO } from './lib/runtime.js';
 import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
-import { Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
+import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
+import { buildAttention2027, filterSignalsBySociety, signalBelongsToPerson } from './lib/attention2027.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -104,8 +105,13 @@ export default function App() {
   // navegación principal. Se refresca tras el login y cada vez que Inbox
   // marca cosas como vistas (via el prop onSeenChange que se le pasa).
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [attentionInboxItems, setAttentionInboxItems] = useState([]);
   const refreshInboxUnread = useCallback(async () => {
-    try { const { unreadCount } = await listInboxItems(); setInboxUnreadCount(unreadCount || 0); }
+    try {
+      const { items, unreadCount } = await listInboxItems();
+      setInboxUnreadCount(unreadCount || 0);
+      setAttentionInboxItems(items || []);
+    }
     catch(e) { console.error('[2F4] No se pudo actualizar el contador del inbox:', e); }
   }, []);
   const [loading,   setLoading]   = useState(true);
@@ -257,7 +263,7 @@ export default function App() {
         resolveSession(session);
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
-        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]);
+        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]); setAttentionInboxItems([]);
         // Fix Persistencia + Seguridad de Navegación — limpiar toda la
         // navegación guardada y reiniciar el control de persistencia.
         Object.keys(localStorage).filter(k => k.startsWith('licitapro_nav_')).forEach(k => localStorage.removeItem(k));
@@ -602,6 +608,13 @@ export default function App() {
   const roleVehicles = isAdmin ? vehicles : visibleVehicles;
   const listProjects = nav2027 ? filterProjectsBySociety(roleProjects, societyFilter) : roleProjects;
   const listVehicles = nav2027 ? filterVehiclesBySociety(roleVehicles, roleProjects, societyFilter) : roleVehicles;
+  const attentionProfiles = IS_DEMO ? DEMO_PROFILES : [user].filter(Boolean);
+  const attention2027 = nav2027
+    ? buildAttention2027({ projects:roleProjects, companies, inboxItems:attentionInboxItems, profiles:attentionProfiles, user })
+    : null;
+  const mobileWorkCount = attention2027
+    ? filterSignalsBySociety(attention2027.signals, societyFilter).filter(s => signalBelongsToPerson(s,user) || s.kind==='decision').length
+    : 0;
   const currentProject = projects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
@@ -609,8 +622,10 @@ export default function App() {
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
-    dashboard:      h(Dashboard,     { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
-    work:            h(Work2027,      { projects:listProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
+    dashboard:      nav2027
+      ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
+      : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
+    work:            h(Work2027,      { projects:listProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
     commercial:      h(Commercial2027,{ projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav }),
@@ -724,6 +739,7 @@ export default function App() {
           return h('button', { key:item.id, onClick:()=>item.id==='more'?setMobileMenuOpen(true):nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
             item.icon && h('span', { className:'nav-dot' }, item.icon),
             item.label,
+            nav2027 && item.id==='work' && mobileWorkCount>0 && h('span',{style:{position:'absolute',top:2,right:6,minWidth:16,height:16,borderRadius:8,background:'var(--red)',color:'#fff',fontSize:9,lineHeight:'16px',textAlign:'center',padding:'0 3px'}},String(Math.min(mobileWorkCount,99))),
           );
         })
       ),

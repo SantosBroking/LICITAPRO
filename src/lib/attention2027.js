@@ -103,20 +103,22 @@ export function selectCompanyDocSignals(companies=[],now=new Date()) {
   return out;
 }
 
-export function selectUserDecisions(inboxItems=[],user) {
+export function selectUserDecisions(inboxItems=[],user,projects=[]) {
   if(!user) return [];
   return (inboxItems||[]).filter(i=>{
     if(!open(i)||!isApprovalInbox(i)) return false;
     const assigned=clean(i.assigned_to);
     return assigned?sameIdentity(assigned,user):user.role==='admin';
-  }).map(i=>signal({
-    id:'D1:'+i.id,kind:'decision',society:null,projectId:i.project_id||undefined,
+  }).map(i=>{
+    const p=(projects||[]).find(x=>x.id===i.project_id);
+    return signal({
+    id:'D1:'+i.id,kind:'decision',society:p?projectSociety(p):null,projectId:i.project_id||undefined,
     title:i.title||i.data?.proyectoNombre||'Decisión pendiente',
     cause:'Inbox abierto solicita '+(clean(i.data?.accionSolicitada)||i.type)+'; estatus '+i.status+'.',
     source:{type:'inbox',ref:i.id},person:i.assigned_to||user.email||user.name,
     severity:i.data?.prioridad==='urgente'?'critical':'high',roleScope:user.role==='admin'?'admin':'self',
     inboxPriority:i.data?.prioridad,action:{view:'inbox',inboxId:i.id}
-  }));
+  });});
 }
 
 const waitingInbox=i=>clean(i.assigned_to)||clean(i.data?.firmanteEmail)||(isApprovalInbox(i)?'Administración':'No identificado');
@@ -128,8 +130,9 @@ export function selectWaitingAuthorizations(projects=[],inboxItems=[],user) {
     const firma=i.type==='firma_documento'&&!['cerrado','rechazado'].includes(i.status)&&['pendiente_firma','firmado'].includes(i.data?.firmaStatus);
     const approval=open(i)&&isApprovalInbox(i);
     if(!firma&&!approval) return;
+    const p=(projects||[]).find(x=>x.id===i.project_id);
     out.push(signal({
-      id:'D2:inbox:'+i.id,kind:'authorization',society:null,projectId:i.project_id||undefined,
+      id:'D2:inbox:'+i.id,kind:'authorization',society:p?projectSociety(p):null,projectId:i.project_id||undefined,
       title:i.title||i.data?.proyectoNombre||'Autorización pendiente',
       cause:firma?'Firma de Inbox en estado '+i.data.firmaStatus+'; falta cierre del flujo.':'Inbox de aprobación continúa en estado '+i.status+'.',
       source:{type:'inbox',ref:i.id},waitingOn:waitingInbox(i),severity:'high',roleScope:'admin',
@@ -167,8 +170,9 @@ export function selectStalledSignals(projects=[],inboxItems=[],now=new Date(),th
     if(i.status!=='cambios_solicitados') return;
     const age=ageDays(i.updated_at||i.created_at,now);
     if(age===null||age<=X) return;
+    const p=(projects||[]).find(x=>x.id===i.project_id);
     out.push(signal({
-      id:'S1:'+i.id,kind:'stalled',society:null,projectId:i.project_id||undefined,title:i.title||i.data?.proyectoNombre||'Inbox detenido',
+      id:'S1:'+i.id,kind:'stalled',society:p?projectSociety(p):null,projectId:i.project_id||undefined,title:i.title||i.data?.proyectoNombre||'Inbox detenido',
       cause:'Inbox en cambios_solicitados sin movimiento por '+age+' día(s) (> '+X+').',source:{type:'inbox',ref:i.id},
       person:i.assigned_to||i.created_by||undefined,severity:'critical',inboxPriority:i.data?.prioridad,action:{view:'inbox',inboxId:i.id}
     }));
@@ -287,7 +291,7 @@ export function selectTeamLoad(projects=[],inboxItems=[],profiles=[]) {
 
 export function buildAttention2027({projects=[],companies=[],inboxItems=[],profiles=[],user,now=new Date(),thresholds=ATTENTION_THRESHOLDS}={}) {
   const dates=selectDateSignals(projects,now),docs=selectDocumentHealthSignals(projects),companyDocs=selectCompanyDocSignals(companies,now);
-  const decisions=selectUserDecisions(inboxItems,user),authorizations=selectWaitingAuthorizations(projects,inboxItems,user);
+  const decisions=selectUserDecisions(inboxItems,user,projects),authorizations=selectWaitingAuthorizations(projects,inboxItems,user);
   const stalled=selectStalledSignals(projects,inboxItems,now,thresholds),finance=selectFinanceSignals(projects,user);
   return {
     signals:sortSignals([...dates,...docs,...companyDocs,...decisions,...authorizations,...stalled,...finance],now),

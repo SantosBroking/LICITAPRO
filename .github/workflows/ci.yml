@@ -32,6 +32,9 @@ jobs:
           node --check src/App.js
           node --check src/ui2027.js
           node --check src/lib/navigation2027.js
+          node --check src/lib/attention2027.js
+          node --check src/lib/date_alerts.js
+          node --check src/lib/oc_estado.js
 
       - name: Verify all 10 serverless endpoints fail closed outside production
         run: |
