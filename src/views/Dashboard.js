@@ -7,6 +7,7 @@ import { Metric, Badge, AlertChip, EmptyState } from '../ui/primitives.js';
 // desde App.js (sin sanitizeProjectForRole), así que documentHealth no
 // viene adjunto ahí -- se calcula aquí. Para 'empleado' ya viene calculado.
 import { computeDocumentHealth } from '../lib/document_health.js';
+import { getProjectDateAlerts } from '../lib/date_alerts.js';
 
 export default function Dashboard({ projects, vehicles, companies, onNav, onUpdate }) {
   const ac   = projects.filter(p => !FINAL_STATUS.includes(p.status));
@@ -25,17 +26,7 @@ export default function Dashboard({ projects, vehicles, companies, onNav, onUpda
   const decided   = won.length + lost.length;
   const conv      = decided > 0 ? Math.round(won.length/decided*100) : 0;
 
-  const upcomingAlerts = [];
-  projects.filter(p => !FINAL_STATUS.includes(p.status)).forEach(p => {
-    // No alertar sobre alertas que el usuario ya descartó en este proyecto
-    const descartadas = p.alertasDescartadas || [];
-    [['Aclaraciones',p.fechaAclaraciones],['Propuesta',p.fechaPropuesta],['Fallo',p.fechaFallo],['Contrato',p.fechaContrato]]
-      .forEach(([label,date]) => {
-        const lvl = alertLevel(date);
-        const key = label + '|' + date;
-        if (lvl && !descartadas.includes(key)) upcomingAlerts.push({ label, date, level:lvl, days:daysUntil(date), project:p });
-      });
-  });
+  const upcomingAlerts = projects.filter(p => !FINAL_STATUS.includes(p.status)).flatMap(p => getProjectDateAlerts(p));
   const dismissAlert = (a) => {
     // Guardar el descarte en el proyecto mismo (persiste en la base de datos)
     const key = a.label + '|' + a.date;

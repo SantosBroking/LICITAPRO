@@ -17,6 +17,11 @@ import { getPermissions, canProjectTab, getAllowedSubTabs } from '../lib/permiss
 // sanitizeProjectForRole (ver data_sanitize.js) y se usa tal cual, nunca se
 // recalcula dos veces.
 import { computeDocumentHealth } from '../lib/document_health.js';
+import {
+  inboxFirmaDeOC as inboxFirmaDeOCBase, ocAprobada as ocAprobadaBase, enFlujoOC as enFlujoOCBase,
+  ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
+  estadoFirmaOC as estadoFirmaOCBase, estadoExpedienteOC as estadoExpedienteOCBase, ocEsPendiente as ocEsPendienteBase,
+} from '../lib/oc_estado.js';
 import { sb, createInboxItem, listInboxItems } from '../lib/supabase.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
 import CotizacionTab from './Cotizacion.js';
 import CotizacionOperativa from './CotizacionOperativa.js'; // Fase 2A4
@@ -587,55 +592,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // ningún cambio de lógica -- byte por byte la misma implementación --
   // para que las cards de resumen y la pestaña Operación usen la MISMA
   // fuente de verdad, en vez de duplicar la regla en dos lugares.
-  const inboxFirmaDeOC = oc => inboxFirmasOC.find(i =>
-    (i.data && i.data.ocId === oc.id) || (i.data && !i.data.ocId && i.data.documentoFolio === oc.folio)
-  );
-  const ocAprobada = oc => {
-    if ((project.firmas||[]).some(f => f.ocId===oc.id && (f.estatus==='en_firma' || f.estatus==='en_visto' || f.estatus==='completado'))) return true;
-    const item = inboxFirmaDeOC(oc);
-    if (!item) return false;
-    if (['aprobado', 'cerrado'].includes(item.status)) return true;
-    if (item.data && ['firmado', 'visto_final'].includes(item.data.firmaStatus)) return true;
-    return false;
-  };
-  const enFlujo = oc => {
-    const legacy = (project.firmas||[]).find(f => f.ocId===oc.id && f.estatus!=='completado');
-    if (legacy) return legacy;
-    const item = inboxFirmaDeOC(oc);
-    if (!item) return undefined;
-    if (['pendiente', 'en_revision', 'cambios_solicitados'].includes(item.status)) return item;
-    if (item.data && item.data.firmaStatus === 'pendiente_firma') return item;
-    return undefined;
-  };
-
-  // ── Fase 3I-2 -- Estados operativos de OC ────────────────────────────
-  // Criterio de negocio nuevo: NO todas las OC requieren firma. Algunas se
-  // emiten, se mandan al proveedor y solo quedan como soporte documental.
-  //
-  // Modelo NO DESTRUCTIVO: se agregan dos campos OPCIONALES a cada OC
-  // (`requiereFirma` y `estadoOperativo`). Las OC legacy no los tienen, y
-  // todo se DERIVA de los datos que ya existen -- ninguna OC existente se
-  // migra, se reescribe ni se rompe.
-  //
-  // `requiereFirma` ausente => true (comportamiento histórico: hasta hoy
-  // toda OC se trataba como si fuera a firma). Solo se marca false cuando
-  // el usuario lo elige explícitamente.
-  const ocRequiereFirma = oc => oc.requiereFirma !== false;
-
-  // Estado operativo efectivo. Si la OC tiene `estadoOperativo` guardado,
-  // manda ese -- EXCEPTO cuando la realidad de la firma lo supera (una OC
-  // marcada 'emitida' que ya volvió firmada debe leerse como 'firmada').
-  // Si no lo tiene (legacy), se deriva por completo.
-  const estadoOperativoOC = oc => {
-    if (oc.estadoOperativo === 'cancelada') return 'cancelada';
-    if (ocAprobada(oc)) return 'firmada';
-    if (enFlujo(oc)) return 'en_firma';
-    if (oc.estadoOperativo) return oc.estadoOperativo;
-    // Legacy / sin estado guardado: si no requiere firma, es soporte
-    // documental ya emitido; si sí la requiere, está emitida esperando
-    // que alguien la mande a firma.
-    return 'emitida';
-  };
+  const ocContext = { projectFirmas:project.firmas||[], inboxItems:inboxFirmasOC };
+  const inboxFirmaDeOC = oc => inboxFirmaDeOCBase(oc,inboxFirmasOC);
+  const ocAprobada = oc => ocAprobadaBase(oc,ocContext);
+  const enFlujo = oc => enFlujoOCBase(oc,ocContext);
+  const ocRequiereFirma = oc => ocRequiereFirmaBase(oc);
+  const estadoOperativoOC = oc => estadoOperativoOCBase(oc,ocContext);
   const ESTADO_OP_LABEL = {
     borrador: 'Borrador',
     emitida: 'Emitida',
@@ -646,30 +608,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     cancelada: 'Cancelada',
   };
   // Etiqueta de FIRMA -- independiente del estado operativo.
-  const estadoFirmaOC = oc => {
-    if (estadoOperativoOC(oc) === 'cancelada') return '—';
-    if (!ocRequiereFirma(oc)) return 'No requerida';
-    if (ocAprobada(oc)) return 'Firmada';
-    if (enFlujo(oc)) return 'Pendiente';
-    return 'Sin enviar';
-  };
-  // Etiqueta de EXPEDIENTE -- una OC cuenta como "en expediente" cuando ya
-  // volvió firmada (soporte con firma) o cuando se archivó explícitamente.
-  const estadoExpedienteOC = oc => {
-    const e = estadoOperativoOC(oc);
-    if (e === 'archivada_expediente' || e === 'firmada') return 'En expediente';
-    if (e === 'cancelada') return '—';
-    return 'Pendiente';
-  };
-  // ¿Cuenta como PENDIENTE de atención? Una OC marcada explícitamente como
-  // "solo expediente" y ya archivada NO es pendiente -- ese es justamente
-  // el punto del criterio nuevo.
-  const ocEsPendiente = oc => {
-    const e = estadoOperativoOC(oc);
-    if (['firmada', 'archivada_expediente', 'cancelada'].includes(e)) return false;
-    if (e === 'en_firma') return false; // ya está en curso, se cuenta aparte
-    return true;
-  };
+  const estadoFirmaOC = oc => estadoFirmaOCBase(oc,ocContext);
+  const estadoExpedienteOC = oc => estadoExpedienteOCBase(oc,ocContext);
+  const ocEsPendiente = oc => ocEsPendienteBase(oc,ocContext);
   // Cambiar el estado operativo de una OC: ver setEstadoOC más abajo
   // (se declara después de updProject, del que depende).
   // Fase 0C: solo admin ve costos/utilidad/márgenes (pestaña Cotización) y
