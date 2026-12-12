@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newCotizacion,calcCotizacion } from './calc.js';
+import { createQuoteVersions2027,VERSION_STORE_UNAVAILABLE,VERSION_STORE_UNAUTHORIZED } from './quote_versions2027.js';
+
+const admin={role:'admin',email:'santiago@demo.local'},emp={role:'empleado',email:'mauricio@demo.local'};
+function harness(runtime='demo'){
+ let state={tables:{quote_versions:[],projects:[{id:'p',data:{id:'p',status:'prospecto'}}],inbox_items:[{id:'i'}]},meta:{mailLog:[]}},n=0;
+ const store=createQuoteVersions2027({runtime,getState:()=>state,setState:s=>{state=s;},now:()=> '2027-01-0'+Math.min(++n,9)+'T00:00:00Z',uuidFactory:()=> '11111111-1111-4111-8111-111111111111'});
+ return {store,state:()=>state};
+}
+function draft(){const c=newCotizacion('COT-X');Object.assign(c.partidas[0],{activo:true,cantidad:1,costoMSMS:100,utilidadDeseada:20});return c;}
+const buildPdf=async({cot})=>({html:'<html>'+cot.version+'</html>',nombreArchivo:'x'});
+
+test('adaptador 003B no expone update/delete y producción falla cerrado sin escritura',async()=>{
+ const h=harness('production'),before=JSON.stringify(h.state());
+ assert.equal(typeof h.store.update,'undefined'); assert.equal(typeof h.store.delete,'undefined');
+ assert.equal(h.store.list(admin,'x').error,VERSION_STORE_UNAVAILABLE);
+ assert.equal((await h.store.freeze(admin,{cot:draft(),buildPdf})).error,VERSION_STORE_UNAVAILABLE);
+ assert.equal(h.store.draftFrom(admin,{quoteUid:'x',number:1}).error,VERSION_STORE_UNAVAILABLE);
+ assert.equal(JSON.stringify(h.state()),before);
+});
+
+test('empleado no puede listar, leer, congelar ni crear borrador',async()=>{
+ const h=harness(),before=JSON.stringify(h.state());
+ assert.equal(h.store.list(emp,'x').error,VERSION_STORE_UNAUTHORIZED);
+ assert.equal(h.store.get(emp,'x',1).error,VERSION_STORE_UNAUTHORIZED);
+ assert.equal((await h.store.freeze(emp,{cot:draft(),buildPdf})).error,VERSION_STORE_UNAUTHORIZED);
+ assert.equal(h.store.draftFrom(emp,{quoteUid:'x',number:1}).error,VERSION_STORE_UNAUTHORIZED);
+ assert.equal(JSON.stringify(h.state()),before);
+});
+
+test('numeración consecutiva, basedOn, quoteUid estable y congelar no altera proyecto/inbox/correo',async()=>{
+ const h=harness(),baseline=JSON.stringify({projects:h.state().tables.projects,inbox:h.state().tables.inbox_items,mail:h.state().meta.mailLog});
+ let c=draft();
+ const a=await h.store.freeze(admin,{cot:c,note:'primera',config:{},companyObj:null,buildPdf});
+ assert.equal(a.ok,true); assert.match(a.draftCot.quoteUid,/^[0-9a-f-]{36}$/); c=a.draftCot;
+ c.basedOn=1; c.partidas[0].cantidad=2;
+ const b=await h.store.freeze(admin,{cot:c,note:'segunda',config:{},companyObj:null,buildPdf});
+ assert.deepEqual(h.store.list(admin,c.quoteUid).data.map(v=>v.number),[1,2]);
+ assert.equal(b.data.basedOn,1); assert.equal(b.data.label,'V2');
+ assert.deepEqual(b.data.snapshot.calc,calcCotizacion(b.data.snapshot.cot));
+ assert.equal(JSON.stringify({projects:h.state().tables.projects,inbox:h.state().tables.inbox_items,mail:h.state().meta.mailLog}),baseline);
+});
+
+test('dos congelamientos concurrentes del mismo quoteUid se serializan',async()=>{
+ const h=harness(),c=draft();c.quoteUid='22222222-2222-4222-8222-222222222222';
+ const results=await Promise.all([
+   h.store.freeze(admin,{cot:c,buildPdf,config:{}}),
+   h.store.freeze(admin,{cot:c,buildPdf,config:{}})
+ ]);
+ assert.deepEqual(results.map(x=>x.data.number).sort(),[1,2]);
+});

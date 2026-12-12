@@ -117,6 +117,10 @@ class DemoQuery {
     if (this.table==='quotes_standalone' && getActiveDemoProfile()?.role!=='admin') {
       return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
     }
+    if (this.table==='quote_versions') {
+      if (getActiveDemoProfile()?.role!=='admin') return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
+      if (this.operation==='update'||this.operation==='delete') return {data:this.singleMode?null:[],error:{message:'inmutable'},count:0};
+    }
     if (!state.tables[this.table]) throw new Error('[DEMO] Tabla Supabase no implementada: '+this.table);
     const table=state.tables[this.table];
     let matched=applyFilters(table,this.filters);
