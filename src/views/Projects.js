@@ -34,7 +34,8 @@ import Flujo from './Flujo.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
 import ProjectMain2027 from './ProjectMain2027.js';
 import { ProjectSectionNav2027, DeliveryGroups2027 } from './ProjectSections2027.js';
-import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027 } from '../lib/project_sections2027.js';
+import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
+import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -554,9 +555,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // recargar la página, igual que ya pasaba con projTab/activeTab.
   const [selVehicle, setSelVehicle] = useState(null);
   const tab    = activeTab || 'info';
-  const [projectSection2027,setProjectSection2027] = useState(
-    legacyProjectSection2027(activeTab||'resumen',{operacionSubTab,docsSubTab},user)
-  );
+  const [projectSection2027,setProjectSection2027] = useState(()=>{
+    const legacy=legacyProjectSection2027(activeTab||'resumen',{operacionSubTab,docsSubTab},user);
+    if(!navigation2027||legacy!=='general'||typeof localStorage==='undefined') return legacy;
+    const saved=localStorage.getItem(projectSectionPreferenceKey2027(project.id));
+    return saved||legacy;
+  });
   const setTab = useCallback(t=>{
     if(setActiveTab)setActiveTab(t);
     if(navigation2027)setProjectSection2027(legacyProjectSection2027(t,{operacionSubTab,docsSubTab},user));
@@ -564,6 +568,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const selectProjectSection2027 = useCallback(section=>{
     const target=projectSectionTarget2027(section,user);
     setProjectSection2027(section);
+    if(navigation2027&&typeof localStorage!=='undefined') localStorage.setItem(projectSectionPreferenceKey2027(project.id),section);
     if(setActiveTab)setActiveTab(target.tab);
     if(target.cotizacion&&setCotSubTab)setCotSubTab(target.cotizacion);
     if(target.operacion&&setOperacionSubTab)setOperacionSubTab(target.operacion);
@@ -588,6 +593,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // aquí, es la misma respuesta ya sanitizada de siempre.
   const [inboxFirmasOC, setInboxFirmasOC] = useState([]);
   const [inboxAutorizaciones, setInboxAutorizaciones] = useState([]);
+  const [inboxProyecto2027, setInboxProyecto2027] = useState([]);
   useEffect(() => {
     let cancel = false;
     listInboxItems()
@@ -597,6 +603,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           i.type==='firma_documento' && i.data && i.data.source==='orden_compra' && i.project_id===project.id
         );
         setInboxFirmasOC(propias);
+        setInboxProyecto2027((items||[]).filter(i=>i.project_id===project.id));
         setInboxAutorizaciones((items||[]).filter(i=>i.project_id===project.id&&isAuthorizationInbox2027(i)));
       })
       .catch(e => console.error('[ProjectDetail] No se pudo consultar firmas de OC en Inbox:', e));
@@ -692,17 +699,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const ccHayCotizacion = ccNumPartidas>0 || ccNumEquipo>0 || ccNumServicios>0;
   const ccNumDocs = (project.docs||[]).length;
 
-  // Pendientes -- mensajes derivados de datos existentes, nunca de reglas
-  // nuevas. Cada uno corresponde a algo que el usuario realmente puede
-  // resolver dentro de la app tal como está hoy.
-  const ccPendientes = [];
-  if (!project.dependencia)  ccPendientes.push({ t:'Sin cliente / dependencia asignada.', nivel:'aviso' });
-  if (!project.company)      ccPendientes.push({ t:'Sin empresa operadora asignada.', nivel:'aviso' });
-  if (!project.responsable)  ccPendientes.push({ t:'Sin responsable asignado.', nivel:'aviso' });
-  if (!ccHayCotizacion)      ccPendientes.push({ t:'Aún no hay partidas, equipo ni servicios capturados en la cotización.', nivel:'aviso' });
-  if (ccHayCotizacion && ccOCs.length===0) ccPendientes.push({ t:'Hay cotización capturada pero todavía no se genera ninguna orden de compra.', nivel:'aviso' });
-  if (ccOCsSinEnviar.length>0) ccPendientes.push({ t:ccOCsSinEnviar.length+' orden(es) de compra sin cerrar: envíalas a firma o márcalas en expediente.', nivel:'aviso' });
-  if (ccOCsEnFirma.length>0)   ccPendientes.push({ t:ccOCsEnFirma.length+' orden(es) de compra esperando firma.', nivel:'info' });
+  // DEV-004: extracción literal probada de ccPendientes; Projects.js consume la misma salida.
+  const ccPendientes = buildCcPendientes2027(project,{ocContext});
 
   const addNote = () => {    if (!note.trim()) return;
     updProject({...project,notes:[...(project.notes||[]),{id:uid('note'),text:note.trim(),author:user?.name||'Usuario',date:NOW()}]});
@@ -926,7 +924,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       : h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
           PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
         ),
-    navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{project,onSection:selectProjectSection2027,user}),
+    navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{
+      project,vehicles:pVehicles,inboxItems:inboxProyecto2027,onSection:selectProjectSection2027,user
+    }),
     navigation2027 && projectSection2027==='comercial' && h('div',{style:{display:'flex',gap:6,overflowX:'auto',marginBottom:14}},
       commercialTools2027(user).map(tool=>h('button',{
         key:tool,
