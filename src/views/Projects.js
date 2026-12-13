@@ -23,7 +23,9 @@ import {
   ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
   estadoFirmaOC as estadoFirmaOCBase, estadoExpedienteOC as estadoExpedienteOCBase, ocEsPendiente as ocEsPendienteBase,
 } from '../lib/oc_estado.js';
-import { sb, createInboxItem, listInboxItems } from '../lib/supabase.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
+import { sb, createInboxItem, listInboxItems, authorizationAction2027 } from '../lib/supabase.js';
+import { authorizationRuleForProject2027, participationAuthorizationState2027, isAuthorizationInbox2027 } from '../lib/authorization_workflow2027.js';
+import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from '../lib/authorizers2027.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
 import CotizacionTab from './Cotizacion.js';
 import CotizacionOperativa from './CotizacionOperativa.js'; // Fase 2A4
 import BasesPreparacion from './Bases.js';
@@ -568,6 +570,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // type/source/ocId -- nunca se piden ni se muestran datos financieros
   // aquí, es la misma respuesta ya sanitizada de siempre.
   const [inboxFirmasOC, setInboxFirmasOC] = useState([]);
+  const [inboxAutorizaciones, setInboxAutorizaciones] = useState([]);
   useEffect(() => {
     let cancel = false;
     listInboxItems()
@@ -577,6 +580,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           i.type==='firma_documento' && i.data && i.data.source==='orden_compra' && i.project_id===project.id
         );
         setInboxFirmasOC(propias);
+        setInboxAutorizaciones((items||[]).filter(i=>i.project_id===project.id&&isAuthorizationInbox2027(i)));
       })
       .catch(e => console.error('[ProjectDetail] No se pudo consultar firmas de OC en Inbox:', e));
     return () => { cancel = true; };
@@ -612,6 +616,18 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // Fase 0C: solo admin ve costos/utilidad/márgenes (pestaña Cotización) y
   // puede borrar proyectos definitivamente.
   const isAdmin = getPermissions(user).isAdmin;
+  const authRule2027=authorizationRuleForProject2027(project);
+  const participation2027=participationAuthorizationState2027(project.id,inboxAutorizaciones);
+  const authConfigured2027=authorizersConfigured2027();
+  const participationLabels2027={no_solicitada:'No solicitada',pendiente:'Pendiente',autorizada:'Autorizada',devuelta:'Devuelta',rechazada:'Rechazada'};
+  const requestParticipation2027=async()=>{
+    if(!isAdmin||!authRule2027.applies||!authConfigured2027)return;
+    try{
+      await authorizationAction2027('request_participation',{projectId:project.id});
+      const {items}=await listInboxItems();
+      setInboxAutorizaciones((items||[]).filter(i=>i.project_id===project.id&&isAuthorizationInbox2027(i)));
+    }catch(e){alert(e?.message||String(e));}
+  };
   const updProject = useCallback(updated=>onUpdate(updated),[onUpdate]);
   // Fase 3I-2 -- cambiar el estado operativo de una OC. Declarado AQUÍ (no
   // junto a los demás helpers de estado) porque depende de updProject.
@@ -864,6 +880,19 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             ),
       );
     })(),
+    isAdmin&&h('div',{className:'card',style:{marginBottom:16,fontSize:11,lineHeight:1.5}},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:5}},'Autorización comercial DF-001'),
+      !authRule2027.applies
+        ? h('div',{style:{color:'var(--t2)'}},authRule2027.message)
+        : h('div',null,
+            h('div',null,'Participación · Santiago: '+(participationLabels2027[participation2027.state]||participation2027.state)),
+            !authConfigured2027&&h('div',{style:{color:'var(--t3)',marginTop:5}},AUTHORIZERS_DEPENDENCY_2027),
+            authConfigured2027&&['no_solicitada','devuelta','rechazada'].includes(participation2027.state)&&
+              h('button',{className:'bp',onClick:requestParticipation2027,style:{minHeight:44,marginTop:8}},'Solicitar autorización de participación'),
+            participation2027.state==='pendiente'&&h('div',{style:{color:'var(--amber)',fontWeight:700,marginTop:5}},'Pendiente de Santiago'),
+            participation2027.state==='autorizada'&&h('div',{style:{color:'var(--green)',fontWeight:700,marginTop:5}},'Participación autorizada. Las autorizaciones de oferta se solicitan sobre una versión congelada.')
+          )
+    ),
     h('div', { className:'acciones-row', style:{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' } },
       h('button', { onClick:()=>setTab('cotizacion') }, 'Ir a Cotización'),
       h('button', { onClick:()=>setTab('operacion') }, 'Ir a Operación'),
