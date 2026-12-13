@@ -1,0 +1,65 @@
+name: LP 2027 DB CI
+# rerun-marker: baseline-shim-fix
+# sync-rerun: after-004a
+
+on:
+  push:
+    branches: [lp2027/dev-003d, lp2027/dev-001]
+    paths:
+      - 'sql/lp2027/**'
+      - '.github/workflows/db-ci.yml'
+  pull_request:
+    paths:
+      - 'sql/lp2027/**'
+      - '.github/workflows/db-ci.yml'
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: licitapro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d licitapro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/licitapro
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Apply reconstructed baseline
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/000_baseline_schema.sql
+      - name: Apply proposed migrations
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+      - name: Database invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_003d.sql
+      - name: Atomic concurrent numbering
+        run: bash sql/lp2027/test_concurrency.sh
+      - name: Apply reversions
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_down.sql
+      - name: Reapply and prove idempotence
+        run: |
+          for n in 1 2; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+          done
+      - name: Backfill dry-run on synthetic legacy variants
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_backfill_seed.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/backfill_dry_run.sql
