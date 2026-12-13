@@ -108,3 +108,98 @@ test('quote_versions se recuperan profundamente congeladas en el almacenamiento 
   assert.throws(()=>{ v.note='mutado'; },TypeError);
   assert.equal(v.note,original);
 });
+
+
+test('DF-001 preview: secuencia completa usa identidad exacta, misma versión y no envía correos',async()=>{
+  resetDemoData();
+  const baseline=getDemoState();
+  const projectBefore=JSON.stringify(baseline.tables.projects.find(r=>r.id==='demo-broking-01').data.status);
+  const versionBefore=JSON.stringify(baseline.tables.quote_versions.find(v=>v.quoteUid==='33333333-3333-4333-8333-333333333333'&&v.number===1));
+  const mailBefore=baseline.meta.mailLog.length;
+
+  setDemoProfile('demo-santiago');
+  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
+  let j=await r.json(); assert.equal(j.ok,true);
+  const participationId=j.item.id;
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:participationId,decision:'aprobado'}})});
+  j=await r.json(); assert.equal(j.ok,true); assert.equal(j.item.status,'aprobado');
+
+  const v=getDemoState().tables.quote_versions.find(x=>x.quoteUid==='33333333-3333-4333-8333-333333333333'&&x.number===1);
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_offer',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});
+  j=await r.json(); assert.equal(j.ok,true); const mauId=j.item.id;
+
+  setDemoProfile('demo-santiago');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:mauId,decision:'aprobado'}})});
+  assert.equal(r.status,403);
+
+  setDemoProfile('demo-mau');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:mauId,decision:'aprobado'}})});
+  j=await r.json(); assert.equal(j.ok,true);
+  let state=getDemoState(), approvals=state.tables.inbox_items.filter(x=>x.type==='aprobar_oferta'&&x.data?.quoteUid===v.quoteUid&&x.data?.versionNumber===1);
+  assert.equal(approvals.length,2);
+  const san=approvals.find(x=>x.assigned_to==='santiago@demo.local'),thi=approvals.find(x=>x.assigned_to==='thiago@demo.local');
+
+  setDemoProfile('demo-santiago');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:san.id,decision:'aprobado'}})});
+  assert.equal(r.status,200);
+  setDemoProfile('demo-thiago');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:thi.id,decision:'aprobado'}})});
+  assert.equal(r.status,200);
+
+  setDemoProfile('demo-santiago');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'register_presentation',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity,note:'Presentación demo'}})});
+  j=await r.json(); assert.equal(j.ok,true); assert.equal(j.event.tipo,'oferta_presentada');
+  const again=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'register_presentation',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});
+  assert.equal(again.status,409);
+
+  state=getDemoState();
+  assert.equal(JSON.stringify(state.tables.projects.find(x=>x.id==='demo-broking-01').data.status),projectBefore);
+  assert.equal(JSON.stringify(state.tables.quote_versions.find(x=>x.quoteUid===v.quoteUid&&x.number===1)),versionBefore);
+  assert.equal(state.meta.mailLog.length,mailBefore);
+});
+
+test('DF-001 decisiones son finales, requieren observación y bloquean admin no registrado',async()=>{
+  resetDemoData(); setDemoProfile('demo-santiago');
+  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
+  let j=await r.json(),id=j.item.id;
+
+  setDemoProfile('demo-otro-admin');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
+  assert.equal(r.status,403);
+
+  setDemoProfile('demo-santiago');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'cambios_solicitados',observation:''}})});
+  assert.equal(r.status,400);
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'cambios_solicitados',observation:'Ajustar alcance'}})});
+  assert.equal(r.status,200);
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
+  assert.equal(r.status,409);
+  const item=getDemoState().tables.inbox_items.find(x=>x.id===id);
+  const last=item.history[item.history.length-1];
+  assert.equal(last.por,'santiago@demo.local'); assert.equal(last.nombre,'Santiago');
+  assert.equal(last.accion,'cambios_solicitados'); assert.equal(last.comentario,'Ajustar alcance');
+  assert.match(last.fecha,/[-+]06:00$/);
+});
+
+test('DF-001 bloquea alteración de integridad, generic status bypass y oculta autorizaciones al empleado',async()=>{
+  resetDemoData(); setDemoProfile('demo-santiago');
+  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
+  let j=await r.json(),pid=j.item.id;
+  await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:pid,decision:'aprobado'}})});
+  const v=getDemoState().tables.quote_versions.find(x=>x.quoteUid==='33333333-3333-4333-8333-333333333333'&&x.number===1);
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_offer',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});
+  j=await r.json(); const id=j.item.id;
+
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({id,status:'aprobado'})});
+  assert.equal(r.status,403);
+
+  const state=getDemoState(),stored=state.tables.inbox_items.find(x=>x.id===id);
+  stored.data.versionIntegrity='alterado';
+  setDemoProfile('demo-mau');
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
+  assert.equal(r.status,409);
+
+  setDemoProfile('demo-mauricio');
+  r=await handleDemoApiRequest('/api/inbox-list'); j=await r.json();
+  assert.ok(j.items.every(x=>!['autorizar_participacion','validar_oferta_financiera','aprobar_oferta'].includes(x.type)));
+});

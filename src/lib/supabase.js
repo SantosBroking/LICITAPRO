@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { IS_PRODUCTION, IS_DEMO } from './runtime.js';
 import { createDemoClient } from '../demo/client.js';
 import { installDemoNetworkGuard } from '../demo/network_guard.js';
+import { AUTHORIZERS_DEPENDENCY_2027 } from './authorizers2027.js';
 
 const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
@@ -331,6 +332,11 @@ export async function createInboxItem(item) {
 export async function updateInboxItem(id, status, comentario) {
   const json = await postJsonWithSession('/api/inbox-update', { id, status, comentario });
   return json.item;
+}
+
+export async function authorizationAction2027(action,payload={}) {
+  if (IS_PRODUCTION) throw new Error(AUTHORIZERS_DEPENDENCY_2027);
+  return postJsonWithSession('/api/inbox-update', { authorization:{ action, ...payload } });
 }
 
 // Fase 2F4 — marcar pendientes como vistos. `ids` es un arreglo de ids

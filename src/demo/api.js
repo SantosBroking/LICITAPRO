@@ -5,6 +5,12 @@ import {
   sanitizeVehicleUpdateForRole, sanitizeCompanyUpdateForRole, sanitizeConfigUpdateForRole,
 } from '../lib/data_sanitize.js';
 import { getDemoState, setDemoState, getActiveDemoProfile } from './client.js';
+import { canAuthorizationActorDecide2027, PREVIEW_AUTHORIZERS_2027 } from '../lib/authorizers2027.js';
+import {
+  isAuthorizationInbox2027, authorizationRuleForProject2027, participationAuthorizationState2027,
+  offerAuthorizationState2027, isCurrentAuthorizationItem2027, presentationRecorded2027
+} from '../lib/authorization_workflow2027.js';
+import { verifyFrozenVersion2027 } from '../lib/quote_version_model2027.js';
 
 function json(body,status=200){
   return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
@@ -23,6 +29,134 @@ function upsertDataRow(state,table,value,extra={}){
   return value;
 }
 function profileUser(){ const p=getActiveDemoProfile(); return {id:p.id,name:p.name,email:p.email,role:p.role,workspaceId:'demo-workspace-lp2027'}; }
+function mexicoTimestamp2027(date=new Date()){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
+    timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit',
+    hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'
+  }).formatToParts(date).filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
+  const offset=(parts.timeZoneName||'GMT-06:00').replace('GMT','');
+  return parts.year+'-'+parts.month+'-'+parts.day+'T'+parts.hour+':'+parts.minute+':'+parts.second+offset;
+}
+function projectRow(state,id){ return (state.tables.projects||[]).find(r=>r.id===id); }
+function versionRow(state,quoteUid,number){ return (state.tables.quote_versions||[]).find(v=>v.quoteUid===quoteUid&&Number(v.number)===Number(number)); }
+function authCycleId(quoteUid,versionNumber){ return 'auth-'+String(quoteUid).slice(0,8)+'-v'+versionNumber+'-'+Date.now().toString(36); }
+function authInboxItem({type,project,assignedTo,createdBy,data,title,at}){
+  return {
+    id:'demo-auth-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),
+    workspace_id:'demo-workspace-lp2027',project_id:project.id,type,status:'pendiente',
+    title,message:'Flujo DF-001 — Preview ficticio',created_by:createdBy,assigned_to:assignedTo,
+    created_at:at,updated_at:at,seen_by_admin_at:null,seen_by_creator_at:null,
+    history:[{accion:'creado',por:createdBy,nombre:'Sistema DF-001',fecha:at,comentario:'',versionIntegrity:data?.versionIntegrity??null}],
+    data:{prioridad:'alta',accionSolicitada:'aprobar',source:'df001',...data}
+  };
+}
+function frozenDecisionData(project,version,cycleId,startedAt){
+  const c=version.snapshot?.calc||{},missing=version.snapshot?.warnings?.missingCosts||[];
+  return {
+    proyectoNombre:project.name||project.id,sociedad:project.company||project.empresaLicitante||'',
+    folio:version.snapshot?.cot?.folio||'',quoteUid:version.quoteUid,versionNumber:version.number,
+    versionIntegrity:version.integrity,frozenAt:version.frozenAt,
+    authorizationCycleId:cycleId,authorizationCycleStartedAt:startedAt,
+    ventaTotal:c.ventaTotal,ventaSIVA:c.ventaSIVA,ivaVenta:c.ivaVenta,costoTotalCIVA:c.costoTotalCIVA,
+    utilBruta:c.utilBruta,utilNeta:c.utilNeta,margen:c.margen,margenNeto:c.margenNeto,unidades:c.unidades,
+    missingCostsCount:missing.length,missingCostsLabels:missing.map(x=>x.name||x.key||'Costo pendiente').slice(0,20)
+  };
+}
+function handleAuthorization(payload){
+  const state=getDemoState(),actor=profileUser(),rows=state.tables.inbox_items||[];
+  const action=payload?.action;
+  if(actor.role!=='admin') return {error:'Solo admin puede usar DF-001',status:403};
+  if(action==='request_participation'){
+    const row=projectRow(state,payload.projectId),project=row?.data;
+    if(!project) return {error:'Proyecto no encontrado',status:404};
+    const rule=authorizationRuleForProject2027(project);
+    if(!rule.applies) return {error:rule.message,status:400};
+    const current=participationAuthorizationState2027(project.id,rows);
+    if(current.state==='pendiente'||current.state==='autorizada') return {error:'La participación ya está '+current.state,status:409};
+    const at=mexicoTimestamp2027();
+    const item=authInboxItem({
+      type:'autorizar_participacion',project,assignedTo:PREVIEW_AUTHORIZERS_2027.participacion[0],createdBy:actor.email,at,
+      title:'Autorizar participación — '+(project.name||project.id),
+      data:{proyectoNombre:project.name||project.id,sociedad:project.company||'',folio:project.numLicitacion||'',authorizationCycleStartedAt:at}
+    });
+    rows.push(item); setDemoState(state); return {item};
+  }
+  if(action==='request_offer'){
+    const row=projectRow(state,payload.projectId),project=row?.data;
+    if(!project) return {error:'Proyecto no encontrado',status:404};
+    const rule=authorizationRuleForProject2027(project);
+    if(!rule.applies) return {error:rule.message,status:400};
+    if(participationAuthorizationState2027(project.id,rows).state!=='autorizada') return {error:'Participación no autorizada',status:409};
+    const version=versionRow(state,payload.quoteUid,payload.versionNumber);
+    if(!version) return {error:'Versión congelada no encontrada',status:404};
+    if(version.integrity!==payload.versionIntegrity||!verifyFrozenVersion2027(version).ok) return {error:'La versión congelada difiere del motor actual o fue alterada',status:409};
+    const existing=offerAuthorizationState2027(version.quoteUid,version.number,rows);
+    if(existing.state!=='no_solicitada') return {error:'Esta versión ya tuvo un ciclo; corregir exige congelar una nueva versión',status:409};
+    const at=mexicoTimestamp2027(),cycleId=authCycleId(version.quoteUid,version.number),data=frozenDecisionData(project,version,cycleId,at);
+    const item=authInboxItem({
+      type:'validar_oferta_financiera',project,assignedTo:PREVIEW_AUTHORIZERS_2027.validacion_financiera[0],
+      createdBy:actor.email,data,title:'Validar oferta '+version.label+' — '+(project.name||project.id),at
+    });
+    rows.push(item); setDemoState(state); return {item};
+  }
+  if(action==='decide'){
+    const item=rows.find(x=>x.id===payload.itemId);
+    if(!item||!isAuthorizationInbox2027(item)) return {error:'Solicitud DF-001 no encontrada',status:404};
+    if(['aprobado','rechazado','cambios_solicitados'].includes(item.status)) return {error:'La decisión ya es final',status:409};
+    const permission=canAuthorizationActorDecide2027({actor,item,runtime:'demo'});
+    if(!permission.ok) return {error:permission.error,status:403};
+    if(!isCurrentAuthorizationItem2027(item,rows)) return {error:'El ciclo ya no está vigente',status:409};
+    const decision=payload.decision;
+    if(!['aprobado','rechazado','cambios_solicitados'].includes(decision)) return {error:'Decisión no válida',status:400};
+    const observation=String(payload.observation||'').trim();
+    if((decision==='rechazado'||decision==='cambios_solicitados')&&!observation) return {error:'La observación es obligatoria',status:400};
+    let version=null;
+    if(item.type!=='autorizar_participacion'){
+      version=versionRow(state,item.data?.quoteUid,item.data?.versionNumber);
+      if(!version||version.integrity!==item.data?.versionIntegrity||!verifyFrozenVersion2027(version).ok) return {error:'La versión congelada difiere del motor actual o fue alterada',status:409};
+    }
+    if(item.type==='aprobar_oferta'&&decision==='aprobado'){
+      const st=offerAuthorizationState2027(item.data.quoteUid,item.data.versionNumber,rows);
+      const mau=st.cycle?.items?.find(x=>x.type==='validar_oferta_financiera');
+      if(!mau||mau.status!=='aprobado'||mau.data?.versionIntegrity!==item.data?.versionIntegrity) return {error:'Falta validación financiera de Mau para esta misma versión',status:409};
+    }
+    const at=mexicoTimestamp2027();
+    item.status=decision; item.updated_at=at;
+    item.history=[...(item.history||[]),{accion:decision,por:actor.email,nombre:actor.name,fecha:at,comentario:observation,versionIntegrity:item.data?.versionIntegrity??null}];
+    item.seen_by_admin_at=at;
+    if(item.type==='validar_oferta_financiera'&&decision==='aprobado'){
+      for(const email of PREVIEW_AUTHORIZERS_2027.aprobacion_oferta){
+        const exists=rows.some(x=>x.type==='aprobar_oferta'&&x.data?.authorizationCycleId===item.data.authorizationCycleId&&x.assigned_to===email);
+        if(!exists){
+          rows.push(authInboxItem({
+            type:'aprobar_oferta',project:projectRow(state,item.project_id).data,assignedTo:email,createdBy:actor.email,at,
+            title:'Aprobar oferta V'+item.data.versionNumber+' — '+item.data.proyectoNombre,
+            data:{...item.data}
+          }));
+        }
+      }
+    }
+    setDemoState(state); return {item};
+  }
+  if(action==='register_presentation'){
+    const row=projectRow(state,payload.projectId),project=row?.data;
+    if(!project) return {error:'Proyecto no encontrado',status:404};
+    const version=versionRow(state,payload.quoteUid,payload.versionNumber);
+    if(!version||version.integrity!==payload.versionIntegrity||!verifyFrozenVersion2027(version).ok) return {error:'La versión congelada difiere del motor actual o fue alterada',status:409};
+    const st=offerAuthorizationState2027(payload.quoteUid,payload.versionNumber,rows);
+    if(st.state!=='autorizada_para_presentacion') return {error:'La oferta no está autorizada para presentación',status:409};
+    if(presentationRecorded2027(project,payload.quoteUid,payload.versionNumber,payload.versionIntegrity)) return {error:'La presentación ya fue registrada para esta versión',status:409};
+    const at=mexicoTimestamp2027(),statusBefore=project.status;
+    project.activity=[...(project.activity||[]),{
+      tipo:'oferta_presentada',quoteUid:payload.quoteUid,versionNumber:Number(payload.versionNumber),
+      versionIntegrity:payload.versionIntegrity,fecha:at,por:actor.email,nombre:actor.name,nota:String(payload.note||'').slice(0,1000)
+    }];
+    row.updated_at=at;
+    if(project.status!==statusBefore) return {error:'No se permite cambiar el status al registrar presentación',status:500};
+    setDemoState(state); return {project,event:project.activity[project.activity.length-1]};
+  }
+  return {error:'Acción DF-001 no reconocida',status:400};
+}
 
 function workspaceData(){
   const state=getDemoState(), user=profileUser(), admin=user.role==='admin';
@@ -43,7 +177,7 @@ function workspaceData(){
 function listInbox(){
   const state=getDemoState(), p=getActiveDemoProfile();
   let items=[...(state.tables.inbox_items||[])];
-  if(p.role!=='admin') items=items.filter(x=>x.created_by===p.email || x.assigned_to===p.email);
+  if(p.role!=='admin') items=items.filter(x=>!isAuthorizationInbox2027(x)&&(x.created_by===p.email || x.assigned_to===p.email));
   items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   const unreadCount=items.filter(x=>p.role==='admin'?!x.seen_by_admin_at:!x.seen_by_creator_at).length;
   return {items,unreadCount};
@@ -90,6 +224,7 @@ function updateInbox(payload){
   }
   const item=rows.find(x=>x.id===payload.id);
   if(!item) return {error:'Pendiente demo no encontrado',status:404};
+  if(isAuthorizationInbox2027(item)) return {error:'Las decisiones DF-001 solo se procesan por el manejador de autorización',status:403};
   if(payload.status) item.status=payload.status;
   if(payload.comentario) item.data={...(item.data||{}),comentario:payload.comentario};
   setDemoState(state); return {item};
@@ -107,9 +242,14 @@ export async function handleDemoApiRequest(input,init={}){
   if(path==='/api/inbox-list'){
     const r=listInbox(); return json({ok:true,...r});
   }
-  if(path==='/api/inbox-create') return json({ok:true,item:createInbox(payload)});
+  if(path==='/api/inbox-create'){
+    const requested={type:payload.type||payload.tipo};
+    if(isAuthorizationInbox2027(requested)) return json({ok:false,error:'Las solicitudes DF-001 solo se crean por el flujo de autorización'},403);
+    return json({ok:true,item:createInbox(payload)});
+  }
   if(path==='/api/inbox-update'){
-    const r=updateInbox(payload); return r.error?json({ok:false,error:r.error},r.status):json({ok:true,...r});
+    const r=payload.authorization?handleAuthorization(payload.authorization):updateInbox(payload);
+    return r.error?json({ok:false,error:r.error},r.status):json({ok:true,...r});
   }
 
   if(path==='/api/save-company'){

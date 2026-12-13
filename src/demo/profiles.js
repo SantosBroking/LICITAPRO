@@ -3,6 +3,7 @@ export const DEMO_PROFILES = Object.freeze([
   { id:'demo-santiago', name:'Santiago', email:'santiago@demo.local', role:'admin', active:true, defaultLens:'Dirección' },
   { id:'demo-thiago', name:'Thiago', email:'thiago@demo.local', role:'admin', active:true, defaultLens:'Dirección' },
   { id:'demo-mau', name:'Mau', email:'mau@demo.local', role:'admin', active:true, defaultLens:'Finanzas' },
+  { id:'demo-otro-admin', name:'Otro Admin', email:'otro-admin@demo.local', role:'admin', active:true, defaultLens:'Dirección' },
   { id:'demo-eduardo', name:'Eduardo', email:'eduardo@demo.local', role:'empleado', active:true, defaultLens:'Operación' },
   { id:'demo-mauricio', name:'Mauricio', email:'mauricio@demo.local', role:'empleado', active:true, defaultLens:'Comercial' },
   { id:'demo-victoria', name:'Victoria', email:'victoria@demo.local', role:'empleado', active:true, defaultLens:'Operación' },
