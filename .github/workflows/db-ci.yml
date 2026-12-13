@@ -1,5 +1,6 @@
 name: LP 2027 DB CI
 # rerun-marker: baseline-shim-fix
+# sync-rerun: after-004a
 
 on:
   push:
