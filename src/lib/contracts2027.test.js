@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getProjectCommercialState,getProjectEconomicSources } from './contracts2027.js';
+import { newCotizacion } from './calc.js';
 
 const admin={role:'admin',email:'santiago@demo.local'};
 const employee={role:'empleado',email:'mauricio@demo.local'};
+const cot=newCotizacion('COT-1');
+cot.quoteUid='q1';
+Object.assign(cot.partidas[0],{activo:true,cantidad:2,costoMSMS:100,utilidadDeseada:20});
 const project={
   id:'p1',company:'BROKING',updated_at:'2026-12-13T10:00:00Z',
-  cotizacion:{quoteUid:'q1',folio:'COT-1',partidas:[{activo:true,cantidad:2,costoMSMS:100,utilidadDeseada:20}]},
+  cotizacion:cot,
   ordenesCompra:[{partidas:[{precioUnit:50,cantidad:3}]}],
   activity:[{tipo:'oferta_presentada',quoteUid:'q1',versionNumber:1,versionIntegrity:'h1'}],
 };

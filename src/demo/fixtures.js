@@ -152,11 +152,13 @@ export function createInitialDemoState() {
       inbox('demo-q-review-'+slug,'revisar_documento','pendiente',next.email,profile.email,p.id,{prioridad:'media',accionSolicitada:'revisar',title:'Revisar — '+profile.name,data:{dueDate:isoDay(6)}}),
       inbox('demo-q-do-'+slug,'otro','pendiente',next.email,profile.email,p.id,{prioridad:'media',accionSolicitada:'corregir',title:'Hacer — '+profile.name}),
       inbox('demo-q-wait-'+slug,'otro','en_revision',profile.email,next.email,p.id,{prioridad:'media',title:'Esperando respuesta — '+profile.name,created_at:isoStamp(-4),updated_at:isoStamp(-1)}),
-      inbox('demo-q-delegated-'+slug,'otro','pendiente',profile.email,next2.email,p.id,{prioridad:'baja',title:'Delegado — '+profil  const {standaloneQuotes,quoteVersions}=applyCommercialFixtures2027({
-    standaloneQuote,clone,isoStamp,inbox,broking,delta,sathri,companies,inboxItems
+      inbox('demo-q-delegated-'+slug,'otro','pendiente',profile.email,next2.email,p.id,{prioridad:'baja',title:'Delegado — '+profile.name,created_at:isoStamp(-2),updated_at:isoStamp(-2)})
+    );
   });
 
-cal',nombre:'Santiago',nota:'Presentación ficticia ya registrada.'}];
+  const {standaloneQuotes,quoteVersions}=applyCommercialFixtures2027({
+    standaloneQuote,clone,isoStamp,inbox,broking,delta,sathri,companies,inboxItems
+  });
 
   const config=clone(DEFAULT_CONFIG);
   // Estado VIVO posterior al congelamiento: deliberadamente distinto al snapshot.
