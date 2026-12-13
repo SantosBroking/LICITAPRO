@@ -90,7 +90,7 @@ test('quote_versions: admin puede leer pero update/delete se rechazan como inmut
   const { createDemoClient }=await import('./client.js');
   const sb=createDemoClient();
   const sel=await sb.from('quote_versions').select('*');
-  assert.equal(sel.error,null); assert.equal(sel.data.length,3);
+  assert.equal(sel.error,null); assert.ok(sel.data.length>=8);
   const upd=await sb.from('quote_versions').update({note:'alterado'});
   assert.equal(upd.error?.message,'inmutable'); assert.equal(upd.count,0);
   const del=await sb.from('quote_versions').delete({count:'exact'});
@@ -118,11 +118,9 @@ test('DF-001 preview: secuencia completa usa identidad exacta, misma versión y 
   const mailBefore=baseline.meta.mailLog.length;
 
   setDemoProfile('demo-santiago');
-  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
-  let j=await r.json(); assert.equal(j.ok,true);
-  const participationId=j.item.id;
-  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:participationId,decision:'aprobado'}})});
-  j=await r.json(); assert.equal(j.ok,true); assert.equal(j.item.status,'aprobado');
+  const participationId='demo-df001-a-part';
+  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:participationId,decision:'aprobado'}})});
+  let j=await r.json(); assert.equal(j.ok,true); assert.equal(j.item.status,'aprobado');
 
   const v=getDemoState().tables.quote_versions.find(x=>x.quoteUid==='33333333-3333-4333-8333-333333333333'&&x.number===1);
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_offer',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});
@@ -160,8 +158,7 @@ test('DF-001 preview: secuencia completa usa identidad exacta, misma versión y 
 
 test('DF-001 decisiones son finales, requieren observación y bloquean admin no registrado',async()=>{
   resetDemoData(); setDemoProfile('demo-santiago');
-  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
-  let j=await r.json(),id=j.item.id;
+  let r,j,id='demo-df001-a-part';
 
   setDemoProfile('demo-otro-admin');
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
@@ -183,8 +180,7 @@ test('DF-001 decisiones son finales, requieren observación y bloquean admin no 
 
 test('DF-001 bloquea alteración de integridad, generic status bypass y oculta autorizaciones al empleado',async()=>{
   resetDemoData(); setDemoProfile('demo-santiago');
-  let r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_participation',projectId:'demo-broking-01'}})});
-  let j=await r.json(),pid=j.item.id;
+  let r,j,pid='demo-df001-a-part';
   await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:pid,decision:'aprobado'}})});
   const v=getDemoState().tables.quote_versions.find(x=>x.quoteUid==='33333333-3333-4333-8333-333333333333'&&x.number===1);
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_offer',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});

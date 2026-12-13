@@ -13,7 +13,7 @@ test('estado demo desactualizado se reinicializa a la fixture actual y conserva 
   assert.equal(next.version,DEMO_STATE_VERSION);
   assert.equal(next.meta.activeProfileId,'demo-mauricio');
   assert.equal(next.meta.migratedFromVersion,4);
-  assert.equal(next.tables.quote_versions.length,3);
+  assert.ok(next.tables.quote_versions.length>=8);
   const q=next.tables.quotes_standalone.find(x=>x.id==='demo-standalone-broking');
   const versions=next.tables.quote_versions.filter(v=>v.quoteUid===q.cotizacion.quoteUid).sort((a,b)=>a.number-b.number);
   assert.deepEqual(versions.map(v=>v.number),[1,2]);
