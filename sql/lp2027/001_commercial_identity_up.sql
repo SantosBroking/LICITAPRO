@@ -17,7 +17,7 @@ do $$ begin
   if not exists(select 1 from pg_constraint where conname='uq_lp_quote_uid' and conrelid='public.quote'::regclass) then
     alter table public.quote add constraint uq_lp_quote_uid unique(quote_uid);
   end if;
-end $;
+end $$;
 create index if not exists idx_lp_quote_sociedad on public.quote(sociedad) where sociedad is not null;
 create index if not exists idx_lp_quote_linked_project on public.quote(linked_project_id) where linked_project_id is not null;
 
