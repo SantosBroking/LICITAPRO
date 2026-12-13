@@ -22,7 +22,7 @@ function validateQuotePayload(payload={}){
   return {ok:true};
 }
 function validateFreezePayload(payload={}){
-  if(!payload.quoteUid||!payload.snapshot||!payload.integrity||!payload.engineRef)return {ok:false,status:400,error:'freeze payload incompleto'};
+  if(!payload.quoteUid||!payload.snapshot||!payload.engineRef||!payload.frozenAt)return {ok:false,status:400,error:'freeze payload incompleto'};
   if(Object.prototype.hasOwnProperty.call(payload.snapshot,'pdfClienteHtml'))return {ok:false,status:400,error:'HTML no permitido en snapshot'};
   if((payload.pdfHtmlRef&&!payload.pdfHtmlSha256)||(!payload.pdfHtmlRef&&payload.pdfHtmlSha256))return {ok:false,status:400,error:'referencia/hash HTML incompletos'};
   return {ok:true};
@@ -32,7 +32,7 @@ async function freezeQuoteVersion({profile,payload,db,enabled=LP2027_COMMERCIAL_
   if(!enabled)return {ok:false,status:409,error:UNAVAILABLE};
   const valid=validateFreezePayload(payload);if(!valid.ok)return valid;
   const {data,error}=await db.rpc('lp_freeze_quote_version',{
-    p_quote_uid:payload.quoteUid,p_snapshot:payload.snapshot,p_integrity:payload.integrity,p_engine_ref:payload.engineRef,
+    p_quote_uid:payload.quoteUid,p_snapshot:payload.snapshot,p_integrity:null,p_engine_ref:payload.engineRef,
     p_frozen_by:profile.id,p_frozen_at:payload.frozenAt,p_based_on:payload.basedOn??null,
     p_pdf_html_ref:payload.pdfHtmlRef??null,p_pdf_html_sha256:payload.pdfHtmlSha256??null,
   });

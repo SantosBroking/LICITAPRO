@@ -12,8 +12,8 @@ SQL
 call_freeze() {
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "select number from public.lp_freeze_quote_version(
     '$QUOTE_UID','{\"cot\":{\"partidas\":[]},\"calc\":{\"ventaTotal\":1}}',
-    'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
-    'calc.js@ci','$ADMIN',now(),null,null,null);"
+    null,
+    'calc.js@ci','$ADMIN',now()::text,null,null,null);"
 }
 call_freeze >/tmp/lp_a.txt &
 P1=$!

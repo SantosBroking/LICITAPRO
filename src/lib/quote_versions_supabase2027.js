@@ -11,7 +11,7 @@ const no=(user,enabled)=>{
 };
 const fromRow=row=>row?({
   quoteUid:row.quote_uid,number:Number(row.version_number),label:'V'+row.version_number,
-  frozenAt:row.frozen_at,frozenBy:row.frozen_by,basedOn:row.based_on,note:row.snapshot?.note||'',
+  frozenAt:row.snapshot?.__lp?.frozenAt||row.frozen_at,frozenBy:row.snapshot?.__lp?.frozenBy||row.frozen_by,basedOn:row.based_on,note:row.snapshot?.note||'',
   snapshot:deepClone2027(row.snapshot||{}),integrity:row.integrity,
   states:{frozen:true,authorization:'no_iniciada',presented:false},
   pdfArtifact:{ref:row.pdf_html_ref||null,sha256:row.pdf_html_sha256||null},
@@ -47,11 +47,13 @@ export function createQuoteVersionsSupabase2027({client,enabled=LP2027_COMMERCIA
       if((artifact.ref&&!artifact.sha256)||(!artifact.ref&&artifact.sha256))return {ok:false,error:'referencia/hash HTML incompletos',data:null};
       const preview=buildFreezePreview2027(draftCot);
       const pdfContext=buildPdfContext2027({cot:draftCot,config:args.config,companyObj:args.companyObj});
-      const logical=buildFrozenVersion2027({cot:draftCot,number:1,frozenAt:args.frozenAt||new Date().toISOString(),frozenBy:user.id||user.email||'',basedOn:Number.isInteger(draftCot.basedOn)?draftCot.basedOn:null,note:args.note||'',pdfContext,pdfClienteHtml:''});
+      const frozenAt=args.frozenAt||new Date().toISOString();
+      const logical=buildFrozenVersion2027({cot:draftCot,number:1,frozenAt,frozenBy:user.id||user.email||'',basedOn:Number.isInteger(draftCot.basedOn)?draftCot.basedOn:null,note:args.note||'',pdfContext,pdfClienteHtml:''});
       const snapshot=deepClone2027(logical.snapshot); delete snapshot.pdfClienteHtml; snapshot.note=args.note||'';
+      if(artifact.ref)snapshot.pdfArtifact={ref:artifact.ref,sha256:String(artifact.sha256).toLowerCase()};
       const {data,error}=await client.rpc('lp_freeze_quote_version',{
-        p_quote_uid:draftCot.quoteUid,p_snapshot:snapshot,p_integrity:logical.integrity,p_engine_ref:logical.snapshot.engineRef,
-        p_frozen_by:user.id||null,p_frozen_at:args.frozenAt||new Date().toISOString(),
+        p_quote_uid:draftCot.quoteUid,p_snapshot:snapshot,p_integrity:null,p_engine_ref:logical.snapshot.engineRef,
+        p_frozen_by:user.id||null,p_frozen_at:frozenAt,
         p_based_on:Number.isInteger(draftCot.basedOn)?draftCot.basedOn:null,
         p_pdf_html_ref:artifact.ref||null,p_pdf_html_sha256:artifact.sha256||null,
       });
