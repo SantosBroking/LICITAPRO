@@ -17,10 +17,14 @@ export function applyProjectFixtures2027(ctx){
       ['demo-exec-ent-4','Cobrada',{fechaEntrega:isoDay(-1)}],
       ['demo-exec-ent-5','En armadora',{fechaEntrega:isoDay(-2)}], // discrepancia inversa
     ];
-    rows.forEach(([id,statusEntrega,acta],i)=>{
-      if(!vehicles.some(v=>v.id===id)) vehicles.push({
-        id,projectId:exec.id,vin:i===0?'':('DEMO-EXEC-VIN-'+(i+1)),marca:'Marca Ejecución',modelo:'E'+(i+1),
-        version:'DEMO',ano:2027,statusEntrega,actaEntrega:acta,statusDocs:'demo',ubicacion:'Patio demo',
+    rows.forEach(([,statusEntrega,acta],i)=>{
+      const v=vehicles[i];
+      if(!v)return;
+      Object.assign(v,{
+        projectId:exec.id,
+        vin:i===0?'':('DEMO-EXEC-VIN-'+(i+1)),
+        marca:'Marca Ejecución',modelo:'E'+(i+1),version:'DEMO',ano:2027,
+        statusEntrega,actaEntrega:acta,statusDocs:'demo',ubicacion:'Patio demo',
         notas:'Fixture DEV-004 aislada.'
       });
     });
