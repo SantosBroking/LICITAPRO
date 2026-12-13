@@ -17,7 +17,7 @@ do $$ begin if not exists(select 1 from pg_roles where rolname='service_role') t
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key, email text);
 -- auth.uid() productivo devuelve uuid; este shim tolera claims vacíos en CI.
-create or replace function public.lp_ci_auth_uid() returns uuid language sql stable as $
+create or replace function public.lp_ci_auth_uid() returns uuid language sql stable as $$
   select case when nullif(current_setting('request.jwt.claims',true),'') is null then null
               else (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid end
 $$;
