@@ -15,7 +15,7 @@ alter table public.quote drop constraint if exists ck_lp_quote_sociedad;
 alter table public.quote drop constraint if exists ck_lp_quote_origin;
 drop index if exists public.idx_lp_quote_linked_project;
 drop index if exists public.idx_lp_quote_sociedad;
-drop index if exists public.uq_lp_quote_uid;
+alter table public.quote drop constraint if exists uq_lp_quote_uid;
 alter table public.quote drop column if exists history;
 alter table public.quote drop column if exists linked_project_id;
 alter table public.quote drop column if exists draft;
