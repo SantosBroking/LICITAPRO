@@ -50,14 +50,14 @@ DO $$ declare nums int[]; begin
  select array_agg(version_number order by version_number) into nums
  from public.quote_version where quote_uid='11111111-1111-4111-8111-111111111111';
  if nums <> array[1,2] then raise exception 'expected versions 1,2 got %',nums; end if;
-end $;
+end $$;
 
-DO $ declare got text; begin
+DO $$ declare got text; begin
  select integrity into got from public.quote_version
  where quote_uid='11111111-1111-4111-8111-111111111111' and version_number=1;
  if got <> '1ac3c3805c620bab54ce6853c799d2fc30d24df0eff8e387049b708c62c7e204'
  then raise exception 'canonical integrity mismatch: %',got; end if;
-end $;
+end $$;
 
 -- El HTML nunca entra al snapshot.
 DO $$ begin

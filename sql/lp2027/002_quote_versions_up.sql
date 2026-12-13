@@ -98,7 +98,7 @@ declare t text; r text;
 begin
   case jsonb_typeof(p_value)
     when 'object' then
-      select '{'||coalesce(string_agg(to_jsonb(e.key)::text||':'||public.lp_canonical_jsonb(e.value),',' order by e.key),'')||'}'
+      select '{'||coalesce(string_agg(to_jsonb(e.key)::text||':'||public.lp_canonical_jsonb(e.value),',' order by e.key collate "C"),'')||'}'
       into r from jsonb_each(p_value) e;
       return r;
     when 'array' then
