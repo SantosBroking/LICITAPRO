@@ -47,6 +47,7 @@ jobs:
           node --check src/lib/authorization_workflow2027.js
           node --check src/lib/contracts2027.js
           node --check src/lib/commercial_persistence2027.js
+          node --check src/lib/project_save_queue2027.js
           node --check src/lib/quote_store_supabase2027.js
           node --check src/lib/quote_versions_supabase2027.js
           node --check src/lib/authorization_supabase2027.js

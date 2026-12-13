@@ -1,38 +1,68 @@
-// LP-2027-DEV-003D — cola de autosave independiente por proyecto.
-export function createProjectSaveQueue2027({delay=800,schedule=setTimeout,cancelSchedule=clearTimeout}={}){
+// LP-2027-DEV-003D — cola debounce independiente por proyecto.
+export function createProjectSaveQueue2027({
+  delay=800,
+  setTimer=(fn,ms)=>setTimeout(fn,ms),
+  clearTimer=t=>clearTimeout(t),
+}={}){
   const states=new Map();
-  const get=id=>{
-    if(!states.has(id))states.set(id,{pending:null,runner:null,timer:null,running:false});
-    return states.get(id);
+
+  const stateFor=id=>{
+    let s=states.get(id);
+    if(!s){s={timer:null,running:false,pending:null};states.set(id,s);}
+    return s;
   };
-  const arm=(id,ms=delay)=>{
-    const s=get(id);
-    if(s.timer)cancelSchedule(s.timer);
-    s.timer=schedule(()=>flush(id),ms);
+
+  const cleanup=id=>{
+    const s=states.get(id);
+    if(s&&!s.running&&!s.pending&&!s.timer)states.delete(id);
   };
-  const flush=async id=>{
-    const s=get(id);s.timer=null;
-    if(s.running||!s.pending)return;
-    const payload=s.pending,runner=s.runner;
-    s.pending=null;s.runner=null;s.running=true;
-    let saved=null;
-    try{saved=await runner(payload);}
-    finally{
+
+  const run=async id=>{
+    const s=states.get(id);
+    if(!s||s.running||!s.pending)return;
+    const job=s.pending;s.pending=null;s.timer=null;s.running=true;
+    try{
+      const saved=await job.save(job.project);
+      await job.onSaved?.(saved,job.project);
+      // Una edición posterior pudo haberse encolado mientras la anterior
+      // estaba en red. Hereda la revisión autoritativa recién guardada.
+      if(s.pending&&saved?.__serverUpdatedAt){
+        s.pending.project={...s.pending.project,__serverUpdatedAt:saved.__serverUpdatedAt};
+      }
+    }catch(error){
+      if(error?.status===409||error?.code==='PROJECT_VERSION_CONFLICT') await job.onConflict?.(error,job.project);
+      else await job.onError?.(error,job.project);
+    }finally{
       s.running=false;
-      if(s.pending){
-        if(saved?.__serverUpdatedAt)s.pending={...s.pending,__serverUpdatedAt:saved.__serverUpdatedAt};
-        arm(id,0);
-      }else if(!s.timer)states.delete(id);
+      if(s.pending&&!s.timer)s.timer=setTimer(()=>run(id),0);
+      cleanup(id);
     }
   };
+
   return {
-    enqueue(project,runner){
-      if(!project?.id||typeof runner!=='function')return;
-      const s=get(project.id);s.pending=project;s.runner=runner;
-      if(!s.running)arm(project.id);
+    enqueue(project,handlers){
+      if(!project?.id)throw new Error('project.id requerido');
+      const s=stateFor(project.id);
+      s.pending={project:{...project},...handlers};
+      if(s.timer)clearTimer(s.timer);
+      if(!s.running)s.timer=setTimer(()=>run(project.id),delay);
     },
-    cancel(id){const s=states.get(id);if(!s)return;if(s.timer)cancelSchedule(s.timer);states.delete(id);},
-    has(id){return states.has(id)},
-    _flush:flush,
+    cancel(id){
+      const s=states.get(id);
+      if(!s)return;
+      if(s.timer)clearTimer(s.timer);
+      s.timer=null;s.pending=null;
+      cleanup(id);
+    },
+    isBusy(id){
+      const s=states.get(id);
+      return !!(s&&(s.running||s.pending||s.timer));
+    },
+    _runNow(id){
+      const s=states.get(id);
+      if(s?.timer){clearTimer(s.timer);s.timer=null;}
+      return run(id);
+    },
+    _size(){return states.size;}
   };
 }
