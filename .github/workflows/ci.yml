@@ -2,9 +2,9 @@ name: LP 2027 isolated preview CI
 
 on:
   push:
-    branches: [lp2027/dev-001]
+    branches: [lp2027/dev-001, lp2027/dev-003d, lp2027/dev-004]
   pull_request:
-    branches: [main]
+    branches: [main, lp2027/dev-001]
 
 permissions:
   contents: read
