@@ -92,17 +92,34 @@ drop trigger if exists trg_lp_quote_version_immutable on public.quote_version;
 create trigger trg_lp_quote_version_immutable before update or delete on public.quote_version
 for each row execute function public.lp_quote_version_immutable_guard();
 
+create or replace function public.lp_canonical_jsonb(p_value jsonb)
+returns text language plpgsql immutable set search_path to 'pg_catalog','public' as $$
+declare t text; r text;
+begin
+  case jsonb_typeof(p_value)
+    when 'object' then
+      select '{'||coalesce(string_agg(to_jsonb(e.key)::text||':'||public.lp_canonical_jsonb(e.value),',' order by e.key),'')||'}'
+      into r from jsonb_each(p_value) e;
+      return r;
+    when 'array' then
+      select '['||coalesce(string_agg(public.lp_canonical_jsonb(a.value),',' order by a.ord),'')||']'
+      into r from jsonb_array_elements(p_value) with ordinality a(value,ord);
+      return r;
+    else return p_value::text;
+  end case;
+end $$;
+
 create or replace function public.lp_freeze_quote_version(
   p_quote_uid uuid,
   p_snapshot jsonb,
   p_integrity text,
   p_engine_ref text,
   p_frozen_by uuid,
-  p_frozen_at timestamptz,
+  p_frozen_at text,
   p_based_on integer default null,
   p_pdf_html_ref text default null,
   p_pdf_html_sha256 text default null
-) returns table(version_id uuid, number integer)
+) returns table(version_id uuid, number integer, integrity text)
 language plpgsql
 security invoker
 set search_path to 'pg_catalog','public'
@@ -111,8 +128,12 @@ declare
   v_quote_id uuid;
   v_number integer;
   v_version_id uuid := gen_random_uuid();
+  v_snapshot jsonb;
+  v_payload jsonb;
+  v_integrity text;
+  v_created_by uuid;
 begin
-  if p_quote_uid is null or p_snapshot is null or p_integrity is null or p_engine_ref is null or p_frozen_at is null then
+  if p_quote_uid is null or p_snapshot is null or p_engine_ref is null or p_frozen_at is null then
     raise exception 'LP-2027 freeze: payload incompleto';
   end if;
   if p_snapshot ? 'pdfClienteHtml' then
@@ -131,6 +152,37 @@ begin
   select coalesce(max(v.version_number),0)+1 into v_number
   from public.quote_version v where v.quote_uid=p_quote_uid;
 
+  v_snapshot := jsonb_set(
+    p_snapshot,
+    '{cot}',
+    coalesce(p_snapshot->'cot','{}'::jsonb) || jsonb_build_object('version','V'||v_number),
+    true
+  );
+  v_snapshot := v_snapshot || jsonb_build_object('__lp',jsonb_build_object(
+    'frozenAt',p_frozen_at,
+    'frozenBy',p_frozen_by::text
+  ));
+  if p_pdf_html_ref is not null then
+    v_snapshot := v_snapshot || jsonb_build_object('pdfArtifact',jsonb_build_object(
+      'ref',p_pdf_html_ref,'sha256',lower(p_pdf_html_sha256)
+    ));
+  end if;
+
+  v_payload := jsonb_build_object(
+    'quoteUid',p_quote_uid::text,
+    'number',v_number,
+    'frozenAt',p_frozen_at,
+    'frozenBy',p_frozen_by::text,
+    'basedOn',p_based_on,
+    'snapshot',v_snapshot
+  );
+  v_integrity := encode(digest(convert_to(public.lp_canonical_jsonb(v_payload),'UTF8'),'sha256'),'hex');
+  if p_integrity is not null and lower(p_integrity)<>v_integrity then
+    raise exception 'LP-2027 freeze: integridad cliente no coincide con versión atómica';
+  end if;
+
+  select id into v_created_by from public.user_profiles where id=p_frozen_by limit 1;
+
   insert into public.quote_version(
     id,quote_id,version_number,commercial_snapshot_schema_version,
     quote_header_snapshot,issuer_snapshot,client_snapshot,commercial_lines_snapshot,terms_snapshot,
@@ -138,19 +190,19 @@ begin
     origin,quote_uid,snapshot,integrity,engine_ref,frozen_by,frozen_at,based_on,pdf_html_ref,pdf_html_sha256
   ) values (
     v_version_id,v_quote_id,v_number,'lp2027-v1',
-    coalesce(p_snapshot->'cot','{}'::jsonb),
-    coalesce(p_snapshot#>'{pdfContext,companyObj}','{}'::jsonb),
+    coalesce(v_snapshot->'cot','{}'::jsonb),
+    coalesce(v_snapshot#>'{pdfContext,companyObj}','{}'::jsonb),
     '{}'::jsonb,
     jsonb_build_object(
-      'partidas',coalesce(p_snapshot#>'{cot,partidas}','[]'::jsonb),
-      'equipo',coalesce(p_snapshot#>'{cot,equipo}','[]'::jsonb),
-      'servicios',coalesce(p_snapshot#>'{cot,servicios}','[]'::jsonb),
-      'retornos',coalesce(p_snapshot#>'{cot,retornos}','[]'::jsonb),
-      'fianzas',coalesce(p_snapshot#>'{cot,fianzas}','[]'::jsonb)
+      'partidas',coalesce(v_snapshot#>'{cot,partidas}','[]'::jsonb),
+      'equipo',coalesce(v_snapshot#>'{cot,equipo}','[]'::jsonb),
+      'servicios',coalesce(v_snapshot#>'{cot,servicios}','[]'::jsonb),
+      'retornos',coalesce(v_snapshot#>'{cot,retornos}','[]'::jsonb),
+      'fianzas',coalesce(v_snapshot#>'{cot,fianzas}','[]'::jsonb)
     ),
-    p_snapshot#>'{cot,condicionesComerciales}',
-    p_frozen_at,p_frozen_by,'ISSUED',
-    'lp2027',p_quote_uid,p_snapshot,p_integrity,p_engine_ref,p_frozen_by,p_frozen_at,p_based_on,p_pdf_html_ref,p_pdf_html_sha256
+    v_snapshot#>'{cot,condicionesComerciales}',
+    p_frozen_at::timestamptz,p_frozen_by,'ISSUED',
+    'lp2027',p_quote_uid,v_snapshot,v_integrity,p_engine_ref,p_frozen_by,p_frozen_at::timestamptz,p_based_on,p_pdf_html_ref,lower(p_pdf_html_sha256)
   );
 
   insert into public.quote_version_calculation(
@@ -158,17 +210,17 @@ begin
     engine_commit_sha,engine_contract_version,calculation_schema_version,created_by
   ) values (
     v_version_id,
-    coalesce(p_snapshot->'cot','{}'::jsonb),
-    coalesce(p_snapshot->'calc','{}'::jsonb),
-    p_snapshot->'commercialBreakdown',
-    p_engine_ref,'lp2027','lp2027-v1',p_frozen_by
+    coalesce(v_snapshot->'cot','{}'::jsonb),
+    coalesce(v_snapshot->'calc','{}'::jsonb),
+    v_snapshot->'commercialBreakdown',
+    p_engine_ref,'lp2027','lp2027-v1',v_created_by
   );
 
-  return query select v_version_id,v_number;
+  return query select v_version_id,v_number,v_integrity;
 end $$;
 
-revoke all on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,timestamptz,integer,text,text) from public,anon;
-grant execute on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,timestamptz,integer,text,text) to authenticated,service_role;
+revoke all on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,text,integer,text,text) from public,anon;
+grant execute on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,text,integer,text,text) to authenticated,service_role;
 
-comment on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,timestamptz,integer,text,text)
-is 'LP-2027 propuesta: lock por quote_uid + max+1 atómico. No almacena HTML; solo ref/hash cuando exista decisión Storage/Drive.';
+comment on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,text,integer,text,text)
+is 'LP-2027 propuesta: lock por quote_uid + max+1 + SHA-256 canónico dentro de la misma transacción. HTML fuera de Postgres; ref/hash quedan ligados a integridad.';

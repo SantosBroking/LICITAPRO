@@ -86,10 +86,10 @@ test('version store activo filtra por quote_uid',async()=>{
 test('servidor puro valida admin/payload, RPC y DF-001 por identidad+facultad+integridad',async()=>{
  assert.equal(server.requireAdmin(employee).ok,false);
  assert.equal(server.validateQuotePayload({sociedad:'OTRA'}).ok,false);
- assert.equal(server.validateFreezePayload({quoteUid:'u',snapshot:{pdfClienteHtml:'x'},integrity:'h',engineRef:'e'}).ok,false);
+ assert.equal(server.validateFreezePayload({quoteUid:'u',snapshot:{pdfClienteHtml:'x'},engineRef:'e',frozenAt:'2027-01-01T00:00:00Z'}).ok,false);
  const fc=fakeClient();
  const freeze=await server.freezeQuoteVersion({profile:admin,enabled:true,db:fc,payload:{
-   quoteUid:'11111111-1111-4111-8111-111111111111',snapshot:{cot:{},calc:{}},integrity:'h',engineRef:'e',frozenAt:'2027-01-01'
+   quoteUid:'11111111-1111-4111-8111-111111111111',snapshot:{cot:{},calc:{}},engineRef:'e',frozenAt:'2027-01-01T00:00:00Z'
  }});
  assert.equal(freeze.ok,true);
  assert.ok(fc.calls.some(c=>c[0]==='rpc'&&c[1]==='lp_freeze_quote_version'));
@@ -99,4 +99,14 @@ test('servidor puro valida admin/payload, RPC y DF-001 por identidad+facultad+in
  assert.equal(ok.ok,true);
  const wrong=await server.validateDf001Decision({profile:{...admin,email:'other@test.local'},item,db:fc});
  assert.equal(wrong.ok,false);
+});
+
+
+test('freeze productivo no preasigna integridad ni número: ambos quedan a cargo del RPC atómico',async()=>{
+ const fc=fakeClient(),vs=createQuoteVersionsSupabase2027({client:fc,enabled:true});
+ const cot=newCotizacion('COT-Z');cot.quoteUid='11111111-1111-4111-8111-111111111111';
+ await vs.freeze(admin,{quoteId:'q-row',cot,config:{},companyObj:null,frozenAt:'2027-01-01T00:00:00Z'});
+ const rpc=fc.calls.find(c=>c[0]==='rpc'&&c[1]==='lp_freeze_quote_version');
+ assert.ok(rpc);assert.equal(rpc[2].p_integrity,null);
+ assert.equal(rpc[2].p_frozen_at,'2027-01-01T00:00:00Z');
 });

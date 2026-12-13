@@ -1,7 +1,8 @@
 -- LP-2027-DEV-003D
 -- PROPUESTA — reversión de 002.
-revoke execute on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,timestamptz,integer,text,text) from authenticated,service_role;
-drop function if exists public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,timestamptz,integer,text,text);
+revoke execute on function public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,text,integer,text,text) from authenticated,service_role;
+drop function if exists public.lp_freeze_quote_version(uuid,jsonb,text,text,uuid,text,integer,text,text);
+drop function if exists public.lp_canonical_jsonb(jsonb);
 
 drop trigger if exists trg_lp_quote_version_immutable on public.quote_version;
 drop function if exists public.lp_quote_version_immutable_guard();

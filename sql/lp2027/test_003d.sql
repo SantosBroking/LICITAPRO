@@ -32,25 +32,32 @@ DO $$ begin
   end;
 end $$;
 
--- Dos versiones secuenciales y snapshot sin HTML.
+-- Dos versiones secuenciales; número e integridad se fijan dentro de la misma transacción.
 select * from public.lp_freeze_quote_version(
  '11111111-1111-4111-8111-111111111111',
  '{"cot":{"folio":"COT-CI","partidas":[]},"calc":{"ventaTotal":100}}',
- 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','calc.js@test',
- 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),null,null,null
+ null,'calc.js@test',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2027-01-01T00:00:00Z',null,null,null
 );
 select * from public.lp_freeze_quote_version(
  '11111111-1111-4111-8111-111111111111',
  '{"cot":{"folio":"COT-CI","partidas":[]},"calc":{"ventaTotal":101}}',
- 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','calc.js@test',
- 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),1,null,null
+ null,'calc.js@test',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2027-01-02T00:00:00Z',1,null,null
 );
 
 DO $$ declare nums int[]; begin
  select array_agg(version_number order by version_number) into nums
  from public.quote_version where quote_uid='11111111-1111-4111-8111-111111111111';
  if nums <> array[1,2] then raise exception 'expected versions 1,2 got %',nums; end if;
-end $$;
+end $;
+
+DO $ declare got text; begin
+ select integrity into got from public.quote_version
+ where quote_uid='11111111-1111-4111-8111-111111111111' and version_number=1;
+ if got <> '1ac3c3805c620bab54ce6853c799d2fc30d24df0eff8e387049b708c62c7e204'
+ then raise exception 'canonical integrity mismatch: %',got; end if;
+end $;
 
 -- El HTML nunca entra al snapshot.
 DO $$ begin
@@ -58,8 +65,8 @@ DO $$ begin
     perform * from public.lp_freeze_quote_version(
       '11111111-1111-4111-8111-111111111111',
       '{"pdfClienteHtml":"<html>x</html>","cot":{},"calc":{}}',
-      'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc','calc.js@test',
-      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',now(),2,null,null
+      null,'calc.js@test',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2027-01-03T00:00:00Z',2,null,null
     );
     raise exception 'expected pdf html rejection';
   exception when others then
