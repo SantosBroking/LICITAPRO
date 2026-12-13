@@ -32,6 +32,9 @@ import BasesPreparacion from './Bases.js';
 import { VehiclesTab, VehicleDetail, BillingTab, DocsTab } from './Vehicles.js';
 import Flujo from './Flujo.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
+import ProjectMain2027 from './ProjectMain2027.js';
+import { ProjectSectionNav2027, DeliveryGroups2027 } from './ProjectSections2027.js';
+import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027 } from '../lib/project_sections2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -535,7 +538,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
   );
 }
 
-export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onDelete, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab }) {
+export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onDelete, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
@@ -551,7 +554,21 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // recargar la página, igual que ya pasaba con projTab/activeTab.
   const [selVehicle, setSelVehicle] = useState(null);
   const tab    = activeTab || 'info';
-  const setTab = useCallback(t=>{ if(setActiveTab)setActiveTab(t); },[setActiveTab]);
+  const [projectSection2027,setProjectSection2027] = useState(
+    legacyProjectSection2027(activeTab||'resumen',{operacionSubTab,docsSubTab},user)
+  );
+  const setTab = useCallback(t=>{
+    if(setActiveTab)setActiveTab(t);
+    if(navigation2027)setProjectSection2027(legacyProjectSection2027(t,{operacionSubTab,docsSubTab},user));
+  },[setActiveTab,navigation2027,operacionSubTab,docsSubTab,user]);
+  const selectProjectSection2027 = useCallback(section=>{
+    const target=projectSectionTarget2027(section,user);
+    setProjectSection2027(section);
+    if(setActiveTab)setActiveTab(target.tab);
+    if(target.cotizacion&&setCotSubTab)setCotSubTab(target.cotizacion);
+    if(target.operacion&&setOperacionSubTab)setOperacionSubTab(target.operacion);
+    if(target.docs&&setDocsSubTab)setDocsSubTab(target.docs);
+  },[user,setActiveTab,setCotSubTab,setOperacionSubTab,setDocsSubTab]);
   // ── Fase 1C: directorio de usuarios activos (user_profiles), reemplaza config.equipo ──
   const [usuariosActivosDetalle, setUsuariosActivosDetalle] = useState([]);
   useEffect(() => {
@@ -904,8 +921,23 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // Tabs — filtradas con canProjectTab(t.id, user) desde permissions.js.
     // La lista de pestañas admin-only (cotizacion, facturacion, flujo) vive
     // ahí, no aquí — evita duplicar esa lista en dos archivos.
-    h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
-      PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
+    navigation2027
+      ? h(ProjectSectionNav2027,{user,active:projectSection2027,onSelect:selectProjectSection2027})
+      : h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
+          PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
+        ),
+    navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{project,onSection:selectProjectSection2027,user}),
+    navigation2027 && projectSection2027==='comercial' && h('div',{style:{display:'flex',gap:6,overflowX:'auto',marginBottom:14}},
+      commercialTools2027(user).map(tool=>h('button',{
+        key:tool,
+        className:(tool==='cotizacion'&&tab==='cotizacion')||(tab==='docs'&&docsSubTab===tool)?'bp':'',
+        onClick:()=>{
+          setProjectSection2027('comercial');
+          if(tool==='cotizacion'){ if(setActiveTab)setActiveTab('cotizacion'); }
+          else { if(setActiveTab)setActiveTab('docs'); if(setDocsSubTab)setDocsSubTab(tool); }
+        },
+        style:{minHeight:40,whiteSpace:'nowrap'}
+      },({cotizacion:'Cotización',bases:'Bases',preguntas:'Preguntas'})[tool]||tool))
     ),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
@@ -998,7 +1030,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // los 3 componentes (VehiclesTab, BillingTab, Flujo) cambió su lógica
     // interna -- solo se re-envuelven aquí.
     tab==='operacion' && (() => {
-      const opSubTabsPermitidas = getAllowedSubTabs('operacion', user);
+      let opSubTabsPermitidas = getAllowedSubTabs('operacion', user);
+      if(navigation2027&&['ejecucion','entregas'].includes(projectSection2027)) opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='vehiculos');
+      if(navigation2027&&projectSection2027==='economia') opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='facturacion'||x==='flujo');
       const opSubTab = (opSubTabsPermitidas.includes(operacionSubTab) ? operacionSubTab : opSubTabsPermitidas[0]) || 'vehiculos';
       const OP_LABELS = { vehiculos:'Vehículos', facturacion:'Facturación', flujo:'Flujo de Pagos' };
       return h('div', null,
@@ -1009,6 +1043,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             style:{ fontSize:12, padding:'7px 14px', borderRadius:'var(--r) var(--r) 0 0', border:'none', borderBottom: opSubTab===st?'2px solid var(--blue)':'2px solid transparent', background:'transparent', color: opSubTab===st?'var(--blue)':'var(--t2)', fontWeight: opSubTab===st?600:400, cursor:'pointer', flexShrink:0, whiteSpace:'nowrap' },
           }, OP_LABELS[st] || st)),
         ),
+        navigation2027&&projectSection2027==='entregas'&&opSubTab==='vehiculos'&&h(DeliveryGroups2027,{vehicles:pVehicles,onOpen:setSelVehicle}),
         opSubTab==='vehiculos' && h(VehiclesTab, { project, vehicles:pVehicles, onSave:v=>onNav('save_vehicle',v), onDelete:id=>onNav('delete_vehicle',id), onNav:(view,id)=>{ if(view==='vehicle_detail')setSelVehicle(id); else onNav(view,id); }, user, logFn }),
         opSubTab==='facturacion' && h(BillingTab, { project, vehicles:pVehicles, onNav:(view,id)=>{ if(view==='vehicle_detail'){ setSelVehicle(id); } else { onNav(view,id); } } }),
         opSubTab==='flujo' && h(Flujo, { project, onUpdate:updProject }),
@@ -1040,7 +1075,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // bloques (BasesPreparacion, OC+DocsTab, Preguntas) cambió su lógica
     // interna -- solo se re-envuelven aquí, reubicados sin reprogramar nada.
     tab==='docs' && (() => {
-      const expSubTabsPermitidas = getAllowedSubTabs('docs', user);
+      let expSubTabsPermitidas = getAllowedSubTabs('docs', user);
+      if(navigation2027&&projectSection2027==='comercial') expSubTabsPermitidas=expSubTabsPermitidas.filter(x=>x==='bases'||x==='preguntas');
+      if(navigation2027&&['abastecimiento','expediente'].includes(projectSection2027)) expSubTabsPermitidas=expSubTabsPermitidas.filter(x=>x==='documentos');
       const expSubTab = (expSubTabsPermitidas.includes(docsSubTab) ? docsSubTab : expSubTabsPermitidas[0]) || 'documentos';
       const EXP_LABELS = { documentos:'Documentos', bases:'Bases', preguntas:'Preguntas' };
       return h('div', null,
@@ -1057,7 +1094,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         // Documentos -- OC generadas + DocsTab, sin cambios.
         expSubTab==='documentos' && h('div', null,
       // Órdenes de Compra generadas
-      (project.ordenesCompra||[]).length > 0 && (() => {
+      ((!navigation2027&&(project.ordenesCompra||[]).length>0)||(navigation2027&&projectSection2027==='abastecimiento')) && (() => {
         const esJefeDetalle = getPermissions(user).isAdmin;
         // Fase 3D-B1.1 -- ambos "mundos" reconocidos: legacy
         // (project.firmas[], sin tocar, sigue funcionando exactamente
@@ -1279,7 +1316,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           ),
         );
       })(),
-      h(DocsTab, { project, vehicles:pVehicles, companies, config, onSaveCompany, onUpdate:updProject, user, logFn }),
+      (!navigation2027||projectSection2027==='expediente') && h(DocsTab, { project, vehicles:pVehicles, companies, config, onSaveCompany, onUpdate:updProject, user, logFn }),
         ),
         // Preguntas -- bloque sin cambios, antes vivía en su propio tab
         // principal ('preguntas'), ahora reubicado como sub-pestaña.
