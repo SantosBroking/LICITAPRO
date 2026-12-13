@@ -200,3 +200,28 @@ test('DF-001 bloquea alteración de integridad, generic status bypass y oculta a
   r=await handleDemoApiRequest('/api/inbox-list'); j=await r.json();
   assert.ok(j.items.every(x=>!['autorizar_participacion','validar_oferta_financiera','aprobar_oferta'].includes(x.type)));
 });
+
+
+test('DF-001 RLS demo bloquea acceso directo del empleado y mutación directa del admin',async()=>{
+  resetDemoData();
+  const { createDemoClient }=await import('./client.js');
+  setDemoProfile('demo-mauricio');
+  let sb=createDemoClient();
+  let r=await sb.from('inbox_items').select('*');
+  assert.equal(r.error?.message,'no autorizado');
+  assert.deepEqual(r.data,[]);
+
+  setDemoProfile('demo-santiago');
+  sb=createDemoClient();
+  const authId='demo-df001-a-part';
+  r=await sb.from('inbox_items').update({status:'aprobado'}).eq('id',authId);
+  assert.equal(r.error?.message,'decisión DF-001 protegida');
+  assert.equal(r.count,0);
+  r=await sb.from('inbox_items').delete({count:'exact'}).eq('id',authId);
+  assert.equal(r.error?.message,'decisión DF-001 protegida');
+  assert.equal(r.count,0);
+  r=await sb.from('inbox_items').insert({id:'x',type:'aprobar_oferta'});
+  assert.equal(r.error?.message,'decisión DF-001 protegida');
+  assert.equal(r.count,0);
+  assert.equal(getDemoState().tables.inbox_items.find(x=>x.id===authId).status,'pendiente');
+});

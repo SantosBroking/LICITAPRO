@@ -1,6 +1,7 @@
 // LP-2027-DEV-001 — cliente Supabase simulado para runtime demo.
 import { createInitialDemoState, DEMO_STATE_VERSION } from './fixtures.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
+import { isAuthorizationInbox2027 } from '../lib/authorization_workflow2027.js';
 
 export const DEMO_STORAGE_KEY = 'lp_demo_v1';
 
@@ -147,6 +148,15 @@ class DemoQuery {
     if (this.table==='quote_versions') {
       if (getActiveDemoProfile()?.role!=='admin') return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
       if (this.operation==='update'||this.operation==='delete') return {data:this.singleMode?null:[],error:{message:'inmutable'},count:0};
+    }
+    if (this.table==='inbox_items') {
+      if (getActiveDemoProfile()?.role!=='admin') return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
+      const current=state.tables.inbox_items||[];
+      const matchedAuth=applyFilters(current,this.filters).some(isAuthorizationInbox2027);
+      const payloads=Array.isArray(this.payload)?this.payload:[this.payload].filter(Boolean);
+      const payloadAuth=payloads.some(isAuthorizationInbox2027);
+      if((this.operation==='update'||this.operation==='delete')&&matchedAuth) return {data:this.singleMode?null:[],error:{message:'decisión DF-001 protegida'},count:0};
+      if((this.operation==='insert'||this.operation==='upsert')&&payloadAuth) return {data:this.singleMode?null:[],error:{message:'decisión DF-001 protegida'},count:0};
     }
     if (!state.tables[this.table]) throw new Error('[DEMO] Tabla Supabase no implementada: '+this.table);
     const table=state.tables[this.table];

@@ -137,7 +137,7 @@ export default function AuthorizationDecision2027({item,inboxItems,projects,user
     !readOnly&&!permission.ok&&h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:8}},'No puedes decidir: '+permission.error+'.'),
     canDecide&&h('div',{style:{position:'sticky',bottom:0,background:'var(--bg1)',paddingTop:10,marginTop:10,borderTop:'1px solid var(--b2)',zIndex:10}},
       h('textarea',{value:observation,onChange:e=>setObservation(e.target.value),rows:2,placeholder:'Observación (obligatoria al devolver o rechazar)',style:{resize:'vertical',marginBottom:7}}),
-      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:6}},
+      h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:6}},
         h('button',{className:'bp',disabled:busy,onClick:()=>decide('aprobado'),style:{minHeight:46}},'Aprobar'),
         h('button',{disabled:busy,onClick:()=>decide('cambios_solicitados'),style:{minHeight:46}},'Devolver para corrección'),
         h('button',{disabled:busy,onClick:()=>decide('rechazado'),style:{minHeight:46}},'Rechazar')
