@@ -61,3 +61,7 @@ export function commercialTools2027(user){
   if(docs.includes('preguntas'))tools.push('preguntas');
   return tools;
 }
+
+export function projectSectionPreferenceKey2027(projectId){
+  return 'lp2027:project-section:'+String(projectId||'unknown');
+}
