@@ -46,6 +46,10 @@ jobs:
           node --check src/lib/authorizers2027.js
           node --check src/lib/authorization_workflow2027.js
           node --check src/lib/contracts2027.js
+          node --check src/lib/project_sections2027.js
+          node --check src/lib/project_overview2027.js
+          node --check src/views/ProjectMain2027.js
+          node --check src/views/ProjectSections2027.js
           node --check src/demo/fixtures_commercial2027.js
           node --check src/demo/fixtures_projects2027.js
           node --check src/views/QuoteWorkspace2027.js
