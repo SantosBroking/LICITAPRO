@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { newCotizacion,calcCotizacion } from './calc.js';
-import { buildFrozenVersion2027,verifyFrozenVersion2027,hasUnfrozenChanges2027,draftFromFrozenVersion2027,ENGINE_REF_2027 } from './quote_version_model2027.js';
+import { buildFrozenVersion2027,verifyFrozenVersion2027,hasUnfrozenChanges2027,draftFromFrozenVersion2027,preserveQuoteVersionMetadata2027,ENGINE_REF_2027 } from './quote_version_model2027.js';
 
 function cot(uid='11111111-1111-4111-8111-111111111111'){
  const c=newCotizacion('COT-V'); c.quoteUid=uid; c.version='BORRADOR';
@@ -43,4 +43,16 @@ test('crear borrador desde versión preserva quoteUid/basedOn y ZERO DELETE del 
  const r=draftFromFrozenVersion2027({version:v1,latestVersion:v1,currentCot:current,currentHistory:[],user:{email:'admin@demo.local'},at:'2027-01-02T00:00:00Z'});
  assert.equal(r.discarded,true); assert.equal(r.history.length,1);
  assert.equal(r.draft.quoteUid,v1.quoteUid); assert.equal(r.draft.basedOn,1);
+});
+
+
+test('wrapper conserva quoteUid y basedOn cuando el editor legacy reconstruye cotizacion',()=>{
+  const current=cot('55555555-5555-4555-8555-555555555555');
+  current.basedOn=2;
+  const legacyEdited={folio:current.folio,version:current.version,partidas:JSON.parse(JSON.stringify(current.partidas))};
+  legacyEdited.partidas[0].cantidad=9;
+  const merged=preserveQuoteVersionMetadata2027(current,legacyEdited);
+  assert.equal(merged.quoteUid,current.quoteUid);
+  assert.equal(merged.basedOn,2);
+  assert.equal(merged.partidas[0].cantidad,9);
 });

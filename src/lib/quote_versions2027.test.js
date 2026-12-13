@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newCotizacion,calcCotizacion } from './calc.js';
 import { createQuoteVersions2027,VERSION_STORE_UNAVAILABLE,VERSION_STORE_UNAUTHORIZED,canUseQuoteVersions2027 } from './quote_versions2027.js';
+import { preserveQuoteVersionMetadata2027 } from './quote_version_model2027.js';
 
 const admin={role:'admin',email:'santiago@demo.local'},emp={role:'empleado',email:'mauricio@demo.local'};
 function harness(runtime='demo'){
@@ -82,4 +83,32 @@ test('costos faltantes advierten pero no bloquean el congelamiento',async()=>{
   assert.equal(r.data.states.frozen,true);
   assert.equal(r.data.states.authorization,'no_iniciada');
   assert.equal(r.data.states.presented,false);
+});
+
+
+test('regresión visual: V1 -> edición legacy -> V2 -> edición legacy -> V3 mantiene una sola identidad',async()=>{
+  const h=harness();
+  let c=draft();
+  const v1=await h.store.freeze(admin,{cot:c,buildPdf,config:{}});
+  c=v1.draftCot;
+  const uid=c.quoteUid;
+
+  // CotizacionTab normaliza a campos legacy y puede omitir metadata 003B.
+  let legacy={...c}; delete legacy.quoteUid; delete legacy.basedOn;
+  legacy.partidas=JSON.parse(JSON.stringify(legacy.partidas));
+  legacy.partidas[0].cantidad=2;
+  c=preserveQuoteVersionMetadata2027(c,legacy);
+  const v2=await h.store.freeze(admin,{cot:c,buildPdf,config:{}});
+  c=v2.draftCot;
+
+  legacy={...c}; delete legacy.quoteUid; delete legacy.basedOn;
+  legacy.partidas=JSON.parse(JSON.stringify(legacy.partidas));
+  legacy.partidas[0].cantidad=3;
+  c=preserveQuoteVersionMetadata2027(c,legacy);
+  const v3=await h.store.freeze(admin,{cot:c,buildPdf,config:{}});
+
+  assert.equal(v1.data.quoteUid,uid);
+  assert.equal(v2.data.quoteUid,uid);
+  assert.equal(v3.data.quoteUid,uid);
+  assert.deepEqual(h.store.list(admin,uid).data.map(v=>v.number),[1,2,3]);
 });

@@ -6,6 +6,15 @@ import { canonicalJson2027,sha256Hex2027,deepClone2027,deepFreeze2027 } from './
 
 export const ENGINE_REF_2027='calc.js@edc4e64a6ff2';
 export const VERSION_INTEGRITY_ALERT='La versión congelada difiere del motor actual o fue alterada';
+export const QUOTE_VERSION_METADATA_FIELDS=Object.freeze(['quoteUid','basedOn']);
+
+export function preserveQuoteVersionMetadata2027(currentCot,updatedCot){
+  const next=deepClone2027(updatedCot||{});
+  for(const field of QUOTE_VERSION_METADATA_FIELDS){
+    if(currentCot?.[field]!==undefined&&currentCot?.[field]!==null) next[field]=currentCot[field];
+  }
+  return next;
+}
 
 export function buildFreezePreview2027(cot){
   const calc=calcCotizacion(cot||{});

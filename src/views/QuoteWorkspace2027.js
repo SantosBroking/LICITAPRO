@@ -4,7 +4,7 @@ import CotizacionTab from './Cotizacion.js';
 import { calcCotizacion } from '../lib/calc.js';
 import { getPermissions } from '../lib/permissions.js';
 import { buildQuoteSummary2027 } from '../lib/commercial2027.js';
-import { buildFreezePreview2027, verifyFrozenVersion2027 } from '../lib/quote_version_model2027.js';
+import { buildFreezePreview2027, verifyFrozenVersion2027, preserveQuoteVersionMetadata2027 } from '../lib/quote_version_model2027.js';
 import { quoteVersions2027, canUseQuoteVersions2027 } from '../lib/quote_versions2027.js';
 import { fmt, pctS } from '../lib/utils.js';
 import {
@@ -104,8 +104,9 @@ export default function QuoteWorkspace2027({
   };
 
   const updateFromCotizador=updated=>{
-    if(standalone) onUpdateStandalone&&onUpdateStandalone(record.id,{cotizacion:updated.cotizacion});
-    else onUpdateProject&&onUpdateProject(updated);
+    const nextCot=preserveQuoteVersionMetadata2027(cot,updated?.cotizacion||{});
+    if(standalone) onUpdateStandalone&&onUpdateStandalone(record.id,{cotizacion:nextCot});
+    else onUpdateProject&&onUpdateProject({...updated,cotizacion:nextCot});
   };
 
   const printPdf=async()=>{
