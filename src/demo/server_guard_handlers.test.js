@@ -36,5 +36,6 @@ test('inbox-create productivo mantiene DF-001 inactivo hasta configurar autoriza
   const src=fs.readFileSync(new URL('../../api/inbox-create.js',import.meta.url),'utf8');
   assert.match(src,/AUTHORIZATION_TYPES_2027/);
   assert.match(src,/autorizadores no configurados — dependencia productiva/);
-  assert.match(src,/AUTHORIZATION_TYPES_2027\.has\(type\)\s*&&\s*!LP2027_COMMERCIAL_PERSISTENCE[\s\S]*res\.status\(409\)/);
+  assert.ok(src.includes("AUTHORIZATION_TYPES_2027.has(type) && !LP2027_COMMERCIAL_PERSISTENCE"));
+  assert.ok(src.includes("res.status(409).json({ ok:false, error:AUTHORIZERS_DEPENDENCY_2027 })"));
 });
