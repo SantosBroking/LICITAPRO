@@ -13,7 +13,7 @@ alter table public.quote add column if not exists draft jsonb;
 alter table public.quote add column if not exists linked_project_id text;
 alter table public.quote add column if not exists history jsonb not null default '[]'::jsonb;
 
-do $ begin
+do $$ begin
   if not exists(select 1 from pg_constraint where conname='uq_lp_quote_uid' and conrelid='public.quote'::regclass) then
     alter table public.quote add constraint uq_lp_quote_uid unique(quote_uid);
   end if;
