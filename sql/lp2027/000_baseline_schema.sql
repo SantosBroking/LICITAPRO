@@ -16,11 +16,8 @@ do $$ begin if not exists(select 1 from pg_roles where rolname='authenticated') 
 do $$ begin if not exists(select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if; end $$;
 create schema if not exists auth;
 create table if not exists auth.users(id uuid primary key, email text);
-create or replace function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub'
-$$;
--- auth.uid() productivo devuelve uuid; el cast se mantiene fuera para tolerar claims vacíos en CI.
-create or replace function public.lp_ci_auth_uid() returns uuid language sql stable as $$
+-- auth.uid() productivo devuelve uuid; este shim tolera claims vacíos en CI.
+create or replace function public.lp_ci_auth_uid() returns uuid language sql stable as $
   select case when nullif(current_setting('request.jwt.claims',true),'') is null then null
               else (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid end
 $$;
@@ -374,3 +371,4 @@ grant usage on schema public,auth to anon,authenticated,service_role;
 grant select on public.user_profiles to public,authenticated;
 grant select,insert,update,delete on public.projects to authenticated;
 grant select,insert,update on public.inbox_items to authenticated;
+grant all on public.projects,public.inbox_items,public.quote,public.quote_section,public.quote_line,public.quote_version,public.quote_version_calculation to service_role;
