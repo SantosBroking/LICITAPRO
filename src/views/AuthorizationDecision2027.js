@@ -17,6 +17,7 @@ const STATUS_LABELS={
   autorizada:'Autorizada',devuelta:'Devuelta',rechazada:'Rechazada',no_solicitada:'No solicitada'
 };
 const lastDecision=item=>{
+  if(item?.decision) return item.decision;
   const hist=Array.isArray(item?.history)?item.history:[];
   return [...hist].reverse().find(x=>['aprobado','rechazado','cambios_solicitados'].includes(x?.accion))||null;
 };

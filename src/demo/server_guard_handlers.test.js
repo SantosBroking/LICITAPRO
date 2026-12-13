@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const files = [
@@ -28,4 +29,12 @@ test('los 10 handlers reales responden 503 fuera de production antes de ejecutar
     if (previous === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = previous;
   }
+});
+
+
+test('inbox-create productivo mantiene DF-001 inactivo hasta configurar autorizadores',()=>{
+  const src=fs.readFileSync(new URL('../../api/inbox-create.js',import.meta.url),'utf8');
+  assert.match(src,/AUTHORIZATION_TYPES_2027/);
+  assert.match(src,/autorizadores no configurados — dependencia productiva/);
+  assert.match(src,/AUTHORIZATION_TYPES_2027\.has\(type\)[\s\S]*res\.status\(409\)/);
 });
