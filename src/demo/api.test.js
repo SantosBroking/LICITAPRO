@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resetDemoData, setDemoProfile, getDemoState } from './client.js';
+import { resetDemoData, setDemoProfile, getDemoState, setDemoState } from './client.js';
 import { handleDemoApiRequest } from './api.js';
 
 test('API demo carga fixtures y simula correo sin enviarlo',async()=>{
@@ -195,6 +195,7 @@ test('DF-001 bloquea alteración de integridad, generic status bypass y oculta a
 
   const state=getDemoState(),stored=state.tables.inbox_items.find(x=>x.id===id);
   stored.data.versionIntegrity='alterado';
+  setDemoState(state);
   setDemoProfile('demo-mau');
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
   assert.equal(r.status,409);

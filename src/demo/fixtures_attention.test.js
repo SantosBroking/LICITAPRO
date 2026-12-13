@@ -6,10 +6,12 @@ import { canView, sanitizeProjectTab } from '../lib/permissions.js';
 import { calcCotizacion } from '../lib/calc.js';
 import { sanitizeCotizacionForRole } from '../lib/data_sanitize.js';
 
-test('DEV-002 iteración 2 fixtures cubren secciones y cinco bandejas en los seis perfiles',()=>{
+test('DEV-002 iteración 2 conserva cobertura de los seis perfiles originales y agrega admin ficticio externo',()=>{
   const state=createInitialDemoState();
   const projects=state.tables.projects.map(r=>r.data),companies=state.tables.companies.map(r=>r.data),inbox=state.tables.inbox_items,profiles=state.tables.user_profiles;
-  assert.equal(profiles.length,6);
+  const originalIds=['demo-santiago','demo-thiago','demo-mau','demo-eduardo','demo-mauricio','demo-victoria'];
+  originalIds.forEach(id=>assert.ok(profiles.some(p=>p.id===id),'falta perfil original '+id));
+  assert.ok(profiles.some(p=>p.id==='demo-otro-admin'),'falta admin ficticio externo al registro');
   const admin={...profiles.find(p=>p.name==='Santiago')};
   const a=buildAttention2027({projects,companies,inboxItems:inbox,profiles,user:admin});
   for(const prefix of ['A1:','A2:','A3:','D1:','D2:','S1:','S3:']) assert.ok(a.signals.some(s=>s.id.startsWith(prefix)),prefix+' no visible');
