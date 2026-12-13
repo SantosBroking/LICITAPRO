@@ -5,6 +5,7 @@ import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
 import { buildFrozenVersion2027 } from '../lib/quote_version_model2027.js';
 
 export const DEMO_WORKSPACE_ID='demo-workspace-lp2027';
+export const DEMO_STATE_VERSION=5;
 const DAY=86400000;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const isoDay=offset=>new Date(Date.now()+offset*DAY).toISOString().slice(0,10);
@@ -224,7 +225,7 @@ export function createInitialDemoState() {
   }
 
   return {
-    version:5,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
+    version:DEMO_STATE_VERSION,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
     tables:{
       projects:projects.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,data,updated_at:isoStamp(0)})),
       vehicles:vehicles.map(data=>({id:data.id,user_id:DEMO_WORKSPACE_ID,project_id:data.projectId,data,updated_at:isoStamp(0)})),

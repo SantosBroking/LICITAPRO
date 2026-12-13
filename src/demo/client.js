@@ -1,5 +1,5 @@
 // LP-2027-DEV-001 — cliente Supabase simulado para runtime demo.
-import { createInitialDemoState } from './fixtures.js';
+import { createInitialDemoState, DEMO_STATE_VERSION } from './fixtures.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
 
 export const DEMO_STORAGE_KEY = 'lp_demo_v1';
@@ -18,6 +18,15 @@ function freezeVersionRows(state){
 }
 function storageAvailable(){ return typeof localStorage !== 'undefined'; }
 
+export function normalizeDemoStateVersion(state){
+  if(state?.version===DEMO_STATE_VERSION) return freezeVersionRows(state);
+  const fresh=createInitialDemoState();
+  const profileId=state?.meta?.activeProfileId;
+  if(DEMO_PROFILES.some(p=>p.id===profileId)) fresh.meta.activeProfileId=profileId;
+  fresh.meta={...(fresh.meta||{}),migratedFromVersion:state?.version??null};
+  return freezeVersionRows(fresh);
+}
+
 function persist(state) {
   memoryState = clone(state);
   if (storageAvailable()) localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
@@ -28,11 +37,21 @@ export function getDemoState() {
   if (storageAvailable()) {
     const raw=localStorage.getItem(DEMO_STORAGE_KEY);
     if (raw) {
-      try { return freezeVersionRows(JSON.parse(raw)); }
+      try {
+        const parsed=JSON.parse(raw);
+        const normalized=normalizeDemoStateVersion(parsed);
+        if(parsed?.version!==DEMO_STATE_VERSION) return freezeVersionRows(persist(normalized));
+        return normalized;
+      }
       catch(e) { localStorage.removeItem(DEMO_STORAGE_KEY); }
     }
   }
-  if (memoryState) return freezeVersionRows(clone(memoryState));
+  if (memoryState) {
+    const parsed=clone(memoryState);
+    const normalized=normalizeDemoStateVersion(parsed);
+    if(parsed?.version!==DEMO_STATE_VERSION) return freezeVersionRows(persist(normalized));
+    return normalized;
+  }
   return freezeVersionRows(persist(createInitialDemoState()));
 }
 
