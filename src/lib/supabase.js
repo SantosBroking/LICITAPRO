@@ -256,7 +256,9 @@ async function postJsonWithSession(path, body) {
   if (!res.ok) {
     let detalle = '';
     try { const errBody = await res.json(); detalle = errBody?.error || ''; } catch(_e) {}
-    throw new Error(`${path} respondió HTTP ${res.status}` + (detalle ? ` -- ${detalle}` : ''));
+    const err=new Error(`${path} respondió HTTP ${res.status}` + (detalle ? ` -- ${detalle}` : ''));
+    err.status=res.status;
+    throw err;
   }
 
   let json;
@@ -283,8 +285,11 @@ export async function saveCompanyViaEndpoint(company) {
 // exige `entity` explícito ("project"|"vehicle") para saber qué guardar --
 // ver api/save-project.js para el razonamiento de por qué no hay fallback.
 export async function saveProjectViaEndpoint(project) {
-  const json = await postJsonWithSession('/api/save-project', { entity:'project', payload:project });
-  return json.project;
+  const payload={...project};
+  const expected_updated_at=payload.__serverUpdatedAt||null;
+  delete payload.__serverUpdatedAt;
+  const json = await postJsonWithSession('/api/save-project', { entity:'project', payload, expected_updated_at });
+  return {...json.project,__serverUpdatedAt:json.updated_at||json.project?.__serverUpdatedAt||null};
 }
 
 // Fase 2E3D — guardado de vehículo vía endpoint server-side. Fase 3F-1:

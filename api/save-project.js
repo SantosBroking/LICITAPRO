@@ -69,17 +69,20 @@ module.exports = async function handler(req, res) {
   }
 
   if (body.entity === 'vehicle') return handleSaveVehicle(res, appUser, serviceKey, body.payload);
-  if (body.entity === 'project') return handleSaveProject(res, appUser, serviceKey, body.payload);
+  if (body.entity === 'project') return handleSaveProject(res, appUser, serviceKey, body.payload, body.expected_updated_at);
   return res.status(400).json({ ok:false, error:'Falta entity ("project" o "vehicle") en la solicitud' });
 };
 
 // Fase 2E3C (sin cambios de lógica) — endpoint de ESCRITURA server-side
 // para `projects`, con merge contra la base real.
-async function handleSaveProject(res, appUser, serviceKey, incomingProject) {
+async function handleSaveProject(res, appUser, serviceKey, incomingProject, expectedUpdatedAt) {
   if (!incomingProject || typeof incomingProject !== 'object' || Array.isArray(incomingProject)) {
     return res.status(400).json({ ok:false, error:'Falta el objeto de proyecto a guardar' });
   }
   if (!incomingProject.id) return res.status(400).json({ ok:false, error:'Falta id del proyecto' });
+  // Metadata de concurrencia es local/HTTP; nunca se persiste dentro de data JSON.
+  const incomingClean={...incomingProject};
+  delete incomingClean.__serverUpdatedAt;
 
   let sanitizeProjectUpdateForRole;
   try {
@@ -95,17 +98,22 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject) {
 
   // ── Leer el proyecto ACTUAL de la base ANTES de escribir ──
   let originalProject = null;
+  let originalUpdatedAt = null;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/projects?id=eq.${encodeURIComponent(incomingProject.id)}&user_id=eq.${WORKSPACE_ID}&select=data`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/projects?id=eq.${encodeURIComponent(incomingProject.id)}&user_id=eq.${WORKSPACE_ID}&select=data,updated_at`, { headers:restHeaders });
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo leer el proyecto actual' });
     const rows = await r.json();
     originalProject = (rows && rows[0] && rows[0].data) || null;
+    originalUpdatedAt = (rows && rows[0] && rows[0].updated_at) || null;
+    if(originalProject && (!expectedUpdatedAt || expectedUpdatedAt!==originalUpdatedAt)){
+      return res.status(409).json({ok:false,code:'PROJECT_VERSION_CONFLICT',error:'El proyecto cambió desde tu última lectura. Recarga antes de guardar.',current_updated_at:originalUpdatedAt});
+    }
   } catch(e) {
     console.error('[save-project] Error leyendo proyecto actual:', e.message);
     return res.status(502).json({ ok:false, error:'No se pudo leer el proyecto actual' });
   }
 
-  let nuevoProject = sanitizeProjectUpdateForRole(originalProject, incomingProject, appUser);
+  let nuevoProject = sanitizeProjectUpdateForRole(originalProject, incomingClean, appUser);
 
   // Desglose comercial: defensa backend adicional. Aunque la UI solo permite
   // editarlo a admin y data_sanitize preserva el valor original para empleado,
@@ -128,32 +136,46 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject) {
     }
   }
 
+  const saveAt=new Date().toISOString();
+  let savedRow=null;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/projects?on_conflict=id`, {
-      method: 'POST',
-      headers: { ...restHeaders, 'Content-Type':'application/json', Prefer:'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ id: incomingProject.id, user_id: WORKSPACE_ID, data: nuevoProject, updated_at: new Date().toISOString() }),
-    });
-    if (!r.ok) {
-      const detalle = await r.text().catch(()=> '');
-      console.error('[save-project] Error HTTP al guardar:', r.status, detalle);
-      return res.status(502).json({ ok:false, error:'No se pudo guardar el proyecto' });
+    if(originalProject){
+      const expected=encodeURIComponent(expectedUpdatedAt);
+      const r=await fetch(`${SUPA_URL}/rest/v1/projects?id=eq.${encodeURIComponent(incomingProject.id)}&user_id=eq.${WORKSPACE_ID}&updated_at=eq.${expected}&select=data,updated_at`,{
+        method:'PATCH',
+        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'return=representation'},
+        body:JSON.stringify({data:nuevoProject,updated_at:saveAt}),
+      });
+      if(!r.ok){
+        const detalle=await r.text().catch(()=>'');
+        console.error('[save-project] Error HTTP al guardar:',r.status,detalle);
+        return res.status(502).json({ok:false,error:'No se pudo guardar el proyecto'});
+      }
+      const rows=await r.json();
+      if(!rows?.length){
+        return res.status(409).json({ok:false,code:'PROJECT_VERSION_CONFLICT',error:'El proyecto cambió durante el guardado. Recarga antes de reintentar.'});
+      }
+      savedRow=rows[0];
+    } else {
+      const r=await fetch(`${SUPA_URL}/rest/v1/projects?on_conflict=id&select=data,updated_at`,{
+        method:'POST',
+        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
+        body:JSON.stringify({id:incomingProject.id,user_id:WORKSPACE_ID,data:nuevoProject,updated_at:saveAt}),
+      });
+      if(!r.ok){
+        const detalle=await r.text().catch(()=>'');
+        console.error('[save-project] Error HTTP al crear:',r.status,detalle);
+        return res.status(502).json({ok:false,error:'No se pudo guardar el proyecto'});
+      }
+      const rows=await r.json(); savedRow=rows?.[0]||{data:nuevoProject,updated_at:saveAt};
     }
-  } catch(e) {
-    console.error('[save-project] Excepción al guardar:', e.message);
-    return res.status(502).json({ ok:false, error:'No se pudo guardar el proyecto' });
+  }catch(e){
+    console.error('[save-project] Excepción al guardar:',e.message);
+    return res.status(502).json({ok:false,error:'No se pudo guardar el proyecto'});
   }
 
-  let projectGuardado = nuevoProject;
-  try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/projects?id=eq.${encodeURIComponent(incomingProject.id)}&select=data`, { headers:restHeaders });
-    if (r.ok) {
-      const rows = await r.json();
-      if (rows && rows[0] && rows[0].data) projectGuardado = rows[0].data;
-    }
-  } catch(e) { console.warn('[save-project] No se pudo releer tras guardar, se regresa el valor calculado:', e.message); }
-
-  return res.status(200).json({ ok:true, project: projectGuardado });
+  const projectGuardado={...(savedRow?.data||nuevoProject),__serverUpdatedAt:savedRow?.updated_at||saveAt};
+  return res.status(200).json({ok:true,project:projectGuardado,updated_at:projectGuardado.__serverUpdatedAt});
 }
 
 // Fase 2E3D (sin cambios de lógica, fusionado aquí en Fase 3F-1) —

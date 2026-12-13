@@ -21,6 +21,7 @@ import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } fr
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
 import { buildAttention2027, filterWorkItemsBySociety } from './lib/attention2027.js';
+import { createProjectSaveQueue2027 } from './lib/project_save_queue2027.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -142,8 +143,8 @@ export default function App() {
   const [navPersistenceReady, setNavPersistenceReady] = useState(false);
   const [navReadyUserKey,     setNavReadyUserKey]     = useState(null); // para qué usuario está "listo" el guardado
   const _lastProjId    = useRef(null);
-  const _pending       = useRef(null);
-  const _timer         = useRef(null);
+  const _projectSaveQueue = useRef(null);
+  if(!_projectSaveQueue.current) _projectSaveQueue.current=createProjectSaveQueue2027({delay:800});
   const [authError, setAuthError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [societyFilter, setSocietyFilter] = useState('Global');
@@ -496,34 +497,41 @@ export default function App() {
           });
         } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
       }
-    } catch(e){ console.error('[2E3C] Error guardando proyecto vía /api/save-project:', e); }
+    } catch(e){
+      console.error('[2E3C] Error guardando proyecto vía /api/save-project:', e);
+      if(e?.status===409||e?.code==='PROJECT_VERSION_CONFLICT') alert('Conflicto de edición: este proyecto cambió desde tu última lectura. Recarga antes de volver a guardar.');
+      else alert('No se pudo guardar el proyecto: '+(e?.message||e));
+    }
   }, [user, nav, log, projects]);
 
   const upProject = useCallback((updated) => {
     const original = projects.find(x=>x.id===updated.id);
-    const paraGuardar = sanitizeProjectUpdateForRole(original, updated, user); // Fase 2A2 — mismo razonamiento de montoEstimado que handleSaveProject, arriba
+    const paraGuardar = sanitizeProjectUpdateForRole(original, updated, user); // Fase 2A2 — preserva exactamente el merge por rol existente
     setProjects(prev => prev.map(p => p.id===paraGuardar.id ? paraGuardar : p));
-    _pending.current = paraGuardar;
-    if (_timer.current) clearTimeout(_timer.current);
-    _timer.current = setTimeout(async () => {
-      const toSave = _pending.current;
-      if (!toSave) return;
-      // Fase 2E3C -- mismo razonamiento que handleSaveProject: el servidor
-      // vuelve a sanear con su propia lectura fresca, y el estado local se
-      // reconcilia con su respuesta autoritativa.
-      try {
-        const guardado = await saveProjectViaEndpoint(toSave);
-        setProjects(prev => prev.map(p => p.id===guardado.id ? guardado : p));
+    // LP-2027-DEV-003D: debounce/serialización POR proyecto. Una edición de
+    // p1 nunca cancela ni retrasa la de p2; si p1 cambia durante una escritura,
+    // la siguiente edición hereda el updated_at autoritativo de la primera.
+    _projectSaveQueue.current.enqueue(paraGuardar,{
+      save:saveProjectViaEndpoint,
+      onSaved:async guardado=>{
+        setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));
         await maybeSaveFinancials(guardado);
-      } catch(e){ console.error('[2E3C] Error guardando proyecto (debounced) vía /api/save-project:', e); }
-    }, 800);
+      },
+      onConflict:error=>{
+        console.error('[LP2027] Conflicto guardando proyecto:',error);
+        alert('Conflicto de edición: este proyecto cambió desde tu última lectura. Recarga antes de volver a guardar.');
+      },
+      onError:error=>{
+        console.error('[2E3C] Error guardando proyecto (cola por proyecto) vía /api/save-project:',error);
+        alert('No se pudo guardar el proyecto: '+(error?.message||error));
+      }
+    });
   }, [user, projects]);
 
   const handleDeleteProject = useCallback(async (id) => {
     const p = projects.find(x=>x.id===id);
-    // CANCELAR cualquier guardado pendiente para este proyecto antes de borrarlo
-    if (_timer.current) { clearTimeout(_timer.current); _timer.current = null; }
-    if (_pending.current?.id === id) { _pending.current = null; }
+    // CANCELAR solo la cola de ESTE proyecto; las demás continúan.
+    _projectSaveQueue.current?.cancel(id);
     setProjects(prev=>prev.filter(x=>x.id!==id));
     setVehicles(prev=>prev.filter(v=>v.projectId!==id));
     try {

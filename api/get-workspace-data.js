@@ -76,9 +76,9 @@ module.exports = async function handler(req, res) {
 
   // ── Consultas -- mismo criterio que dbLoad() en src/lib/supabase.js ──
   const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
-  async function fetchTable(table, extraQuery = '') {
+  async function fetchTable(table, extraQuery = '', select = 'data') {
     try {
-      const r = await fetch(`${SUPA_URL}/rest/v1/${table}?user_id=eq.${WORKSPACE_ID}&select=data${extraQuery}`, { headers:restHeaders });
+      const r = await fetch(`${SUPA_URL}/rest/v1/${table}?user_id=eq.${WORKSPACE_ID}&select=${encodeURIComponent(select)}${extraQuery}`, { headers:restHeaders });
       if (!r.ok) { console.error(`[get-workspace-data] ${table} error HTTP ${r.status}`); return []; }
       return await r.json();
     } catch(e) { console.error(`[get-workspace-data] ${table} excepción:`, e.message); return []; }
@@ -91,7 +91,7 @@ module.exports = async function handler(req, res) {
   let projectsRaw, vehiclesRaw, companiesRaw, configRaw, auditRaw;
   try {
     [projectsRaw, vehiclesRaw, companiesRaw, configRaw, auditRaw] = await Promise.all([
-      fetchTable('projects'),
+      fetchTable('projects','','data,updated_at'),
       fetchTable('vehicles'),
       fetchTable('companies'),
       fetchTable('config', '&limit=1'),
@@ -104,7 +104,7 @@ module.exports = async function handler(req, res) {
     return res.status(502).json({ ok:false, error:'No se pudo consultar el workspace' });
   }
 
-  const projects  = dedupById(projectsRaw.map(r => r.data));
+  const projects  = dedupById(projectsRaw.map(r => ({...(r.data||{}),__serverUpdatedAt:r.updated_at||null})));
   const vehicles  = dedupById(vehiclesRaw.map(r => r.data));
   const companies = dedupById(companiesRaw.map(r => r.data));
   const config    = (configRaw && configRaw[0] && configRaw[0].data) || null;
@@ -131,6 +131,8 @@ module.exports = async function handler(req, res) {
   // este endpoint solo cierra la misma puerta también en la respuesta de
   // red, en vez de dejarla abierta y ocultarla nada más en la UI.
 
+  // inbox_items (incluido DF-001) NO forma parte de get-workspace-data.
+  // Se carga por /api/inbox-list; por tanto un empleado nunca recibe DF-001 desde este endpoint.
   const data = isAdmin
     ? { projects, vehicles, companies, config, auditLog }
     : {
@@ -143,7 +145,11 @@ module.exports = async function handler(req, res) {
         // Fase 2F1A: removeSensitiveKeysDeep ahora recibe appUser -- ya no
         // borra por igual a cualquier no-admin; 'empleado' (operativo)
         // conserva costo/factura/precio, solo pierde lo estratégico.
-        projects: projects.map(p => removeSensitiveKeysDeep(sanitizeProjectForRole(p, appUser), appUser)),
+        projects: projects.map(p => {
+          const version=p.__serverUpdatedAt||null;
+          const clean={...p}; delete clean.__serverUpdatedAt;
+          return {...removeSensitiveKeysDeep(sanitizeProjectForRole(clean, appUser), appUser),__serverUpdatedAt:version};
+        }),
         vehicles: vehicles.map(v => removeSensitiveKeysDeep(sanitizeVehicleForRole(v, appUser), appUser)),
         companies: sanitizeCompaniesForRole(companies, appUser),
         config: sanitizeConfigForRole(config, appUser),

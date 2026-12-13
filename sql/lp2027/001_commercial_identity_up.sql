@@ -33,7 +33,7 @@ do $$ begin
   end if;
   if not exists(select 1 from pg_constraint where conname='ck_lp_quote_required' and conrelid='public.quote'::regclass) then
     alter table public.quote add constraint ck_lp_quote_required check(
-      origin<>'lp2027' or (quote_uid is not null and sociedad is not null and lp_kind is not null and draft is not null)
+      origin<>'lp2027' or (sociedad is not null and lp_kind is not null and draft is not null)
     );
   end if;
   if not exists(select 1 from pg_constraint where conname='fk_lp_quote_linked_project' and conrelid='public.quote'::regclass) then
@@ -42,7 +42,7 @@ do $$ begin
 end $$;
 
 comment on column public.quote.origin is 'LP-2027: engine_v1 preserva filas históricas; lp2027 identifica persistencia comercial nueva.';
-comment on column public.quote.quote_uid is 'Identidad estable asignada por cliente al primer congelamiento; nunca deriva del folio.';
+comment on column public.quote.quote_uid is 'Identidad estable asignada por cliente al primer congelamiento; NULL permitido antes de congelar; nunca deriva del folio.';
 comment on column public.quote.draft is 'Borrador JSON legacy DF-005; sigue siendo autoridad editable.';
 comment on column public.quote.linked_project_id is 'NULL para independiente; se llena al vincular sin crear proyecto.';
 

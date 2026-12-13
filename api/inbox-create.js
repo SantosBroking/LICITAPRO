@@ -2,7 +2,7 @@ const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
 const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
 const AUTHORIZATION_TYPES_2027 = new Set(['autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
-const AUTHORIZERS_DEPENDENCY_2027 = 'autorizadores no configurados — dependencia productiva';
+const { LP2027_COMMERCIAL_PERSISTENCE, UNAVAILABLE:AUTHORIZERS_DEPENDENCY_2027 } = require('./_lib/commercial2027.js');
 
 // Fase 2G — tipos/prioridad/acción/referencia ahora viven en
 // src/lib/constants.js (compartido con la UI, Inbox.js/CotizacionOperativa.js)
@@ -99,7 +99,7 @@ module.exports = async function handler(req, res) {
   // mande el cliente (incluido cualquier intento de empleado de crear ya
   // directamente como 'aprobado'/'rechazado'/'cerrado').
   const { type, title, message, project_id, data, assigned_to } = body;
-  if (AUTHORIZATION_TYPES_2027.has(type)) {
+  if (AUTHORIZATION_TYPES_2027.has(type) && !LP2027_COMMERCIAL_PERSISTENCE) {
     return res.status(409).json({ ok:false, error:AUTHORIZERS_DEPENDENCY_2027 });
   }
   if (!TIPOS_VALIDOS.includes(type)) return res.status(400).json({ ok:false, error:'Tipo de pendiente no válido' });
