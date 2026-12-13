@@ -137,6 +137,7 @@ export const INBOX_TIPOS = [
   'proyecto_nuevo', 'cotizacion_revision', 'documento_cargado', 'cambios_solicitados',
   'aprobar_precio', 'revisar_documento', 'aprobar_factura_proveedor', 'cambio_operativo', 'duda_admin', 'alta_proveedor', 'otro',
   'firma_documento',
+  'autorizar_participacion', 'validar_oferta_financiera', 'aprobar_oferta',
 ];
 export const INBOX_TIPO_LABELS = {
   proyecto_nuevo: 'Proyecto nuevo',
@@ -155,6 +156,9 @@ export const INBOX_TIPO_LABELS = {
   // se pidió explícitamente. Mismo criterio en tarjeta/detalle (usa la
   // misma constante) -- se ve consistente en ambos lugares.
   firma_documento: 'Firmas',
+  autorizar_participacion: 'Autorizar participación',
+  validar_oferta_financiera: 'Validar oferta financiera',
+  aprobar_oferta: 'Aprobar oferta',
 };
 // 'cerrado' es NUEVO en esta fase -- se agrega al final, no se reordena ni
 // se quita ninguno de los 6 existentes (compatibilidad con pendientes ya

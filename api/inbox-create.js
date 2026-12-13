@@ -33,6 +33,10 @@ const CAMPOS_DATA_PERMITIDOS = [
   'prioridad', 'accionSolicitada', 'referenciaTipo', 'referenciaId', 'referenciaLabel', 'dueDate', 'source',
   'documentoTipo', 'documentoFolio', 'folioProyecto', 'documentoUrl', 'documentoNombre', 'documentoMime',
   'firmante', 'firmanteEmail', 'firmaStatus', 'ocId', 'cotizacionId', 'docId',
+  'quoteUid', 'versionNumber', 'versionIntegrity', 'frozenAt', 'sociedad',
+  'authorizationCycleId', 'authorizationCycleStartedAt',
+  'ventaTotal', 'ventaSIVA', 'ivaVenta', 'costoTotalCIVA', 'utilBruta', 'utilNeta',
+  'margen', 'margenNeto', 'unidades', 'missingCostsCount', 'missingCostsLabels',
 ];
 
 // Fase 2F3 — endpoint de ESCRITURA para CREAR un pendiente nuevo. Ambos

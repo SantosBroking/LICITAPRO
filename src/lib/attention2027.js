@@ -6,9 +6,9 @@ import { estadoOperativoOC } from './oc_estado.js';
 import { projectSociety } from './navigation2027.js';
 import { ATTENTION_THRESHOLDS } from './attention_thresholds.js';
 
-const APPROVAL_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin']);
+const APPROVAL_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
 const APPROVAL_ACTIONS=new Set(['aprobar','revisar','confirmar','firmar']);
-const AUTHORIZE_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor']);
+const AUTHORIZE_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
 const AUTHORIZE_ACTIONS=new Set(['aprobar','firmar']);
 const REVIEW_TYPES=new Set(['cotizacion_revision','revisar_documento','documento_cargado','duda_admin']);
 const REVIEW_ACTIONS=new Set(['revisar','comentar','confirmar']);
