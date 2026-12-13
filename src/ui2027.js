@@ -14,6 +14,8 @@ import { PROJECT_GROUPS } from './lib/project_groups.js';
 import { COMMERCIAL_OPERATION_TYPES, classifyCommercial2027, commercialOperationType, nextCommercialKeyDate2027, mergeCommercialQuoteRows } from './lib/commercial2027.js';
 import { quoteStore2027, canUseStandaloneQuotes2027 } from './lib/quote_store2027.js';
 import QuoteWorkspace2027 from './views/QuoteWorkspace2027.js';
+import AuthorizationDecision2027 from './views/AuthorizationDecision2027.js';
+import { isAuthorizationInbox2027 } from './lib/authorization_workflow2027.js';
 import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
@@ -69,11 +71,11 @@ function MetaLine({item,showBucket=false}) {
   return parts.length?h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4,lineHeight:1.4}},parts.join(' · ')):null;
 }
 
-function SignalRows({items,onNav,onDismissDate,empty='Nada pendiente',readOnly=false,showBucket=false}) {
+function SignalRows({items,onNav,onDismissDate,onOpenItem,empty='Nada pendiente',readOnly=false,showBucket=false}) {
   if(!(items||[]).length) return h('div',{style:{padding:'10px 0',fontSize:12,color:'var(--t3)'}},empty);
   return h('div',{style:{display:'flex',flexDirection:'column',gap:6}},
     items.map(s=>h('div',{key:s.id||s.key,style:{display:'flex',gap:8,alignItems:'stretch',padding:'8px 10px',border:'1px solid var(--b2)',borderRadius:'var(--r)',background:'var(--bg1)',minWidth:0}},
-      h('button',{onClick:()=>openAction(s,onNav),style:{flex:1,textAlign:'left',padding:'2px 0',border:'none',background:'transparent',cursor:'pointer',minWidth:0,minHeight:44}},
+      h('button',{onClick:()=>onOpenItem?onOpenItem(s):openAction(s,onNav),style:{flex:1,textAlign:'left',padding:'2px 0',border:'none',background:'transparent',cursor:'pointer',minWidth:0,minHeight:44}},
         h('div',{style:{fontSize:12,fontWeight:600,lineHeight:1.3}},s.title),
         h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:3,lineHeight:1.4}},s.cause),
         s.waitingOn&&h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Espera de: '+s.waitingOn),
@@ -269,6 +271,7 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
 export function Work2027({projects,companies,user,profiles,attention,inboxItems,societyFilter,onUpdateProject,onNav,onSeenChange}) {
   const [tab,setTab]=useState('queue');
   const [viewAs,setViewAs]=useState(user?.email||user?.name||'');
+  const [selectedAuthId,setSelectedAuthId]=useState(null);
   const isAdmin=user?.role==='admin';
   const people=(profiles||[]).length?profiles:[user].filter(Boolean);
   const target=people.find(p=>p.email===viewAs||p.name===viewAs)||user;
@@ -277,6 +280,15 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
   const items=filterWorkItemsBySociety(work.items||[],societyFilter);
   const upcoming=filterWorkItemsBySociety(work.upcoming||[],societyFilter);
   const byBucket=Object.fromEntries(WORK_BUCKETS.map(b=>[b,items.filter(i=>i.bucket===b)]));
+
+  const openQueueItem=s=>{
+    if(s?.source?.type==='inbox'){
+      const item=(inboxItems||[]).find(i=>i.id===s.source.ref);
+      if(item&&isAuthorizationInbox2027(item)){setSelectedAuthId(item.id);return;}
+    }
+    openAction(s,onNav);
+  };
+  const selectedAuth=(inboxItems||[]).find(i=>i.id===selectedAuthId)||null;
 
   const dismiss=s=>{
     if(readOnly||s.source?.type!=='project_date') return;
@@ -301,11 +313,14 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
     tab==='firmas'?h(FirmasView,{projects,companies,user,onUpdateProject,onNav}):
     tab==='inbox'?h(Inbox,{user,onNav,projects,onSeenChange}):
     h('div',null,
+      selectedAuth&&h(AuthorizationDecision2027,{
+        item:selectedAuth,inboxItems,projects,user,readOnly,onRefresh:onSeenChange,onClose:()=>setSelectedAuthId(null)
+      }),
       h(Section,{title:'Próximo a vencer · '+upcoming.length,sub:'Vista de tiempo sobre las mismas bandejas; no suma asuntos nuevos.'},
-        h(SignalRows,{items:upcoming,onNav,onDismissDate:dismiss,readOnly,showBucket:true})
+        h(SignalRows,{items:upcoming,onNav,onDismissDate:dismiss,onOpenItem:openQueueItem,readOnly,showBucket:true})
       ),
       WORK_BUCKETS.map(bucket=>h(Section,{key:bucket,title:bucket+' · '+byBucket[bucket].length},
-        h(SignalRows,{items:byBucket[bucket],onNav,onDismissDate:dismiss,readOnly})
+        h(SignalRows,{items:byBucket[bucket],onNav,onDismissDate:dismiss,onOpenItem:openQueueItem,readOnly})
       )),
       h('div',{style:{fontSize:11,color:'var(--t3)',padding:'4px 2px 14px'}},'Inbox y Firmas abren la herramienta de origen. El esquema actual no ofrece una ruta para enfocar automáticamente un ítem exacto dentro de esas vistas.')
     )

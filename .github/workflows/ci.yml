@@ -46,6 +46,7 @@ jobs:
           node --check src/lib/authorizers2027.js
           node --check src/lib/authorization_workflow2027.js
           node --check src/views/QuoteWorkspace2027.js
+          node --check src/views/AuthorizationDecision2027.js
           node --check src/demo/client.js
           node --check src/demo/fixtures.js
           node --check src/demo/api.js

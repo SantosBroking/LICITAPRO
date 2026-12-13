@@ -137,3 +137,23 @@ test('bandejas cubren firma Inbox, proyecto asignado, OC con firmante y delegado
   const a=buildWorkQueue2027({projects:[delegatedProject],inboxItems:[pending],user:admin,now:NOW});
   assert.equal(a.items.find(x=>x.key==='project-delegated:pd').bucket,'Delegado');
 });
+
+
+test('DF-001: Mi trabajo solo pone en Autorizar el ciclo vigente y solo al assigned_to',()=>{
+  const p={id:'p',name:'P',company:'BROKING',responsable:'Santiago',status:'preparacion'};
+  const mk=(id,type,assigned,version,cycle,status='pendiente',started='2027-01-01')=>({
+    id,type,status,project_id:'p',assigned_to:assigned,created_by:'santiago@demo.local',created_at:started,updated_at:started,
+    data:{accionSolicitada:'aprobar',quoteUid:'q',versionNumber:version,versionIntegrity:'h'+version,authorizationCycleId:cycle,authorizationCycleStartedAt:started}
+  });
+  const old=mk('old','validar_oferta_financiera','mau@demo.local',1,'c1','pendiente','2027-01-01');
+  const current=mk('new','validar_oferta_financiera','mau@demo.local',2,'c2','pendiente','2027-01-02');
+  const items=[old,current];
+  const mau={name:'Mau',email:'mau@demo.local',role:'admin'};
+  const santiago={name:'Santiago',email:'santiago@demo.local',role:'admin'};
+  const q=buildWorkQueue2027({projects:[p],inboxItems:items,user:mau});
+  assert.equal(q.buckets.Autorizar.filter(x=>x.source?.type==='inbox').length,1);
+  assert.equal(q.buckets.Autorizar.find(x=>x.source?.type==='inbox')?.source.ref,'new');
+  assert.equal(selectUserDecisions(items,mau,[p]).length,1);
+  assert.equal(selectUserDecisions(items,santiago,[p]).length,0);
+  assert.equal(selectWaitingAuthorizations([p],items,santiago).filter(x=>x.source?.type==='inbox').length,1);
+});

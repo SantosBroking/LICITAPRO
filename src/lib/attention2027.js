@@ -5,6 +5,7 @@ import { getProjectDateAlerts, daysUntilAt } from './date_alerts.js';
 import { estadoOperativoOC } from './oc_estado.js';
 import { projectSociety } from './navigation2027.js';
 import { ATTENTION_THRESHOLDS } from './attention_thresholds.js';
+import { isAuthorizationInbox2027, isCurrentAuthorizationItem2027 } from './authorization_workflow2027.js';
 
 const APPROVAL_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
 const APPROVAL_ACTIONS=new Set(['aprobar','revisar','confirmar','firmar']);
@@ -120,6 +121,7 @@ export function selectUserDecisions(inboxItems=[],user,projects=[]) {
   if(!user) return [];
   return (inboxItems||[]).filter(i=>{
     if(!open(i)||!isApprovalInbox(i)) return false;
+    if(isAuthorizationInbox2027(i)&&!isCurrentAuthorizationItem2027(i,inboxItems)) return false;
     const assigned=clean(i.assigned_to);
     return assigned?sameIdentity(assigned,user):user.role==='admin';
   }).map(i=>{
@@ -142,7 +144,7 @@ export function selectWaitingAuthorizations(projects=[],inboxItems=[],user) {
   const out=[];
   (inboxItems||[]).forEach(i=>{
     const firma=i.type==='firma_documento'&&!['cerrado','rechazado'].includes(i.status)&&['pendiente_firma','firmado'].includes(i.data?.firmaStatus);
-    const approval=open(i)&&isApprovalInbox(i);
+    const approval=open(i)&&isApprovalInbox(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems));
     if(!firma&&!approval) return;
     const p=projectById(projects,i.project_id);
     out.push(signal({
@@ -331,7 +333,7 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
   if(!user) return {items:[],buckets:Object.fromEntries(WORK_BUCKETS.map(b=>[b,[]])),upcoming:[],count:0};
   const map=new Map(),isAdmin=user.role==='admin';
 
-  (inboxItems||[]).filter(openForWork).forEach(i=>{
+  (inboxItems||[]).filter(i=>openForWork(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems))).forEach(i=>{
     const p=projectById(projects,i.project_id),society=p?projectSociety(p):null;
     const assigned=sameIdentity(i.assigned_to,user),unassignedAdmin=!clean(i.assigned_to)&&isAdmin;
     const created=sameIdentity(i.created_by,user),assignedOther=otherPerson(i.assigned_to,user);
