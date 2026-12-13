@@ -1,6 +1,8 @@
 // LP-2027-PKG-01 Paso 0 — frontera pura entre DEV-003D y DEV-004.
 import { calcCotizacion } from './calc.js';
 import { getPermissions } from './permissions.js';
+import { quoteStore2027 } from './quote_store2027.js';
+import { quoteVersions2027 } from './quote_versions2027.js';
 import { projectSociety } from './navigation2027.js';
 import {
   participationAuthorizationState2027,
@@ -25,8 +27,8 @@ const sourced=(value,source,asOf)=>({value,source,asOf:asOf||null});
 export function getProjectCommercialState(project,deps={}){
   const inboxItems=deps.inboxItems||[];
   const user=deps.user||null;
-  const quoteStore=deps.quoteStore;
-  const quoteVersions=deps.quoteVersions;
+  const quoteStore=deps.quoteStore||quoteStore2027;
+  const quoteVersions=deps.quoteVersions||quoteVersions2027;
   const byUid=new Map();
 
   const add=({cot,sociedad,linked=true,source='project'})=>{
@@ -151,4 +153,18 @@ export function getProjectEconomicSources(project,deps={},user){
     billing:billingSources(project,deps.vehicles||[]),
     flow:{value:null,source:'pendiente F08 / DF-004',asOf:null},
   };
+}
+
+
+export const REPOSITORY_CONTRACTS_2027=Object.freeze({
+  quoteStore:Object.freeze(['list','get','create','update','linkToProject']),
+  quoteVersions:Object.freeze(['list','get','freeze','draftFrom']),
+  authorization:Object.freeze(['action']),
+});
+export function repositoryContractShape2027(repo,kind){
+  const expected=REPOSITORY_CONTRACTS_2027[kind]||[];
+  return expected.map(name=>({name,implemented:typeof repo?.[name]==='function'}));
+}
+export function repositoryContractOk2027(repo,kind){
+  return repositoryContractShape2027(repo,kind).every(x=>x.implemented);
 }

@@ -27,9 +27,9 @@ function validateFreezePayload(payload={}){
   if((payload.pdfHtmlRef&&!payload.pdfHtmlSha256)||(!payload.pdfHtmlRef&&payload.pdfHtmlSha256))return {ok:false,status:400,error:'referencia/hash HTML incompletos'};
   return {ok:true};
 }
-async function freezeQuoteVersion({profile,payload,db}){
+async function freezeQuoteVersion({profile,payload,db,enabled=LP2027_COMMERCIAL_PERSISTENCE}){
   const admin=requireAdmin(profile);if(!admin.ok)return admin;
-  if(!LP2027_COMMERCIAL_PERSISTENCE)return {ok:false,status:409,error:UNAVAILABLE};
+  if(!enabled)return {ok:false,status:409,error:UNAVAILABLE};
   const valid=validateFreezePayload(payload);if(!valid.ok)return valid;
   const {data,error}=await db.rpc('lp_freeze_quote_version',{
     p_quote_uid:payload.quoteUid,p_snapshot:payload.snapshot,p_integrity:payload.integrity,p_engine_ref:payload.engineRef,
