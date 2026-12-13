@@ -225,3 +225,13 @@ test('DF-001 RLS demo bloquea acceso directo del empleado y mutación directa de
   assert.equal(r.count,0);
   assert.equal(getDemoState().tables.inbox_items.find(x=>x.id===authId).status,'pendiente');
 });
+
+
+test('DF-001 no puede alterarse usando el shape legacy de firma',async()=>{
+  resetDemoData(); setDemoProfile('demo-santiago');
+  const id='demo-df001-a-part',before=JSON.stringify(getDemoState().tables.inbox_items.find(x=>x.id===id));
+  const r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({firma:{id,versionIntegrity:'alterado',cerrar:true}})});
+  const j=await r.json();
+  assert.equal(r.status,403); assert.equal(j.ok,false);
+  assert.equal(JSON.stringify(getDemoState().tables.inbox_items.find(x=>x.id===id)),before);
+});

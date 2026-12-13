@@ -218,6 +218,7 @@ function updateInbox(payload){
   if(payload.firma){
     const item=rows.find(x=>x.id===payload.firma.id);
     if(!item) return {error:'Pendiente demo no encontrado',status:404};
+    if(isAuthorizationInbox2027(item)) return {error:'Las decisiones DF-001 no admiten mutación por flujo de firma',status:403};
     item.data={...(item.data||{}),...payload.firma};
     if(payload.firma.cerrar) item.status='cerrado';
     setDemoState(state); return {item};
