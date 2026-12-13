@@ -5,6 +5,7 @@ import { buildAttention2027, WORK_BUCKETS } from '../lib/attention2027.js';
 import { canView, sanitizeProjectTab } from '../lib/permissions.js';
 import { calcCotizacion } from '../lib/calc.js';
 import { sanitizeCotizacionForRole } from '../lib/data_sanitize.js';
+import { participationAuthorizationState2027, offerAuthorizationState2027, presentationRecorded2027 } from '../lib/authorization_workflow2027.js';
 
 test('DEV-002 iteración 2 conserva cobertura de los seis perfiles originales y agrega admin ficticio externo',()=>{
   const state=createInitialDemoState();
@@ -75,7 +76,7 @@ test('CotizacionOperativa conserva el acceso existente del empleado sin campos e
 test('DEV-003B fixtures incluyen V1/V2 standalone, V1 proyecto y cambio vivo de catálogo/empresa sin alterar snapshots',()=>{
   const state=createInitialDemoState();
   const versions=state.tables.quote_versions||[];
-  assert.equal(versions.length,3);
+  assert.ok(versions.length>=8);
   const standalone=state.tables.quotes_standalone.find(q=>q.id==='demo-standalone-broking');
   assert.equal(standalone.cotizacion.quoteUid,'11111111-1111-4111-8111-111111111111');
   assert.equal(standalone.cotizacion.partidas[0].cantidad,4);
@@ -93,4 +94,26 @@ test('DEV-003B fixtures incluyen V1/V2 standalone, V1 proyecto y cambio vivo de 
   const project=state.tables.projects.find(r=>r.id==='demo-broking-01').data;
   const pv=versions.filter(v=>v.quoteUid===project.cotizacion.quoteUid);
   assert.equal(pv.length,1); assert.equal(pv[0].number,1);
+});
+
+
+test('DEV-003C fixtures cubren A/B/C, ciclo sustituido y operaciones sin regla',()=>{
+  const state=createInitialDemoState();
+  const inbox=state.tables.inbox_items,projects=state.tables.projects.map(r=>r.data);
+  const a=projects.find(p=>p.id==='demo-broking-01');
+  const b=projects.find(p=>p.id==='demo-delta-01');
+  const c=projects.find(p=>p.id==='demo-sathri-01');
+  assert.equal(participationAuthorizationState2027(a.id,inbox).state,'pendiente');
+  assert.equal(participationAuthorizationState2027(b.id,inbox).state,'autorizada');
+  assert.equal(offerAuthorizationState2027(b.cotizacion.quoteUid,1,inbox).state,'devuelta');
+  const b2=offerAuthorizationState2027(b.cotizacion.quoteUid,2,inbox);
+  assert.equal(b2.state,'en_aprobacion'); assert.deepEqual(b2.missing,['Thiago']);
+  assert.equal(participationAuthorizationState2027(c.id,inbox).state,'autorizada');
+  assert.equal(offerAuthorizationState2027(c.cotizacion.quoteUid,2,inbox).state,'sustituida');
+  const c3=offerAuthorizationState2027(c.cotizacion.quoteUid,3,inbox);
+  assert.equal(c3.state,'autorizada_para_presentacion');
+  const v3=state.tables.quote_versions.find(v=>v.quoteUid===c.cotizacion.quoteUid&&v.number===3);
+  assert.equal(presentationRecorded2027(c,c.cotizacion.quoteUid,3,v3.integrity),true);
+  assert.equal(projects.find(p=>p.id==='demo-privada-01').tipoOperacion,'Venta privada');
+  assert.ok(state.tables.quotes_standalone.some(q=>q.id==='demo-standalone-broking'));
 });

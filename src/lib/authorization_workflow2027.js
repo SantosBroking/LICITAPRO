@@ -59,14 +59,14 @@ export function offerAuthorizationState2027(quoteUid,versionNumber,inboxItems=[]
   const matching=cycles.filter(c=>c.versionNumber===Number(versionNumber));
   const cycle=matching[matching.length-1]||null;
   if(!cycle) return {state:'no_solicitada',cycle:null,approved:[],missing:['Mau','Santiago','Thiago']};
-  const latest=cycles[cycles.length-1]||cycle;
-  if(latest.id!==cycle.id) return {state:'sustituida',cycle,substitutedBy:latest.versionNumber,approved:[],missing:[]};
-
   const terminal=cycle.items.find(i=>i.status==='rechazado'||i.status==='cambios_solicitados');
   if(terminal) return {
     state:terminal.status==='rechazado'?'rechazada':'devuelta',
     cycle,terminalItem:terminal,decision:decisionEntry(terminal),approved:[],missing:[]
   };
+
+  const latest=cycles[cycles.length-1]||cycle;
+  if(latest.id!==cycle.id) return {state:'sustituida',cycle,substitutedBy:latest.versionNumber,approved:[],missing:[]};
 
   const integrity=cycle.versionIntegrity;
   const sameIntegrity=i=>i.data?.versionIntegrity===integrity;

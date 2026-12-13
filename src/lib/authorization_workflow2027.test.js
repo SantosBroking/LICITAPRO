@@ -61,3 +61,10 @@ test('devolución/rechazo hacen terminal la versión y ciclo posterior sustituye
   assert.equal(st.state,'sustituida'); assert.equal(st.substitutedBy,2);
   assert.match(authorizationBlockingReason2027({projectId:'p',quoteUid:'q',versionNumber:1,inboxItems:[{id:'pa',type:'autorizar_participacion',status:'aprobado',project_id:'p',created_at:'2027-01-01'},old,newer]}),/sustituida/i);
 });
+
+
+test('un ciclo terminal conserva devuelta/rechazada aunque exista una versión posterior',()=>{
+  const returned=base('ret','validar_oferta_financiera',m.email,'cambios_solicitados',{history:[{accion:'cambios_solicitados',comentario:'corregir'}]});
+  const newer=base('new','validar_oferta_financiera',m.email,'pendiente',{created_at:'2027-01-03',data:{versionNumber:2,versionIntegrity:'hash2',authorizationCycleId:'c2',authorizationCycleStartedAt:'2027-01-03'}});
+  assert.equal(offerAuthorizationState2027('q',1,[returned,newer]).state,'devuelta');
+});
