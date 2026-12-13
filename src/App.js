@@ -631,7 +631,7 @@ export default function App() {
       ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
     work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
-    commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav }),
     project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),

@@ -6,6 +6,12 @@ import { getPermissions } from '../lib/permissions.js';
 import { buildQuoteSummary2027 } from '../lib/commercial2027.js';
 import { buildFreezePreview2027, verifyFrozenVersion2027, preserveQuoteVersionMetadata2027 } from '../lib/quote_version_model2027.js';
 import { quoteVersions2027, canUseQuoteVersions2027 } from '../lib/quote_versions2027.js';
+import { authorizationAction2027 } from '../lib/supabase.js';
+import {
+  authorizationRuleForProject2027, participationAuthorizationState2027, offerAuthorizationState2027,
+  authorizationLine2027, authorizationBlockingReason2027, presentationRecorded2027
+} from '../lib/authorization_workflow2027.js';
+import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from '../lib/authorizers2027.js';
 import { fmt, pctS } from '../lib/utils.js';
 import {
   printCotizacionCliente, buildCotizacionClienteHTML, openPrint,
@@ -60,7 +66,7 @@ function StoredSummary({calc}){
 }
 
 export default function QuoteWorkspace2027({
-  kind,record,project,projects=[],companies=[],config,user,onSaveConfig,
+  kind,record,project,projects=[],companies=[],config,user,onSaveConfig,inboxItems=[],onInboxRefresh,
   onUpdateProject,onUpdateStandalone,onLink,onNav,onBack
 }){
   if(!getPermissions(user).isAdmin) return h('div',{className:'card',style:{padding:18}},'No autorizado');
@@ -77,6 +83,8 @@ export default function QuoteWorkspace2027({
   const [freezeBusy,setFreezeBusy]=useState(false);
   const [selectedVersion,setSelectedVersion]=useState(null);
   const [versionRefresh,setVersionRefresh]=useState(0);
+  const [authBusy,setAuthBusy]=useState(false);
+  const [presentationNote,setPresentationNote]=useState('');
   const summary=buildQuoteSummary2027(cot);
   const society=standalone?(record.sociedad||'Sin clasificar'):(project.company||project.empresaLicitante||'Sin clasificar');
   const title=standalone?(record.clienteNombre||'Cotización independiente'):(project.name||project.id);
@@ -87,6 +95,13 @@ export default function QuoteWorkspace2027({
   const versions=(versionsEnabled&&cot?.quoteUid)?(quoteVersions2027.list(user,cot.quoteUid).data||[]):[];
   const latestVersion=versions.length?versions[versions.length-1]:null;
   const freezePreview=versionsEnabled?buildFreezePreview2027(cot):null;
+  const authConfigured=authorizersConfigured2027();
+  const authRule=standalone?{applies:false,message:'Sin regla de autorización aprobada para este tipo de operación.'}:authorizationRuleForProject2027(project);
+  const participation=project?participationAuthorizationState2027(project.id,inboxItems):{state:'no_solicitada'};
+  const authStateLabel=s=>({
+    no_solicitada:'No solicitada',en_validacion_financiera:'En validación financiera',en_aprobacion:'En aprobación',
+    autorizada_para_presentacion:'Autorizada para presentación',devuelta:'Devuelta',rechazada:'Rechazada',sustituida:'Sustituida'
+  }[s]||s||'—');
 
   const memoryProject=standalone?{
     id:'standalone:'+record.id,name:title,dependencia:record.clienteNombre||'',company:record.sociedad||'',
@@ -133,6 +148,32 @@ export default function QuoteWorkspace2027({
     finally{setFreezeBusy(false);}
   };
 
+  const requestOfferAuthorization=async version=>{
+    if(!authRule.applies||!authConfigured||authBusy)return;
+    setAuthBusy(true);
+    try{
+      await authorizationAction2027('request_offer',{
+        projectId:project.id,quoteUid:version.quoteUid,versionNumber:version.number,versionIntegrity:version.integrity
+      });
+      await onInboxRefresh?.();
+    }catch(e){alert(e?.message||String(e));}
+    finally{setAuthBusy(false);}
+  };
+
+  const registerPresentation=async version=>{
+    if(!authRule.applies||!authConfigured||authBusy)return;
+    setAuthBusy(true);
+    try{
+      const result=await authorizationAction2027('register_presentation',{
+        projectId:project.id,quoteUid:version.quoteUid,versionNumber:version.number,versionIntegrity:version.integrity,note:presentationNote.trim()
+      });
+      if(result?.project) await Promise.resolve(onUpdateProject?.(result.project));
+      setPresentationNote('');
+      await onInboxRefresh?.();
+    }catch(e){alert(e?.message||String(e));}
+    finally{setAuthBusy(false);}
+  };
+
   const restoreDraft=async(version)=>{
     const currentHistory=standalone?(record.history||[]):(cot.history||[]);
     const r=quoteVersions2027.draftFrom(user,{
@@ -154,6 +195,12 @@ export default function QuoteWorkspace2027({
     if(!version) return h('div',null,h('button',{onClick:()=>setSelectedVersion(null)},'← Borrador'),h('div',{className:'card'},vr.error||'Versión no encontrada'));
     const integrity=verifyFrozenVersion2027(version);
     const vc=version.snapshot?.cot||{};
+    const offerState=authRule.applies?offerAuthorizationState2027(version.quoteUid,version.number,inboxItems):{state:'no_solicitada'};
+    const authLine=authRule.applies?authorizationLine2027({projectId:project.id,quoteUid:version.quoteUid,versionNumber:version.number,inboxItems}):null;
+    const blocker=authRule.applies?authorizationBlockingReason2027({projectId:project.id,quoteUid:version.quoteUid,versionNumber:version.number,inboxItems}):authRule.message;
+    const presented=authRule.applies?presentationRecorded2027(project,version.quoteUid,version.number,version.integrity):false;
+    const canRequest=authRule.applies&&authConfigured&&participation.state==='autorizada'&&offerState.state==='no_solicitada';
+    const canPresent=authRule.applies&&authConfigured&&offerState.state==='autorizada_para_presentacion'&&!presented;
     const openFrozenPdf=()=>openPrint(version.snapshot?.pdfClienteHtml||'',('Cotizacion '+(vc.folio||title)+' '+version.label).trim());
     return h('div',null,
       h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'flex-start',flexWrap:'wrap',marginBottom:12}},
@@ -180,8 +227,25 @@ export default function QuoteWorkspace2027({
             h('div',null,'Motor: '+version.snapshot.engineRef),
             h('div',null,'HTML congelado: '+bytesLabel(version.snapshot.pdfClienteHtml)),
             h('div',{style:{marginTop:7}},'Congelada: sí'),
-            h('div',null,'Autorización: pendiente (003C)'),
-            h('div',null,'Presentada: no registrada')
+            h('div',null,'Autorización: '+(authRule.applies?authStateLabel(offerState.state):'Sin regla aprobada')),
+            h('div',null,'Presentada: '+(presented?'sí':'no registrada'))
+          ),
+          h('div',{className:'card',style:{marginTop:12,fontSize:11,lineHeight:1.5}},
+            h('div',{style:{fontWeight:700,marginBottom:6}},'DF-001 · '+(authRule.applies?'Licitación pública':'No aplica')),
+            !authRule.applies&&h('div',{style:{color:'var(--t2)'}},authRule.message),
+            authRule.applies&&h('div',null,
+              h('div',null,'Participación · Santiago: '+participation.state),
+              h('div',null,'Validación financiera · Mau: '+(authLine?.mau?.status||'pendiente')),
+              h('div',null,'Aprobación · Santiago: '+(authLine?.santiago?.status||'pendiente')),
+              h('div',null,'Aprobación · Thiago: '+(authLine?.thiago?.status||'pendiente')),
+              blocker&&h('div',{style:{marginTop:6,color:'var(--amber)',fontWeight:700}},'Qué impide continuar: '+blocker),
+              !authConfigured&&h('div',{style:{marginTop:6,color:'var(--t3)'}},AUTHORIZERS_DEPENDENCY_2027),
+              canRequest&&h('button',{className:'bp',disabled:authBusy,onClick:()=>requestOfferAuthorization(version),style:{width:'100%',minHeight:44,marginTop:8}},'Solicitar autorizaciones de '+version.label),
+              canPresent&&h('div',{style:{marginTop:8}},
+                h('textarea',{value:presentationNote,onChange:e=>setPresentationNote(e.target.value),rows:2,placeholder:'Nota de presentación (opcional)',style:{resize:'vertical',marginBottom:6}}),
+                h('button',{className:'bp',disabled:authBusy,onClick:()=>registerPresentation(version),style:{width:'100%',minHeight:44}},'Registrar presentación')
+              )
+            )
           )
         ),
         h('div',null,
@@ -275,21 +339,30 @@ export default function QuoteWorkspace2027({
           h('button',{className:'bp',onClick:freezeVersion,disabled:freezeBusy,style:{width:'100%',minHeight:44}},freezeBusy?'Congelando…':'Congelar versión'),
           h('div',{style:{marginTop:10,borderTop:'1px solid var(--b2)',paddingTop:8}},
             versions.length===0?h('div',{style:{fontSize:10,color:'var(--t3)'}},'Sin versiones congeladas'):
-            [...versions].reverse().map(v=>h('button',{key:v.number,onClick:()=>setSelectedVersion(v.number),style:{width:'100%',textAlign:'left',padding:'7px 8px',marginBottom:5,minHeight:44}},
-              h('div',{style:{fontSize:11,fontWeight:700}},v.label+' · '+shortDate(v.frozenAt)),
-              h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},(v.frozenBy||'—')+' · basada en '+(v.basedOn?'V'+v.basedOn:'borrador')+' · '+(v.note||'sin nota')),
-              h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Congelada · Autorización pendiente (003C) · Presentada no registrada · '+v.integrity.slice(0,12)+'…')
-            ))
+            [...versions].reverse().map(v=>{
+              const state=authRule.applies?offerAuthorizationState2027(v.quoteUid,v.number,inboxItems):{state:'no_solicitada'};
+              const shown=authRule.applies?authStateLabel(state.state):'Sin regla aprobada';
+              const wasPresented=authRule.applies?presentationRecorded2027(project,v.quoteUid,v.number,v.integrity):false;
+              return h('button',{key:v.number,onClick:()=>setSelectedVersion(v.number),style:{width:'100%',textAlign:'left',padding:'7px 8px',marginBottom:5,minHeight:44}},
+                h('div',{style:{fontSize:11,fontWeight:700}},v.label+' · '+shortDate(v.frozenAt)),
+                h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},(v.frozenBy||'—')+' · basada en '+(v.basedOn?'V'+v.basedOn:'borrador')+' · '+(v.note||'sin nota')),
+                h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Congelada · '+shown+(wasPresented?' · Presentada':'')+' · '+v.integrity.slice(0,12)+'…')
+              );
+            })
           )
         ),
 
         h('div',{className:'card',style:{marginTop:12,fontSize:11,lineHeight:1.5}},
           h('div',{style:{fontWeight:700,marginBottom:5}},'Autorizaciones DF-001'),
-          h('div',null,'Participación: Santiago'),
-          h('div',null,'Validación financiera oferta definitiva: Mau'),
-          h('div',null,'Aprobación oferta definitiva: Santiago'),
-          h('div',null,'Aprobación independiente oferta definitiva: Thiago'),
-          h('div',{style:{marginTop:6,color:'var(--t2)'}},'Autorizaciones ejecutables: pendiente de 003C. Congelar una versión no autoriza nada.')
+          !authRule.applies&&h('div',{style:{color:'var(--t2)'}},authRule.message),
+          authRule.applies&&h('div',null,
+            h('div',null,'Participación: Santiago · '+participation.state),
+            h('div',null,'Validación financiera oferta definitiva: Mau'),
+            h('div',null,'Aprobación oferta definitiva: Santiago'),
+            h('div',null,'Aprobación independiente oferta definitiva: Thiago'),
+            h('div',{style:{marginTop:6,color:'var(--t2)'}},'Congelar una versión no autoriza ni presenta. Solicita el ciclo desde la versión congelada.')
+          ),
+          authRule.applies&&!authConfigured&&h('div',{style:{marginTop:6,color:'var(--t3)'}},AUTHORIZERS_DEPENDENCY_2027)
         ),
         standalone&&!record.linkedProjectId&&h('div',{className:'card',style:{marginTop:12}},
           h('div',{style:{fontSize:12,fontWeight:700,marginBottom:6}},'Vincular a proyecto'),

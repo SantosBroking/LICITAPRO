@@ -15,7 +15,11 @@ import { COMMERCIAL_OPERATION_TYPES, classifyCommercial2027, commercialOperation
 import { quoteStore2027, canUseStandaloneQuotes2027 } from './lib/quote_store2027.js';
 import QuoteWorkspace2027 from './views/QuoteWorkspace2027.js';
 import AuthorizationDecision2027 from './views/AuthorizationDecision2027.js';
-import { isAuthorizationInbox2027 } from './lib/authorization_workflow2027.js';
+import {
+  isAuthorizationInbox2027, participationAuthorizationState2027
+} from './lib/authorization_workflow2027.js';
+import { authorizationAction2027 } from './lib/supabase.js';
+import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from './lib/authorizers2027.js';
 import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
@@ -327,7 +331,7 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
   );
 }
 
-export function Commercial2027({ projects, allProjects, vehicles, companies, config, onSaveConfig, societyFilter, onNav, onUpdate, user }) {
+export function Commercial2027({ projects, allProjects, vehicles, companies, config, onSaveConfig, inboxItems=[], onInboxRefresh, societyFilter, onNav, onUpdate, user }) {
   const isAdmin=user?.role==='admin';
   const standaloneEnabled=canUseStandaloneQuotes2027(user);
   const tabs=isAdmin?['Oportunidades','Licitaciones','Cotizaciones']:['Oportunidades','Licitaciones'];
@@ -345,6 +349,14 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
   const quoteRows=mergeCommercialQuoteRows(projectQuotes,visibleStandalone);
   const sourceProjects=allProjects||projects||[];
   const refreshStandalone=()=>setStandalone(standaloneEnabled?(quoteStore2027.list(user).data||[]):[]);
+  const authConfigured=authorizersConfigured2027();
+
+  const requestParticipation=async project=>{
+    try{
+      await authorizationAction2027('request_participation',{projectId:project.id});
+      await onInboxRefresh?.();
+    }catch(e){alert(e?.message||String(e));}
+  };
 
   const createStandalone=()=>{
     const society=['BROKING','SATHRI'].includes(societyFilter)?societyFilter:'';
@@ -372,6 +384,7 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
     const project=selected.kind==='project'?sourceProjects.find(p=>p.id===selected.id):null;
     return h(QuoteWorkspace2027,{
       kind:selected.kind,record,project,projects:sourceProjects,companies,config,user,onSaveConfig,onNav,
+      inboxItems,onInboxRefresh,
       onUpdateProject:onUpdate,onUpdateStandalone:updateStandalone,onLink:linkStandalone,onBack:()=>setSelected(null)
     });
   }
@@ -405,7 +418,20 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
     tab==='Licitaciones'&&h('div',{className:'card'},
       tenders.length?tenders.map(p=>{
         const next=nextCommercialKeyDate2027(p,new Date());
-        return projectRow(p,onNav,(p.numLicitacion||'Sin número')+' · '+(next?(next.label+' '+next.date):'Sin fecha próxima')+' · '+statusName(p.status));
+        const part=participationAuthorizationState2027(p.id,inboxItems);
+        const labels={no_solicitada:'No solicitada',pendiente:'Pendiente',autorizada:'Autorizada',devuelta:'Devuelta',rechazada:'Rechazada'};
+        const mayRequest=isAdmin&&authConfigured&&['no_solicitada','devuelta','rechazada'].includes(part.state);
+        return h('div',{key:p.id,style:{display:'flex',gap:8,alignItems:'stretch',padding:'7px 0',borderBottom:'1px solid var(--b3)',flexWrap:'wrap'}},
+          h('button',{onClick:()=>onNav('project_detail',p.id,'resumen'),style:{flex:'1 1 300px',textAlign:'left',padding:'8px 10px',minHeight:44}},
+            h('div',{style:{fontSize:12,fontWeight:600}},p.name||p.id),
+            h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4}},
+              (p.numLicitacion||'Sin número')+' · '+(next?(next.label+' '+next.date):'Sin fecha próxima')+' · '+statusName(p.status)
+            ),
+            isAdmin&&h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:3}},'Participación DF-001: '+labels[part.state])
+          ),
+          mayRequest&&h('button',{className:'bp',onClick:()=>requestParticipation(p),style:{minHeight:44,alignSelf:'center'}},'Solicitar autorización de participación'),
+          isAdmin&&!authConfigured&&h('div',{style:{fontSize:10,color:'var(--t3)',alignSelf:'center',maxWidth:260}},AUTHORIZERS_DEPENDENCY_2027)
+        );
       }):h('div',{style:{padding:18,color:'var(--t3)'}},'Nada pendiente')
     ),
 
