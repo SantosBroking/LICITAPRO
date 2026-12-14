@@ -457,8 +457,36 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
 export function Inventory2027({ vehicles, projects, onNav, user }) {
   const [tab,setTab]=useState('Existencias');
   const supplySeed=supplyFixtureData2027();
-  const [standalone,setStandalone]=useState(()=>supplySeed.standalonePurchaseOrders.map(x=>structuredClone(x)));
-  const [receipts,setReceipts]=useState(()=>supplySeed.receipts.map(x=>structuredClone(x)));
+  const supplyStorageKey='lp2027_pkg02_supply_preview_v1';
+  const initialSupply=()=>{
+    try{
+      const raw=localStorage.getItem(supplyStorageKey);
+      if(raw){
+        const parsed=JSON.parse(raw);
+        if(Array.isArray(parsed?.standalone)&&Array.isArray(parsed?.receipts)) return parsed;
+      }
+    }catch(e){}
+    return {
+      standalone:supplySeed.standalonePurchaseOrders.map(x=>structuredClone(x)),
+      receipts:supplySeed.receipts.map(x=>structuredClone(x))
+    };
+  };
+  const seedState=initialSupply();
+  const [standalone,setStandaloneState]=useState(()=>seedState.standalone);
+  const [receipts,setReceiptsState]=useState(()=>seedState.receipts);
+  const persistSupply=(nextStandalone,nextReceipts)=>{
+    try{localStorage.setItem(supplyStorageKey,JSON.stringify({standalone:nextStandalone,receipts:nextReceipts}));}catch(e){}
+  };
+  const setStandalone=updater=>setStandaloneState(prev=>{
+    const next=typeof updater==='function'?updater(prev):updater;
+    persistSupply(next,receipts);
+    return next;
+  });
+  const setReceipts=updater=>setReceiptsState(prev=>{
+    const next=typeof updater==='function'?updater(prev):updater;
+    persistSupply(standalone,next);
+    return next;
+  });
   const inventoryTab=tab==='Existencias'||tab==='Movimientos';
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
