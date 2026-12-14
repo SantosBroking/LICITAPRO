@@ -25,7 +25,7 @@ end $$;
 
 -- contramovimiento
 insert into public.receipts(user_id,sociedad,origin_kind,origin_oc_id,idempotency_key,received_by,location,movement_kind,corrects_receipt_id)
-values('ws','BROKING','project_oc','OC-LEGACY','idem-3','admin@demo','Patio','correction',:'rid'::uuid) returning id as rid3 \gset
+values('ws','BROKING','project_oc','OC-LEGACY','idem-3','admin@demo','Patio','correction',(select id from public.receipts where idempotency_key='idem-1')) returning id as rid3 \gset
 insert into public.receipt_lines(receipt_id,line_ref,concept,qty,vin,correspondence_status)
 values((select id from public.receipts where idempotency_key='idem-3'),'line-1','Correccion vehiculo demo',-1,'VIN-DEMO-004','exact');
 
