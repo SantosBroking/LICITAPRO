@@ -12,10 +12,14 @@ const noCosts=(row,user)=>{
  return x;
 };
 
-export default function SupplyCenter2027({projects=[],user,mode='compras'}){
+export default function SupplyCenter2027({projects=[],user,mode='compras',standalone:standaloneProp,setStandalone:setStandaloneProp,receipts:receiptsProp,setReceipts:setReceiptsProp}){
  const fixture=supplyFixtureData2027();
- const [standalone,setStandalone]=useState(()=>fixture.standalonePurchaseOrders.map(clone));
- const [receipts,setReceipts]=useState(()=>fixture.receipts.map(clone));
+ const [standaloneLocal,setStandaloneLocal]=useState(()=>fixture.standalonePurchaseOrders.map(clone));
+ const [receiptsLocal,setReceiptsLocal]=useState(()=>fixture.receipts.map(clone));
+ const standalone=standaloneProp||standaloneLocal;
+ const receipts=receiptsProp||receiptsLocal;
+ const setStandalone=setStandaloneProp||setStandaloneLocal;
+ const setReceipts=setReceiptsProp||setReceiptsLocal;
  const [query,setQuery]=useState('');
  const [sociedad,setSociedad]=useState('');
  const [estado,setEstado]=useState('');
