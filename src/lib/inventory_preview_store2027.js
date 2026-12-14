@@ -1,6 +1,7 @@
 // LP-2027-PKG-02 — almacén Preview compartido para reservas/asignaciones.
 // Exclusivamente localStorage. No Supabase, no producción.
 import {inventoryFixtureData2027} from '../demo/fixtures_inventory2027.js';
+import {getDemoState,setDemoState} from '../demo/client.js';
 
 export const INVENTORY_PREVIEW_STORAGE_KEY='lp2027_pkg02_inventory_preview_v2';
 const clone=v=>structuredClone(v);
@@ -8,21 +9,47 @@ const now=()=>new Date().toISOString();
 export const projectSociety2027=p=>p?.company||p?.empresaLicitante||null;
 export const projectLabel2027=p=>[p?.name||p?.id,p?.dependencia||p?.clienteNombre||'Cliente no capturado',projectSociety2027(p)||'Sociedad no capturada'].join(' · ');
 
+function validPreviewState(x){return Array.isArray(x?.movements)&&Array.isArray(x?.reservations);}
+function syncAssignedVehiclesIntoDemo(demo,preview){
+  const active=(preview?.reservations||[]).filter(r=>r.status==='activa'&&r.kind==='asignacion'&&r.vehicleId&&r.projectId);
+  for(const asg of active){
+    const row=(demo?.tables?.vehicles||[]).find(v=>v.id===asg.vehicleId);
+    if(row){
+      row.project_id=asg.projectId;
+      row.data={...(row.data||{}),projectId:asg.projectId};
+      row.updated_at=asg.updatedAt||asg.createdAt||new Date().toISOString();
+    }
+  }
+  return demo;
+}
 export function loadInventoryPreview2027(){
   const fixture=inventoryFixtureData2027();
   try{
-    const raw=localStorage.getItem(INVENTORY_PREVIEW_STORAGE_KEY);
+    const demo=getDemoState();
+    if(validPreviewState(demo?.meta?.pkg02InventoryPreview)) return clone(demo.meta.pkg02InventoryPreview);
+    // Migración una sola vez desde la clave separada usada por la primera iteración.
+    const raw=typeof localStorage!=='undefined'?localStorage.getItem(INVENTORY_PREVIEW_STORAGE_KEY):null;
     if(raw){
-      const x=JSON.parse(raw);
-      if(Array.isArray(x?.movements)&&Array.isArray(x?.reservations)) return x;
+      const legacy=JSON.parse(raw);
+      if(validPreviewState(legacy)){
+        demo.meta={...(demo.meta||{}),pkg02InventoryPreview:clone(legacy)};
+        setDemoState(syncAssignedVehiclesIntoDemo(demo,legacy));
+        return clone(legacy);
+      }
     }
   }catch(e){}
   return {movements:fixture.movements.map(clone),reservations:fixture.reservations.map(clone)};
 }
 export function saveInventoryPreview2027(state){
   const clean={movements:(state?.movements||[]).map(clone),reservations:(state?.reservations||[]).map(clone)};
-  try{localStorage.setItem(INVENTORY_PREVIEW_STORAGE_KEY,JSON.stringify(clean));}catch(e){}
-  try{window.dispatchEvent(new CustomEvent('lp2027-inventory-preview-change',{detail:clean}));}catch(e){}
+  try{
+    const demo=getDemoState();
+    demo.meta={...(demo.meta||{}),pkg02InventoryPreview:clone(clean)};
+    setDemoState(syncAssignedVehiclesIntoDemo(demo,clean));
+  }catch(e){}
+  // Compatibilidad temporal; la autoridad Preview ya es lp_demo_v1/meta.
+  try{if(typeof localStorage!=='undefined')localStorage.setItem(INVENTORY_PREVIEW_STORAGE_KEY,JSON.stringify(clean));}catch(e){}
+  try{if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('lp2027-inventory-preview-change',{detail:clean}));}catch(e){}
   return clean;
 }
 export function activeCommitmentForVehicle2027(state,vehicle){
