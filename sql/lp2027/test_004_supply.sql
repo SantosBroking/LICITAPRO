@@ -18,7 +18,7 @@ values('ws','BROKING','project_oc','OC-LEGACY','idem-2','admin@demo','Patio') re
 insert into public.receipt_lines(receipt_id,line_ref,concept,qty,pending_before)
 values(:'rid2','line-2','Equipo demo',3,1);
 do $$ begin
-  if not exists(select 1 from public.receipt_lines where receipt_id=:'rid2'::uuid and incident=true) then
+  if not exists(select 1 from public.receipt_lines where receipt_id=(select id from public.receipts where idempotency_key='idem-2') and incident=true) then
     raise exception 'expected over-receipt incident';
   end if;
 end $$;
@@ -27,7 +27,7 @@ end $$;
 insert into public.receipts(user_id,sociedad,origin_kind,origin_oc_id,idempotency_key,received_by,location,movement_kind,corrects_receipt_id)
 values('ws','BROKING','project_oc','OC-LEGACY','idem-3','admin@demo','Patio','correction',:'rid'::uuid) returning id as rid3 \gset
 insert into public.receipt_lines(receipt_id,line_ref,concept,qty,vin,correspondence_status)
-values(:'rid3','line-1','Correccion vehiculo demo',-1,'VIN-DEMO-004','exact');
+values((select id from public.receipts where idempotency_key='idem-3'),'line-1','Correccion vehiculo demo',-1,'VIN-DEMO-004','exact');
 
 -- idempotencia duplicada debe fallar
 do $$ begin
@@ -45,7 +45,7 @@ values('ws','BROKING','without_oc','idem-4','admin@demo','Patio') returning id a
 do $ begin
   begin
     insert into public.receipt_lines(receipt_id,line_ref,concept,qty,vin)
-    values(:'rid4'::uuid,'line-x','Vehiculo duplicado',1,'VIN-DEMO-004');
+    values((select id from public.receipts where idempotency_key='idem-4'),'line-x','Vehiculo duplicado',1,'VIN-DEMO-004');
     raise exception 'duplicate active VIN accepted';
   exception when unique_violation then null;
   end;
@@ -53,10 +53,10 @@ end $;
 
 -- UPDATE/DELETE bloqueados
 do $$ begin
-  begin update public.receipts set notes='x' where id=:'rid'::uuid; raise exception 'update accepted'; exception when others then
+  begin update public.receipts set notes='x' where id=(select id from public.receipts where idempotency_key='idem-1'); raise exception 'update accepted'; exception when others then
     if sqlerrm not like 'LP2027 append-only:%' then raise; end if;
   end;
-  begin delete from public.receipt_lines where receipt_id=:'rid'::uuid; raise exception 'delete accepted'; exception when others then
+  begin delete from public.receipt_lines where receipt_id=(select id from public.receipts where idempotency_key='idem-1'); raise exception 'delete accepted'; exception when others then
     if sqlerrm not like 'LP2027 append-only:%' then raise; end if;
   end;
 end $$;
