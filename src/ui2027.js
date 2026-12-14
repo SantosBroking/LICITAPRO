@@ -23,6 +23,7 @@ import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from './lib/au
 import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
+import InventoryCenter2027 from './views/InventoryCenter2027.js';
 
 const LENSES=['Dirección','Finanzas','Comercial','Operación'];
 const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
@@ -451,22 +452,15 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
     )
   );
 }
-export function Inventory2027({ vehicles, projects, onNav }) {
-  const byId=new Map((projects||[]).map(p=>[p.id,p]));
+export function Inventory2027({ vehicles, projects, onNav, user }) {
+  const [tab,setTab]=useState('Existencias');
   return h('div',null,
-    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:14}},
-      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Vista de solo lectura sobre vehículos ya presentes en LicitaPro.')),
-      h('div',{style:{fontSize:12,color:'var(--t2)'}},String((vehicles||[]).length)+' activos')
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
+      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — inventario derivado de recepciones y movimientos; una OC por sí sola no crea existencia.'))
     ),
-    !(vehicles||[]).length?h('div',{className:'card',style:{padding:20,color:'var(--t2)'}},'No hay activos para el filtro seleccionado.'):
-    h('div',{className:'card'},h('div',{className:'tbl-scroll',style:{overflowX:'auto'}},h('table',{style:{fontSize:13}},
-      h('thead',null,h('tr',null,['VIN','MARCA / MODELO','AÑO','ESTATUS','PROYECTO'].map(x=>h('td',{key:x,style:{padding:'8px 6px',fontSize:11,color:'var(--t2)'}},x)))),
-      h('tbody',null,(vehicles||[]).map(v=>{const p=byId.get(v.projectId);return h('tr',{key:v.id,style:{borderTop:'.5px solid var(--b3)'}},
-        h('td',{style:{padding:'10px 6px',fontFamily:'monospace',fontSize:11}},v.vin||'—'),
-        h('td',{style:{padding:'10px 6px',fontWeight:500}},[v.marca,v.modelo,v.version].filter(Boolean).join(' ')||'—'),
-        h('td',{style:{padding:'10px 6px'}},v.ano||'—'),h('td',{style:{padding:'10px 6px'}},v.statusEntrega||v.status||'—'),
-        h('td',{style:{padding:'10px 6px'}},p?h('button',{onClick:()=>onNav('project_detail',p.id,'operacion'),style:{fontSize:12,padding:'4px 8px',minHeight:44}},p.name||p.folioProyecto||p.id):'Proyecto no clasificado')
-      );}))
-    )))
+    h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}},
+      ['Existencias','Movimientos'].map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
+    ),
+    h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
   );
 }
