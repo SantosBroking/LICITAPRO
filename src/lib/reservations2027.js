@@ -11,7 +11,8 @@ export function createDemoReservations2027(seed=[],deps={}){
    if(!admin(user))throw new Error('no autorizado');
    if(!['BROKING','SATHRI'].includes(input?.sociedad))throw new Error('sociedad inválida');
    const key=subjectKey(input);if(!key)throw new Error('sujeto requerido');
-   const existing=activeFor(key);if(existing)throw new Error('doble compromiso: '+existing.projectId);
+   const individualized=!!(input.vehicleId||input.vin);
+   const existing=individualized?activeFor(key):null;if(existing)throw new Error('doble compromiso: '+existing.projectId);
    if(input.stockItemId){
      const committed=rows.filter(r=>r.status==='activa'&&r.stockItemId===input.stockItemId).reduce((s,r)=>s+(Number(r.qty)||0),0);
      if(committed+(Number(input.qty)||0)>stockAvailable(input.stockItemId))throw new Error('compromiso excede existencias disponibles');
