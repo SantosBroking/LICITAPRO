@@ -42,12 +42,16 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
       - name: Database invariants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_003d.sql
+      - name: Supply invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_004_supply.sql
       - name: Atomic concurrent numbering
         run: bash sql/lp2027/test_concurrency.sh
       - name: Apply reversions
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_down.sql
@@ -58,6 +62,7 @@ jobs:
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
           done
       - name: Backfill dry-run on synthetic legacy variants
         run: |
