@@ -46,7 +46,7 @@ export default function SupplyCenter2027({projects=[],user,mode='compras'}){
     admin(user)&&h('button',{style:{...btn,marginBottom:10},onClick:()=>setMessage('Para recepción sin OC, el Preview usa el mismo formulario demo con origen “sin OC”.')},'Registrar recepción sin OC'),
     h('div',{className:'card'},receipts.map(r=>{
       const corrected=receipts.some(x=>x.correctsReceiptId===r.id);
-      return h('div',{key:r.id,style:{padding:10,borderBottom:'1px solid var(--b2)',fontSize:12,textDecoration:corrected?'line-through':'none',opacity:corrected?.65:1}},
+      return h('div',{key:r.id,style:{padding:10,borderBottom:'1px solid var(--b2)',fontSize:12,textDecoration:corrected?'line-through':'none',opacity:corrected?0.65:1}},
        h('strong',null,r.id),' · ',r.sociedad,' · ',r.location||'—',' · ',(r.lines||[]).reduce((s,l)=>s+(Number(l.qty)||0),0),' unidad(es)',
        corrected&&h('span',{style:{marginLeft:8,fontSize:10,fontWeight:700}},'corregido'),
        h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4}},'Evidencia: '+(r.evidenceRef||'Dato no disponible')+' · origen: '+r.originKind),
