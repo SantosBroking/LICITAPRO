@@ -15,12 +15,16 @@ export function vehicleDimensions2027(vehicle={},context={}){
 }
 export function buildInventory2027({vehicles=[],stockItems=[],movements=[],reservations=[],projects=[]}={}){
  const byProject=new Map(projects.map(p=>[p.id,p]));
- const vehicleRows=vehicles.map(v=>({
-   ...clone(v),kind:'vehicle',project:byProject.get(v.projectId)?.name||null,
-   availability:v.projectId?'asignado':(reservations.some(r=>r.status==='activa'&&(r.vehicleId===v.id||r.vin===v.vin))?'reservado':'disponible'),
-   location:(movements.filter(m=>m.vehicleId===v.id||m.vin===v.vin).slice(-1)[0]?.destinationRef)||v.ubicacion||'Dato no disponible',
-   assignmentTrace:reservations.some(r=>r.status==='activa'&&r.kind==='asignacion'&&(r.vehicleId===v.id||r.vin===v.vin))?'trazada':'Asignación legacy sin movimiento',
- }));
+ const vehicleRows=vehicles.map(v=>{
+   const active=reservations.find(r=>r.status==='activa'&&(r.vehicleId===v.id||(v.vin&&r.vin===v.vin)));
+   const effectiveProjectId=active?.kind==='asignacion'?active.projectId:v.projectId;
+   return {
+     ...clone(v),kind:'vehicle',projectId:effectiveProjectId||null,project:byProject.get(effectiveProjectId)?.name||null,
+     availability:effectiveProjectId?'asignado':(active?.kind==='reserva'?'reservado':'disponible'),
+     location:(movements.filter(m=>m.vehicleId===v.id||m.vin===v.vin).slice(-1)[0]?.destinationRef)||v.ubicacion||'Dato no disponible',
+     assignmentTrace:active?.kind==='asignacion'?'trazada':(v.projectId?'Asignación legacy sin movimiento':active?.kind==='reserva'?'reserva activa':'sin compromiso activo'),
+   };
+ });
  const quantityRows=stockItems.map(item=>{
    const onHand=movements.filter(m=>m.stockItemId===item.id).reduce((s,m)=>s+(Number(m.qty)||0),0);
    const active=reservations.filter(r=>r.stockItemId===item.id&&r.status==='activa');
