@@ -33,7 +33,7 @@ import { VehiclesTab, VehicleDetail, BillingTab, DocsTab } from './Vehicles.js';
 import Flujo from './Flujo.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
 import ProjectMain2027 from './ProjectMain2027.js';
-import { ProjectSectionNav2027, DeliveryGroups2027 } from './ProjectSections2027.js';
+import { ProjectSectionNav2027, DeliveryGroups2027, ProjectInventoryContext2027 } from './ProjectSections2027.js';
 import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
 import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 
@@ -926,6 +926,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         ),
     navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{
       project,vehicles:pVehicles,inboxItems:inboxProyecto2027,onSection:selectProjectSection2027,user
+    }),
+    navigation2027 && ['ejecucion','entregas'].includes(projectSection2027) && h(ProjectInventoryContext2027,{
+      project,vehicles:pVehicles,mode:projectSection2027
     }),
     navigation2027 && projectSection2027==='comercial' && h('div',{style:{display:'flex',gap:6,overflowX:'auto',marginBottom:14}},
       commercialTools2027(user).map(tool=>h('button',{
