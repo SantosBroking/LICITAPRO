@@ -25,6 +25,7 @@ import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
 import InventoryCenter2027 from './views/InventoryCenter2027.js';
 import SupplyCenter2027 from './views/SupplyCenter2027.js';
+import { supplyFixtureData2027 } from './demo/fixtures_supply2027.js';
 
 const LENSES=['Dirección','Finanzas','Comercial','Operación'];
 const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
@@ -455,6 +456,9 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
 }
 export function Inventory2027({ vehicles, projects, onNav, user }) {
   const [tab,setTab]=useState('Existencias');
+  const supplySeed=supplyFixtureData2027();
+  const [standalone,setStandalone]=useState(()=>supplySeed.standalonePurchaseOrders.map(x=>structuredClone(x)));
+  const [receipts,setReceipts]=useState(()=>supplySeed.receipts.map(x=>structuredClone(x)));
   const inventoryTab=tab==='Existencias'||tab==='Movimientos';
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
@@ -465,6 +469,6 @@ export function Inventory2027({ vehicles, projects, onNav, user }) {
     ),
     inventoryTab
       ? h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
-      : h(SupplyCenter2027,{projects,user,mode:tab==='Recepciones'?'recepciones':'compras'})
+      : h(SupplyCenter2027,{projects,user,mode:tab==='Recepciones'?'recepciones':'compras',standalone,setStandalone,receipts,setReceipts})
   );
 }
