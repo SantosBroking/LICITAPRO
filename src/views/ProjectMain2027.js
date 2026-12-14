@@ -2,6 +2,7 @@
 import { h } from '../lib/core.js';
 import { buildProjectOverview2027 } from '../lib/project_overview2027.js';
 import { fmt } from '../lib/utils.js';
+import { getProjectSupplyState, SUPPLY_DATA_UNAVAILABLE } from '../lib/supply_contracts2027.js';
 
 function Fact({label,item}){
  return h('div',{className:'card',style:{padding:11,minWidth:0}},
@@ -27,6 +28,15 @@ export default function ProjectMain2027({project,vehicles=[],inboxItems=[],onSec
  const b=o.basic;
  const q=o.quantities;
  const econ=o.economy;
+ const supplyDeps=project?.__pkg02Supply||{};
+ const supply=getProjectSupplyState(project,{needs:supplyDeps.needs,purchases:supplyDeps.purchases,receipts:supplyDeps.receipts,assignments:supplyDeps.assignments,deliveries:supplyDeps.deliveries});
+ const supplyRows=Object.values(supply).flat();
+ const sumSupply=key=>{
+   const vals=supplyRows.map(r=>r?.[key]?.value).filter(v=>v!==undefined&&v!==null&&v!==SUPPLY_DATA_UNAVAILABLE&&Number.isFinite(Number(v)));
+   return vals.length?{value:vals.reduce((s,v)=>s+Number(v),0),source:'getProjectSupplyState'}:{value:'Dato no disponible',source:'getProjectSupplyState'};
+ };
+ const purchasedSupply=sumSupply('purchased');
+ const receivedSupply=sumSupply('received');
  return h('div',{style:{marginBottom:16}},
   h('div',{className:'card',style:{marginBottom:10,position:'sticky',top:0,zIndex:12}},
    h('div',{style:{display:'flex',justifyContent:'space-between',gap:10,alignItems:'flex-start',flexWrap:'wrap'}},
@@ -56,7 +66,8 @@ export default function ProjectMain2027({project,vehicles=[],inboxItems=[],onSec
   h(Block,{title:'Cantidades y avance operativo',open:true},
    h('div',{className:'grid-2 mob-1col',style:{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:7}},
     h(Fact,{label:'Ofertadas',item:q.offered}),
-    h(Fact,{label:'Recibidas',item:q.received}),
+    h(Fact,{label:'Compradas',item:purchasedSupply}),
+    h(Fact,{label:'Recibidas',item:receivedSupply.value==='Dato no disponible'?q.received:receivedSupply}),
     h(Fact,{label:'Asignadas',item:q.assigned}),
     h(Fact,{label:'Entregadas / cobradas por statusEntrega',item:q.deliveredByStatus}),
     h(Fact,{label:'Con acta de entrega',item:q.withDeliveryAct}),

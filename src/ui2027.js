@@ -24,6 +24,7 @@ import { getDashboardMetrics } from './lib/dashboard_metrics.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
 import InventoryCenter2027 from './views/InventoryCenter2027.js';
+import SupplyCenter2027 from './views/SupplyCenter2027.js';
 
 const LENSES=['Dirección','Finanzas','Comercial','Operación'];
 const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
@@ -454,13 +455,16 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
 }
 export function Inventory2027({ vehicles, projects, onNav, user }) {
   const [tab,setTab]=useState('Existencias');
+  const inventoryTab=tab==='Existencias'||tab==='Movimientos';
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
-      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — inventario derivado de recepciones y movimientos; una OC por sí sola no crea existencia.'))
+      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — OC = compromiso; recepción = ingreso físico; inventario = existencias. Persistencia productiva OFF.'))
     ),
     h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}},
-      ['Existencias','Movimientos'].map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
+      ['Existencias','Movimientos','Compras','Recepciones'].map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
     ),
-    h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
+    inventoryTab
+      ? h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
+      : h(SupplyCenter2027,{projects,user,mode:tab==='Recepciones'?'recepciones':'compras'})
   );
 }
