@@ -9,6 +9,7 @@ import {createDemoReceipts2027} from '../lib/receipts2027.js';
 import {createDemoInventoryLedger2027} from '../lib/inventory_ledger2027.js';
 import {createDemoReservations2027} from '../lib/reservations2027.js';
 import {buildInventory2027,vehicleDimensions2027} from '../lib/inventory2027.js';
+import {reserveVehiclePreview2027,assignVehiclePreview2027,loadInventoryPreview2027,INVENTORY_PREVIEW_STORAGE_KEY} from '../lib/inventory_preview_store2027.js';
 
 const admin={role:'admin'}; const employee={role:'empleado'};
 const allScenarioIds=[...new Set([...SUPPLY_SCENARIOS_2027,...INVENTORY_SCENARIOS_2027].map(x=>x.id))].sort((a,b)=>a-b);
@@ -113,4 +114,42 @@ test('15 fixture conserva 20 vehículos y acciones móviles usan piso de 44px po
  assert.equal(state.tables.vehicles.length,20);
  const MOBILE_MIN_ACTION_PX=44;
  assert.equal(MOBILE_MIN_ACTION_PX,44);
+});
+
+
+test('PKG-02 corrección: conversión de reserva conserva historial y crea asignación activa',()=>{
+ const memory=new Map();
+ global.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+ const vehicle={id:'v-c1',vin:'VIN-C1',projectId:null};
+ const project={id:'P-C1',name:'Proyecto C1',dependencia:'Cliente C1',company:'BROKING'};
+ let state={movements:[],reservations:[]};
+ state=reserveVehiclePreview2027(state,vehicle,project,admin);
+ state=assignVehiclePreview2027(state,vehicle,project,admin);
+ assert.equal(state.reservations.find(r=>r.kind==='reserva').status,'convertida');
+ const active=state.reservations.find(r=>r.status==='activa');
+ assert.equal(active.kind,'asignacion');
+ assert.equal(active.operation,'conversion_reserva');
+ assert.equal(state.movements.at(-1).operation,'conversion_reserva');
+});
+
+test('PKG-02 corrección: segunda asignación y reasignación directa quedan bloqueadas',()=>{
+ const memory=new Map();
+ global.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+ const vehicle={id:'v-c2',vin:'VIN-C2',projectId:null};
+ const p1={id:'P-C2-1',name:'Uno',company:'BROKING'};
+ const p2={id:'P-C2-2',name:'Dos',company:'BROKING'};
+ let state=assignVehiclePreview2027({movements:[],reservations:[]},vehicle,p1,admin);
+ assert.throws(()=>assignVehiclePreview2027(state,vehicle,p2,admin),/Reasignación directa bloqueada/);
+});
+
+test('PKG-02 corrección: estado Preview persiste y recarga sin duplicar registros',()=>{
+ const memory=new Map();
+ global.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+ const vehicle={id:'v-c3',vin:'VIN-C3',projectId:null};
+ const project={id:'P-C3',name:'Tres',company:'BROKING'};
+ const state=assignVehiclePreview2027({movements:[],reservations:[]},vehicle,project,admin);
+ const reloaded=loadInventoryPreview2027();
+ assert.equal(reloaded.reservations.length,state.reservations.length);
+ assert.equal(reloaded.movements.length,state.movements.length);
+ assert.ok(memory.has(INVENTORY_PREVIEW_STORAGE_KEY));
 });
