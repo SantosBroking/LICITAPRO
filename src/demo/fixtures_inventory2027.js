@@ -36,10 +36,13 @@ export function inventoryFixtureData2027(){
 
 export function applyInventoryFixtures2027(ctx){
  const {vehicles,projects,helpers}=ctx; const {isoDay}=helpers||{};
- let received=vehicles.find(v=>v.id==='demo-inv-received-1');
- if(!received){
-  received={id:'demo-inv-received-1',projectId:null,vin:'DEMO-RECEIVED-001',marca:'Marca Demo',modelo:'Recibido',version:'2027',ano:2027,color:'Blanco',statusEntrega:'En agencia/planta',statusDocs:'Pendiente',ubicacion:'Patio BROKING',precioTotal:345000,notas:'Escenario 5 — recibido sin asignar'};
-  vehicles.push(received);
+ const received=vehicles.find(v=>v.id==='demo-veh-05');
+ if(received){
+  received.projectId=null;
+  received.statusEntrega='En agencia/planta';
+  received.statusDocs='Pendiente';
+  received.ubicacion='Patio BROKING';
+  received.notas='Escenario 5 — recibido sin asignar';
  }
  const delivered=vehicles.find(v=>v.id==='demo-veh-04');
  if(delivered){delivered.statusEntrega='Entregada';delivered.actaEntrega={fechaEntrega:isoDay?-1&&isoDay(-1):'2026-12-13'};delivered.facturaGobierno=null;}
