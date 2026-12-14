@@ -943,7 +943,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         style:{minHeight:40,whiteSpace:'nowrap'}
       },({cotizacion:'Cotización',bases:'Bases',preguntas:'Preguntas'})[tool]||tool))
     ),
-    navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project}),
+    navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project,vehicles,user}),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
     // (Información + Borrador + Actividad) -- mismo contenido, sin
