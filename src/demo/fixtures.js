@@ -5,9 +5,10 @@ import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
 import { applyCommercialFixtures2027 } from './fixtures_commercial2027.js';
 import { applyProjectFixtures2027 } from './fixtures_projects2027.js';
 import { applyInventoryFixtures2027 } from './fixtures_inventory2027.js';
+import { applySupplyFixtures2027 } from './fixtures_supply2027.js';
 
 export const DEMO_WORKSPACE_ID='demo-workspace-lp2027';
-export const DEMO_STATE_VERSION=8;
+export const DEMO_STATE_VERSION=9;
 const DAY=86400000;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const isoDay=offset=>new Date(Date.now()+offset*DAY).toISOString().slice(0,10);
@@ -176,6 +177,7 @@ export function createInitialDemoState() {
 
   applyProjectFixtures2027({projects,vehicles,companies,inboxItems,config,helpers:{clone,isoDay,isoStamp}});
   applyInventoryFixtures2027({projects,vehicles,companies,inboxItems,config,helpers:{clone,isoDay,isoStamp}});
+  applySupplyFixtures2027({projects,vehicles,companies,inboxItems,config,helpers:{clone,isoDay,isoStamp}});
 
   return {
     version:DEMO_STATE_VERSION,meta:{activeProfileId:DEMO_DEFAULT_PROFILE_ID,mailLog:[],aiLog:[]},
