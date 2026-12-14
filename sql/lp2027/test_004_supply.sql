@@ -40,13 +40,16 @@ do $$ begin
 end $$;
 
 -- VIN activo duplicado debe fallar
-do $$ begin
+insert into public.receipts(user_id,sociedad,origin_kind,idempotency_key,received_by,location)
+values('ws','BROKING','without_oc','idem-4','admin@demo','Patio') returning id as rid4 \gset
+do $ begin
   begin
-    insert into public.receipts(user_id,sociedad,origin_kind,idempotency_key,received_by,location)
-    values('ws','BROKING','without_oc','idem-4','admin@demo','Patio') returning id into strict _rid;
-  exception when undefined_column then null;
+    insert into public.receipt_lines(receipt_id,line_ref,concept,qty,vin)
+    values(:'rid4'::uuid,'line-x','Vehiculo duplicado',1,'VIN-DEMO-004');
+    raise exception 'duplicate active VIN accepted';
+  exception when unique_violation then null;
   end;
-end $$;
+end $;
 
 -- UPDATE/DELETE bloqueados
 do $$ begin
