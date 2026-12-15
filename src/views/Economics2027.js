@@ -6,7 +6,7 @@ import {getProjectEconomics2027,economicsExecutive2027} from '../lib/economics20
 import FinanceEditor2027 from './FinanceEditor2027.js';
 
 const labelMap={
- ventaProyectada:'Venta proyectada',ventaContratada:'Venta contratada',
+ techo:'Techo / presupuesto (referencia)',ventaProyectada:'Precio de venta / oferta',ventaContratada:'Monto adjudicado / contratado',
  costosPresupuestados:'Costos presupuestados',costosComprometidos:'Costos comprometidos',
  costosReales:'Costos reales',margenProyectado:'Margen proyectado',
  margenActualizado:'Margen actualizado',facturacion:'Facturación',
