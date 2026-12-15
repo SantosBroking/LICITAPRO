@@ -1,6 +1,6 @@
 // P03-06 — modelo financiero estructurado Preview-only dentro de project.finance2027.
 // No crea tablas remotas ni escribe project_financials.
-import {moneyBreakdownFromSubtotal,IVA_RATE_2027} from './financial_rules2027.js';
+import {moneyBreakdownFromSubtotal,IVA_RATE_2027,returnCashoutCost2027} from './financial_rules2027.js';
 
 const n=v=>v===null||v===undefined||v===''?0:Number(v)||0;
 const nullable=v=>v===null||v===undefined||v===''?null:Number(v);
@@ -8,7 +8,7 @@ const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8
 
 export function emptyFinance2027(){
  return {
-  version:2,
+  version:3,
   ceilingValue:null,
   offerValue:null,
   contractValue:null,
@@ -17,6 +17,8 @@ export function emptyFinance2027(){
   funding:[],
   inventoryHistoricalCost:null,
   otherDisbursements:[],
+  returnEvents:[],
+  bondEvents:[],
   intercompany:[],
  };
 }
@@ -29,6 +31,8 @@ export function normalizeFinance2027(value={}){
   indirectCosts:Array.isArray(f.indirectCosts)?f.indirectCosts:[],
   funding:Array.isArray(f.funding)?f.funding:[],
   otherDisbursements:Array.isArray(f.otherDisbursements)?f.otherDisbursements:[],
+  returnEvents:Array.isArray(f.returnEvents)?f.returnEvents:[],
+  bondEvents:Array.isArray(f.bondEvents)?f.bondEvents:[],
   intercompany:Array.isArray(f.intercompany)?f.intercompany:[],
  };
 }
@@ -44,6 +48,15 @@ export function makeFunding2027(){
 }
 export function makeOtherDisbursement2027(){
  return {id:uid('other'),concept:'',subtotal:null,realDate:'',note:''};
+}
+export function makeReturnEvent2027(){
+ return {id:uid('return'),concept:'Retorno',subtotal:null,effectiveDate:'',evidenceRef:'',note:''};
+}
+export function makeBondEvent2027(){
+ return {id:uid('bond'),concept:'Fianza',subtotal:null,issuedDate:'',evidenceRef:'',note:''};
+}
+export function makeIntercompanyEvent2027(){
+ return {id:uid('interco'),counterpartyCompany:'',concept:'',direction:'cost',subtotal:null,realDate:'',eliminateInConsolidation:true,note:''};
 }
 
 export function subtotalBreakdown2027(subtotal){
@@ -67,8 +80,16 @@ export function financeTotals2027(finance={}){
  const indirectSubtotal=sum(f.indirectCosts,'subtotal');
  const inventorySubtotal=n(f.inventoryHistoricalCost);
  const otherSubtotal=sum(f.otherDisbursements,'subtotal');
+ const returnSubtotal=sum(f.returnEvents.filter(x=>x.effectiveDate),'subtotal');
+ const returnCashoutSubtotal=f.returnEvents.filter(x=>x.effectiveDate).reduce((s,x)=>s+returnCashoutCost2027(x.subtotal).cost,0);
+ const bondSubtotal=sum(f.bondEvents.filter(x=>x.issuedDate),'subtotal');
+ const intercompanyCostSubtotal=sum(f.intercompany.filter(x=>x.direction==='cost'&&x.realDate),'subtotal');
+ const intercompanyIncomeSubtotal=sum(f.intercompany.filter(x=>x.direction==='income'&&x.realDate),'subtotal');
  const financialCostReal=sum(f.funding,'financialCostReal');
  const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
+ const realIncomeSubtotal=realCollections+intercompanyIncomeSubtotal;
+ const realProjectCostSubtotal=returnSubtotal+returnCashoutSubtotal+bondSubtotal+indirectSubtotal+intercompanyCostSubtotal+financialCostReal;
+ const realProfitBeforePO=realIncomeSubtotal-realProjectCostSubtotal;
  return {
   ceiling,
   offer,
@@ -80,8 +101,16 @@ export function financeTotals2027(finance={}){
   indirectCosts:subtotalBreakdown2027(indirectSubtotal),
   inventoryHistoricalCost:subtotalBreakdown2027(inventorySubtotal),
   otherDisbursements:subtotalBreakdown2027(otherSubtotal),
+  returns:subtotalBreakdown2027(returnSubtotal),
+  returnCashoutCost:subtotalBreakdown2027(returnCashoutSubtotal),
+  bonds:subtotalBreakdown2027(bondSubtotal),
+  intercompanyCost:subtotalBreakdown2027(intercompanyCostSubtotal),
+  intercompanyIncome:subtotalBreakdown2027(intercompanyIncomeSubtotal),
   financialCostReal,
   capitalInvestedSubtotal,
+  realIncomeSubtotal,
+  realProjectCostSubtotal,
+  realProfitBeforePO,
   accountsReceivableSubtotal:contract?Math.max(0,contract.subtotal-realCollections):null,
   accountsPayableSubtotal:Math.max(0,estimatedPayments-realPayments),
  };
@@ -96,6 +125,16 @@ export function validateFinance2027(finance={}){
  }
  for(const x of f.funding){
   if(n(x.financialCostReal)>0&&!x.fundingSource)issues.push('Costo financiero real sin fuente de fondeo');
+ }
+ for(const x of f.returnEvents){
+  if(n(x.subtotal)>0&&!x.effectiveDate)issues.push('Retorno real sin fecha efectiva');
+ }
+ for(const x of f.bondEvents){
+  if(n(x.subtotal)>0&&!x.issuedDate)issues.push('Fianza real sin fecha de emisión');
+ }
+ for(const x of f.intercompany){
+  if(!['cost','income'].includes(x.direction))issues.push('Intercompañía con dirección inválida');
+  if(n(x.subtotal)>0&&!x.realDate)issues.push('Intercompañía real sin fecha');
  }
  return {ok:issues.length===0,issues};
 }
