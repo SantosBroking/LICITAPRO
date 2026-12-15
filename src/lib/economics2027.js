@@ -3,6 +3,7 @@
 import {calcCotizacion} from './calc.js';
 import {economicsLine2027} from './economics_contracts2027.js';
 import {getDocumentEvidence} from './docs_contracts2027.js';
+import {purchaseOrderTotals2027,canReadEconomics2027} from './financial_rules2027.js';
 
 const L=(value,source,meta={})=>economicsLine2027(value,source,meta);
 const unavailable=(source,note)=>L(null,source,{reliability:'no disponible',note});
@@ -28,7 +29,7 @@ function invoiceTotals(project,deps,field){
 }
 
 export function getProjectEconomics2027(project={},deps={},user={}){
- if(user?.role!=='admin')return null;
+ if(!canReadEconomics2027(user))return null;
  const candidate=snapshotCandidate(project,deps)||currentCandidate(project);
  const A={};
  if(candidate){
@@ -48,19 +49,20 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  A.venta_contratada=unavailable('contrato','Importe contratado no existe como dato estructurado');
 
  const ocs=project.ordenesCompra||[];
+ const ocTotals=purchaseOrderTotals2027(ocs);
  const B={
-  ordenes:ocs.map(oc=>({id:oc.id||oc.folio||null,folio:oc.folio||null,baseIva:'no verificada',
-    lines:(oc.partidas||[]).map(p=>({concept:p.descripcion||p.concepto||p.vehiculo||p.id||'Partida',cantidad:numberOrNull(p.cantidad),precioUnit:numberOrNull(p.precioUnit),source:'ordenesCompra[].partidas'}))})),
-  total_comprometido:unavailable('ordenesCompra[].partidas','No se suma: base de IVA de precioUnit no verificada')
+  ordenes:ocTotals.orders.map(oc=>({id:oc.id||oc.folio||null,folio:oc.folio||null,baseIva:oc.baseIva,
+    subtotal:oc.subtotal,iva:oc.iva,total:oc.total,
+    lines:(oc.lines||[]).map(p=>({concept:p.descripcion||p.concepto||p.vehiculo||p.id||'Partida',cantidad:p.cantidad,precioUnit:p.precioUnit,subtotal:p.subtotal,iva:p.iva,total:p.total,source:'ordenesCompra[].partidas'}))})),
+  total_comprometido:ocs.length?L(ocTotals.total,'ordenesCompra[].partidas',{reliability:'alta',granularity:'proyecto',note:'precioUnit sin IVA; desglose subtotal + IVA + total',breakdown:{subtotal:ocTotals.subtotal,iva:ocTotals.iva,total:ocTotals.total}}):unavailable('ordenesCompra','No hay órdenes de compra')
  };
- if(!ocs.length)B.total_comprometido=unavailable('ordenesCompra','No hay órdenes de compra');
 
  const provider=invoiceTotals(project,deps,'facturaAgencia'),customer=invoiceTotals(project,deps,'facturaGobierno');
  const C={
   evidencia_costos:getDocumentEvidence(project,'factura_proveedor',deps.documents||{},user),
   evidencia_ingresos:getDocumentEvidence(project,'factura_cliente',deps.documents||{},user),
-  costos_reales:unavailable('facturas proveedor','Reconocimiento de costo pendiente de P03-06'),
-  margen_actualizado:unavailable('fuentes reales','Reconocimiento de ingreso/costo pendiente de P03-06'),
+  costos_reales:ocs.length?L(ocTotals.total,'ordenesCompra[].partidas',{reliability:'alta',granularity:'proyecto',note:'P03-06: costo reconocido desde OC; importe mostrado con IVA, base económica sin IVA en breakdown',breakdown:{subtotal:ocTotals.subtotal,iva:ocTotals.iva,total:ocTotals.total}}):unavailable('ordenesCompra','No hay OC para reconocer costo real'),
+  margen_actualizado:unavailable('cobros reales + OC','P03-06: margen actualizado requiere ingreso reconocido por cobro real'),
   facturacion_cliente:customer.total===null?unavailable('vehicle.facturaGobierno','Factura existe sin monto estructurado completo'):L(customer.total,'vehicle.facturaGobierno.total',{reliability:'media',granularity:'vehículo',asOf:customer.latest}),
   facturacion_proveedor:provider.total===null?unavailable('vehicle.facturaAgencia','Factura existe sin monto estructurado completo'):L(provider.total,'vehicle.facturaAgencia.total',{reliability:'media',granularity:'vehículo',asOf:provider.latest}),
  };
@@ -77,7 +79,7 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   financiamiento:unavailable('financiamiento','No existe fuente'),
   rentabilidad_capital:unavailable('capital','Fórmula pendiente de P03-06'),
  };
- return {A,B,C,D,E,labels:['Modelo económico pendiente de validación (DF-004)','Proyección ≠ tesorería']};
+ return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06)','Utilidad económica ≠ flujo de efectivo']};
 }
 
 export function economicsExecutive2027(econ){
