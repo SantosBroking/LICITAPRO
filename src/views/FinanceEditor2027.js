@@ -1,0 +1,100 @@
+import {h} from '../lib/core.js';
+import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
+import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,validateFinance2027} from '../lib/finance_model2027.js';
+
+const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:11,minHeight:38},...props});
+const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',...props});
+const date=(value,onChange)=>input(value,onChange,{type:'date'});
+
+export default function FinanceEditor2027({project,user,onUpdate}){
+ if(!canWriteEconomics2027(user)||typeof onUpdate!=='function')return null;
+ const f=normalizeFinance2027(project.finance2027||{});
+ const save=next=>onUpdate({...project,finance2027:normalizeFinance2027(next)});
+ const patch=(key,value)=>save({...f,[key]:value});
+ const updateRow=(key,id,field,value)=>patch(key,(f[key]||[]).map(x=>x.id===id?{...x,[field]:value}:x));
+ const removeRow=(key,id)=>patch(key,(f[key]||[]).filter(x=>x.id!==id));
+ const validation=validateFinance2027(f);
+ const contract=f.contractValue||{subtotal:'',capturedBy:'',validatedBy:'',capturedAt:'',validatedAt:''};
+ const setContract=(field,value)=>patch('contractValue',{...contract,[field]:value});
+
+ return h('div',{className:'card',style:{marginBottom:10,borderLeft:'3px solid var(--blue)'}},
+  h('div',{style:{fontSize:13,fontWeight:700}},'Captura financiera · Preview'),
+  h('div',{style:{fontSize:10,color:'var(--t3)',margin:'3px 0 12px'}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
+  !validation.ok&&h('div',{style:{fontSize:10,color:'var(--red)',padding:'8px 10px',background:'var(--red-bg)',borderRadius:6,marginBottom:10}},validation.issues.join(' · ')),
+
+  h('div',{style:{fontSize:11,fontWeight:700,marginBottom:6}},'Venta contratada'),
+  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:8,marginBottom:14}},
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Subtotal contratado',num(contract.subtotal,v=>setContract('subtotal',v))),
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Capturado por',input(contract.capturedBy,v=>setContract('capturedBy',v))),
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Validado por',input(contract.validatedBy,v=>setContract('validatedBy',v))),
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Fecha validación',date(contract.validatedAt,v=>setContract('validatedAt',v)))
+  ),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
+    h('div',{style:{fontSize:11,fontWeight:700}},'Cobros y pagos'),
+    h('div',{style:{display:'flex',gap:6}},
+      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('cobro')]),style:{fontSize:10}},'+ Cobro'),
+      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('pago')]),style:{fontSize:10}},'+ Pago')
+    )
+  ),
+  f.cashEvents.length===0?h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:12}},'Sin eventos de caja capturados.'):
+   h('div',{style:{overflowX:'auto',marginBottom:14}},
+    h('table',{style:{fontSize:9.5,minWidth:980}},
+      h('thead',null,h('tr',null,['Tipo','Contraparte','Subtotal estimado','Fecha estimada','Subtotal real','Fecha real','Estatus','Documento',''].map(x=>h('th',{key:x},x)))),
+      h('tbody',null,f.cashEvents.map(e=>h('tr',{key:e.id},
+        h('td',null,h('select',{value:e.type,onChange:x=>updateRow('cashEvents',e.id,'type',x.target.value),style:{fontSize:10}},h('option',{value:'cobro'},'Cobro'),h('option',{value:'pago'},'Pago'))),
+        h('td',null,input(e.counterparty,v=>updateRow('cashEvents',e.id,'counterparty',v))),
+        h('td',null,num(e.estimatedSubtotal,v=>updateRow('cashEvents',e.id,'estimatedSubtotal',v))),
+        h('td',null,date(e.estimatedDate,v=>updateRow('cashEvents',e.id,'estimatedDate',v))),
+        h('td',null,num(e.realSubtotal,v=>updateRow('cashEvents',e.id,'realSubtotal',v))),
+        h('td',null,date(e.realDate,v=>updateRow('cashEvents',e.id,'realDate',v))),
+        h('td',null,input(e.status,v=>updateRow('cashEvents',e.id,'status',v))),
+        h('td',null,input(e.documentRef,v=>updateRow('cashEvents',e.id,'documentRef',v))),
+        h('td',null,h('button',{onClick:()=>removeRow('cashEvents',e.id),style:{color:'var(--red)'}},'×'))
+      )))
+    )
+   ),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
+    h('div',{style:{fontSize:11,fontWeight:700}},'Gastos indirectos asignados'),
+    h('button',{onClick:()=>patch('indirectCosts',[...f.indirectCosts,makeIndirectCost2027()]),style:{fontSize:10}},'+ Indirecto')
+  ),
+  f.indirectCosts.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+    input(x.concept,v=>updateRow('indirectCosts',x.id,'concept',v),{placeholder:'Concepto'}),
+    num(x.subtotal,v=>updateRow('indirectCosts',x.id,'subtotal',v),{placeholder:'Subtotal'}),
+    date(x.assignedAt,v=>updateRow('indirectCosts',x.id,'assignedAt',v)),
+    input(x.evidenceRef,v=>updateRow('indirectCosts',x.id,'evidenceRef',v),{placeholder:'Evidencia / referencia'}),
+    h('button',{onClick:()=>removeRow('indirectCosts',x.id),style:{color:'var(--red)'}},'×')
+  )),
+
+  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'14px 0'}},
+    h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}}))
+  ),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
+    h('div',{style:{fontSize:11,fontWeight:700}},'Otros desembolsos reales'),
+    h('button',{onClick:()=>patch('otherDisbursements',[...f.otherDisbursements,makeOtherDisbursement2027()]),style:{fontSize:10}},'+ Desembolso')
+  ),
+  f.otherDisbursements.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 34px',gap:6,marginBottom:6}},
+    input(x.concept,v=>updateRow('otherDisbursements',x.id,'concept',v),{placeholder:'Concepto'}),
+    num(x.subtotal,v=>updateRow('otherDisbursements',x.id,'subtotal',v),{placeholder:'Subtotal'}),
+    date(x.realDate,v=>updateRow('otherDisbursements',x.id,'realDate',v)),
+    h('button',{onClick:()=>removeRow('otherDisbursements',x.id),style:{color:'var(--red)'}},'×')
+  )),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+    h('div',{style:{fontSize:11,fontWeight:700}},'Fondeo'),
+    h('button',{onClick:()=>patch('funding',[...f.funding,makeFunding2027()]),style:{fontSize:10}},'+ Fuente')
+  ),
+  f.funding.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .6fr .8fr .8fr .8fr 34px',gap:6,marginBottom:6,overflowX:'auto'}},
+    input(x.fundingSource,v=>updateRow('funding',x.id,'fundingSource',v),{placeholder:'Fuente'}),
+    num(x.principal,v=>updateRow('funding',x.id,'principal',v),{placeholder:'Principal'}),
+    num(x.rateOrCost,v=>updateRow('funding',x.id,'rateOrCost',v),{placeholder:'Tasa/costo'}),
+    date(x.startDate,v=>updateRow('funding',x.id,'startDate',v)),
+    date(x.endDate,v=>updateRow('funding',x.id,'endDate',v)),
+    num(x.financialCostReal,v=>updateRow('funding',x.id,'financialCostReal',v),{placeholder:'Costo real'}),
+    h('button',{onClick:()=>removeRow('funding',x.id),style:{color:'var(--red)'}},'×')
+  )),
+  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginTop:10}},'La tasa/costo informada no genera cálculo automático. El costo financiero real se captura conforme a la fuente utilizada; no se aplica una tasa genérica.')
+ );
+}
