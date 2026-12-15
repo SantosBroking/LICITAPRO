@@ -64,6 +64,17 @@ jobs:
           node --check src/demo/fixtures.js
           node --check src/demo/api.js
           node --check src/lib/pdf_export.js
+          node --check src/lib/docs_contracts2027.js
+          node --check src/lib/doc_sources2027.js
+          node --check src/lib/doc_requirements2027.js
+          node --check src/lib/dossier2027.js
+          node --check src/lib/economics_contracts2027.js
+          node --check src/lib/financial_sources2027.js
+          node --check src/lib/economics2027.js
+          node --check src/views/Dossier2027.js
+          node --check src/views/CorporateDocs2027.js
+          node --check src/views/Economics2027.js
+          node --check api/_lib/documents2027.js
 
       - name: Verify all 10 serverless endpoints fail closed outside production
         run: |
