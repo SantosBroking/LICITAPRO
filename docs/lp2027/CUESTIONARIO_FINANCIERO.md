@@ -58,8 +58,10 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
     Pendiente únicamente definir el momento de reconocimiento: completo al contratar vs prorrateado durante el proyecto.  
     Consecuencia: se clasifica en C como costo del proyecto; no se implementa todavía el timing hasta cerrar esa subdecisión.
 
-11. **Defecto F08.** ¿Se autoriza corregir `Flujo.js` para leer `{base,valor}` en vez de `monto` y revisar el ×1.16 fijo?  
-    Consecuencia: cambiaría cifras proyectadas; requiere aprobación expresa antes de tocar código.
+11. **Defecto F08.**  
+    **DECISIÓN SANTIAGO: SÍ — CORRECCIÓN AUTORIZADA EN PREVIEW.** Se autoriza corregir `Flujo.js` para leer los campos reales `{base, valor}` y eliminar el uso indiscriminado del `×1.16` fijo, sustituyéndolo por el criterio unificado de IVA aprobado en 5–7.  
+    Restricción: cambio solo en desarrollo/Preview; Production permanece intacta hasta autorización posterior.  
+    Consecuencia: las cifras proyectadas de retornos/fianzas podrán recalcularse correctamente bajo el criterio aprobado.
 
 ## Financiamiento y capital
 
