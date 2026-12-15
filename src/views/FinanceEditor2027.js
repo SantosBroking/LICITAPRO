@@ -6,6 +6,7 @@ import {calcCotizacion} from '../lib/calc.js';
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:11,minHeight:38},...props});
 const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',...props});
 const date=(value,onChange)=>input(value,onChange,{type:'date'});
+const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 
 export default function FinanceEditor2027({project,user,onUpdate}){
  if(!canWriteEconomics2027(user)||typeof onUpdate!=='function')return null;
@@ -27,25 +28,30 @@ export default function FinanceEditor2027({project,user,onUpdate}){
 
  return h('div',{className:'card',style:{marginBottom:10,borderLeft:'3px solid var(--blue)'}},
   h('div',{style:{fontSize:13,fontWeight:700}},'Captura financiera · Preview'),
-  h('div',{style:{fontSize:10,color:'var(--t3)',margin:'3px 0 12px'}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
+  h('div',{style:{fontSize:10.5,color:'var(--t2)',margin:'3px 0 12px',fontWeight:500}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
   !validation.ok&&h('div',{style:{fontSize:10,color:'var(--red)',padding:'8px 10px',background:'var(--red-bg)',borderRadius:6,marginBottom:10}},validation.issues.join(' · ')),
 
   h('div',{style:{fontSize:11,fontWeight:700,marginBottom:4}},'Techo, oferta y adjudicación'),
-  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:8}},'El techo es opcional y solo sirve como referencia. La economía usa el precio de venta/oferta; el monto adjudicado/contratado se captura después del fallo o contrato.'),
+  h('div',{style:{fontSize:10.5,color:'var(--t2)',marginBottom:8,fontWeight:500}},'El techo es opcional y solo sirve como referencia. La economía usa el precio de venta/oferta; el monto adjudicado/contratado se captura después del fallo o contrato.'),
   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:8,marginBottom:8}},
     h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Techo / presupuesto máximo (opcional)',
       num(ceiling.subtotal,v=>setCeiling(v),{placeholder:'No requerido'})
     ),
     h('label',{style:{fontSize:9.5,color:'var(--t3)'}},quoteOfferSubtotal!==null?'Precio de venta / oferta · desde cotización':'Precio de venta / oferta',
       quoteOfferSubtotal!==null
-        ? input(quoteOfferSubtotal,()=>{},{readOnly:true,title:'Se calcula automáticamente desde la cotización vigente'})
+        ? h('div',null,
+            input(money(quoteOfferSubtotal),()=>{},{readOnly:true,title:'Se calcula automáticamente desde la cotización vigente',style:{fontSize:12,fontWeight:700,color:'var(--t1)',background:'var(--bg2)'}}),
+            h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4}},
+              'Subtotal s/IVA: ',money(quoteOfferSubtotal),' · IVA 16%: ',money(quoteOfferSubtotal*.16),' · Total c/IVA: ',money(quoteOfferSubtotal*1.16)
+            )
+          )
         : num(offer.subtotal,v=>setOffer(v),{placeholder:'Subtotal sin IVA'})
     ),
     h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Monto adjudicado / contratado (posterior)',
       num(contract.subtotal,v=>setContract('subtotal',v),{placeholder:'Se llena después del fallo/contrato'})
     )
   ),
-  h('div',{style:{fontSize:9.5,color:'var(--t2)',marginBottom:14}},
+  h('div',{style:{fontSize:10.5,color:'var(--t1)',fontWeight:500,marginBottom:14}},
     quoteOfferSubtotal!==null
       ? 'Oferta usada: cotización vigente · se actualiza automáticamente al cambiar partidas/equipo/servicios.'
       : offer.subtotal!==''&&offer.subtotal!==null
@@ -118,6 +124,6 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     num(x.financialCostReal,v=>updateRow('funding',x.id,'financialCostReal',v),{placeholder:'Costo real'}),
     h('button',{onClick:()=>removeRow('funding',x.id),style:{color:'var(--red)'}},'×')
   )),
-  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginTop:10}},'La tasa/costo informada no genera cálculo automático. El costo financiero real se captura conforme a la fuente utilizada; no se aplica una tasa genérica.')
+  h('div',{style:{fontSize:10,color:'var(--t2)',fontWeight:500,marginTop:10}},'La tasa/costo informada no genera cálculo automático. El costo financiero real se captura conforme a la fuente utilizada; no se aplica una tasa genérica.')
  );
 }
