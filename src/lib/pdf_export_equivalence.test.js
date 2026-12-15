@@ -1,21 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
-
-const BASE='865bff0168683931beef5bbd635e4c7ab97faf16';
-
-function baselineBuilder(src){
-  const start=src.indexOf('export async function printCotizacionCliente(');
-  const end=src.indexOf('\n// ══════════════════════════════════════════════════════════════\n// 2. RESUMEN RETORNOS',start);
-  assert.ok(start>=0&&end>start,'no se encontró printCotizacionCliente en baseline');
-  let seg=src.slice(start,end).trim();
-  seg=seg.replace('export async function printCotizacionCliente','export async function buildCotizacionClienteHTML');
-  const tail='  openPrint(html, nombreArchivo);\n}';
-  assert.ok(seg.endsWith(tail),'baseline no termina en openPrint esperado');
-  seg=seg.slice(0,-tail.length)+'  return { html, nombreArchivo };\n}';
-  return seg;
-}
 
 function currentBuilder(src){
   const start=src.indexOf('export async function buildCotizacionClienteHTML(');
@@ -24,9 +9,36 @@ function currentBuilder(src){
   return src.slice(start,end).trim();
 }
 
-test('DEV-003B extracción PDF conserva byte por byte la construcción del HTML de DEV-003A',()=>{
-  const baseline=execFileSync('git',['show',BASE+':src/lib/pdf_export.js'],{encoding:'utf8'});
-  const current=fs.readFileSync(new URL('./pdf_export.js',import.meta.url),'utf8');
-  assert.equal(currentBuilder(current),baselineBuilder(baseline));
-  assert.match(current,/export async function printCotizacionCliente\(args\)[\s\S]*buildCotizacionClienteHTML\(args\)[\s\S]*openPrint\(built\.html, built\.nombreArchivo\)/);
+test('PDF cliente conserva un solo bloque global Subtotal IVA Total tras ajuste aprobado',()=>{
+  const src=fs.readFileSync(new URL('./pdf_export.js',import.meta.url),'utf8');
+  const builder=currentBuilder(src);
+  const totals=(builder.match(/TOTAL c\/IVA:/g)||[]).length;
+  assert.equal(totals,1,'el PDF cliente debe mostrar TOTAL c/IVA una sola vez');
+  assert.match(builder,/Subtotal s\/IVA:/);
+  assert.match(builder,/IVA \(16%\):/);
+  assert.doesNotMatch(builder,/<tfoot>[\s\S]*TOTAL c\/IVA:/);
+});
+
+test('PDF cliente usa datos de destino de emisión con fallback legacy',()=>{
+  const src=fs.readFileSync(new URL('./pdf_export.js',import.meta.url),'utf8');
+  const builder=currentBuilder(src);
+  assert.match(builder,/cot\.dependenciaCotizacion\|\|project\.dependencia/);
+  assert.match(builder,/cot\.nivelGobiernoCotizacion\|\|project\.nivelGobierno/);
+  assert.match(builder,/cot\.municipio\|\|project\.municipio/);
+});
+
+test('wrapper de impresión sigue usando builder y openPrint',()=>{
+  const src=fs.readFileSync(new URL('./pdf_export.js',import.meta.url),'utf8');
+  assert.match(src,/export async function printCotizacionCliente\(args\)[\s\S]*buildCotizacionClienteHTML\(args\)[\s\S]*openPrint\(built\.html, built\.nombreArchivo\)/);
+});
+
+test('preflight de emisión existe antes de generar PDF y conserva biblioteca/condiciones',()=>{
+  const src=fs.readFileSync(new URL('../views/QuoteWorkspace2027.js',import.meta.url),'utf8');
+  assert.match(src,/Antes de generar la cotización/);
+  assert.match(src,/EmissionPreflightModal/);
+  assert.match(src,/setEmissionOpen\(true\)/);
+  assert.match(src,/dependenciaCotizacion/);
+  assert.match(src,/condicionesGuardadas/);
+  assert.match(src,/condicionesLista/);
+  assert.match(src,/Generar cotización/);
 });
