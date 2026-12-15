@@ -72,7 +72,7 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   pagos_reales:unavailable('pagos','No existe registro de pago real'),
   cuentas_por_cobrar:unavailable('tesorería','No existe fuente aprobada'),
   cuentas_por_pagar:unavailable('tesorería','No existe fuente aprobada'),
-  flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — defecto F08 conocido'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
+  flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
  const E={
   capital:unavailable('capital','No existe fuente'),
