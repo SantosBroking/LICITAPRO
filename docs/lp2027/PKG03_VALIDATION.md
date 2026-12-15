@@ -10,7 +10,7 @@
 - Persistencia comercial/abastecimiento/inventario/documentos: OFF.
 - PR #5 debe permanecer DRAFT / OPEN / NOT MERGED.
 - Funciones serverless: 10.
-- Fórmulas/IVA/Flujo/PDFs protegidos.
+- `calc.js`, `commercial_breakdown.js` y PDFs protegidos; F08/IVA de OC modificados **solo tras validación Santiago + Mau y solo en Preview**.
 
 ## 17 escenarios
 
@@ -25,9 +25,9 @@
 9. SATHRI/poderes: documentación identificada, no facultades.
 10. Economía A–E separada con fuentes.
 11. Sin OC = No disponible, no 0.
-12. OC con IVA no verificado = líneas sin total.
+12. OC con `precioUnit` sin IVA = Subtotal + IVA + Total.
 13. Cobrado sin monto = cobranza No disponible.
-14. Flujo = Proyección / F08.
+14. Flujo = Proyección; F08 corregido en Preview sin convertirlo en tesorería real.
 15. Empleado: Economía null; costos de proveedor/origen operativos permitidos; campos financieros estratégicos ausentes.
 16. Legacy docs/base64/OC JSON permanece legible sin transformación.
 17. iPhone: superficies nuevas de una columna en breakpoint pequeño y acciones de 44 px.
@@ -57,9 +57,19 @@ Automatización: `src/demo/fixtures_pkg03.test.js` + pruebas específicas dossie
 - P03-03 requisitos desde bases: Preview admin + referencia.
 - P03-04 base64 heredado: se muestra sin cambios.
 - P03-05 sensibles existentes: se bloquean y no se abren.
-- P03-06 cuestionario financiero: pendiente de Santiago + Mau.
-- P03-07 F08/IVA: sin cambios.
+- **P03-06: CERRADO.** 21/21 decisiones respondidas por Santiago y validadas por Mau.
+- **P03-07: CERRADO EN PREVIEW.** F08 corregido y regla IVA de OC centralizada conforme a aprobación; Production intacta.
+
+## Verificación final
+
+- CI final del head de implementación previo al cierre documental: **SUCCESS** en push y PR.
+- DB-CI del mismo head: **SUCCESS**.
+- PR #5: **OPEN / DRAFT / NOT MERGED**.
+- Funciones top-level en `api/`: **10**.
+- main: `f163c41821d88aae2ea417dc76fddcd27fbeeeda`.
+- Production: deployment `dpl_k6NS1TMvj9dfxtqrXHidoEcgJj3a`, commit `f163c41821d88aae2ea417dc76fddcd27fbeeeda`, READY.
+- Preview acumulativo: branch `lp2027/dev-001`, READY.
 
 ## Cierre técnico
 
-**LP-2027-PKG-03 COMPLETADO EN PREVIEW — DEV-007 Y DEV-008 INTEGRADOS EN lp2027/dev-001 — DECISIÓN A INCORPORADA — 17 ESCENARIOS CON FRONTERA DE PERMISOS APROBADA — CUESTIONARIO FINANCIERO ENTREGADO — DRIVE PRODUCTIVO INTACTO — SIN MIGRACIONES REMOTAS — PERSISTENCIA PRODUCTIVA OFF — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
+**LP-2027-PKG-03 COMPLETADO — DEV-007 Y DEV-008 INTEGRADOS EN lp2027/dev-001 — 17 ESCENARIOS VERIFICADOS — CUESTIONARIO FINANCIERO ENTREGADO Y P03-06 VALIDADO POR SANTIAGO + MAU — P03-07 F08/IVA CERRADO EN PREVIEW — DRIVE PRODUCTIVO INTACTO — SIN MIGRACIONES REMOTAS — PERSISTENCIA PRODUCTIVA OFF — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
