@@ -81,10 +81,10 @@ test('11 proyecto sin OC muestra comprometido no disponible, no cero',()=>{
  assert.equal(e.B.total_comprometido.value,null); assert.notEqual(e.B.total_comprometido.value,0);
 });
 
-test('12 OC con base IVA no verificada muestra líneas pero no total',()=>{
+test('12 P03-06 OC usa precioUnit sin IVA y totaliza subtotal IVA total',()=>{
  const f=economicsFixtureData2027(),e=getProjectEconomics2027(f.projects[2],{snapshotCalc:f.snapshotCalc},admin);
- assert.equal(e.B.ordenes.length,1); assert.equal(e.B.ordenes[0].baseIva,'no verificada');
- assert.equal(e.B.total_comprometido.value,null);
+ assert.equal(e.B.ordenes.length,1); assert.equal(e.B.ordenes[0].baseIva,'precioUnit sin IVA');
+ assert.deepEqual(e.B.total_comprometido.breakdown,{subtotal:116,iva:18.56,total:134.56});
 });
 
 test('13 cobrado sin monto no inventa cobranza',()=>{
@@ -92,9 +92,9 @@ test('13 cobrado sin monto no inventa cobranza',()=>{
  assert.equal(e.D.cobranza_real.value,null); assert.match(e.D.cobranza_real.note,/no monto/);
 });
 
-test('14 Flujo conserva rótulo de proyección y defecto F08',()=>{
+test('14 Flujo conserva rótulo de proyección y registra F08 corregido en Preview',()=>{
  const f=economicsFixtureData2027(),e=getProjectEconomics2027(f.projects[0],{snapshotCalc:f.snapshotCalc,flowProjection:f.flowProjection},admin);
- assert.match(e.D.flujo.note,/Proyección/); assert.match(e.D.flujo.note,/F08/);
+ assert.match(e.D.flujo.note,/Proyección/); assert.match(e.D.flujo.note,/F08 corregido/);
 });
 
 test('15 empleado: costos operativos de proveedor permitidos; finanzas estratégicas bloqueadas',async()=>{
