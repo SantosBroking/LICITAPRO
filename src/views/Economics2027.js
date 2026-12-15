@@ -1,0 +1,65 @@
+// LP-2027-DEV-008 — superficie Economía DF-004, solo lectura.
+// BillingTab y Flujo se alojan debajo sin modificación.
+import {h} from '../lib/core.js';
+import {fmt} from '../lib/utils.js';
+import {getProjectEconomics2027,economicsExecutive2027} from '../lib/economics2027.js';
+
+const labelMap={
+ ventaProyectada:'Venta proyectada',ventaContratada:'Venta contratada',
+ costosPresupuestados:'Costos presupuestados',costosComprometidos:'Costos comprometidos',
+ costosReales:'Costos reales',margenProyectado:'Margen proyectado',
+ margenActualizado:'Margen actualizado',facturacion:'Facturación',
+ cobranza:'Cobranza',cuentasPorCobrar:'Cuentas por cobrar',
+ cuentasPorPagar:'Cuentas por pagar',capital:'Capital',flujo:'Flujo'
+};
+const layerNames={A:'A. Presupuestada',B:'B. Comprometida',C:'C. Real',D:'D. Tesorería',E:'E. Capital y financiamiento'};
+
+function display(item){
+ if(!item||item.value===null||item.value===undefined) return 'No disponible'+(item?.note?' — '+item.note:'');
+ if(typeof item.value==='number') return fmt(item.value);
+ return String(item.value);
+}
+function Metric({name,item}){
+ return h('div',{className:'card',style:{padding:11,minWidth:0}},
+  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:4}},labelMap[name]||name),
+  h('div',{style:{fontSize:12,fontWeight:700,lineHeight:1.4,overflowWrap:'anywhere'}},display(item)),
+  h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:5}},'Fuente: '+(item?.source||'No disponible')),
+  item?.asOf&&h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Fecha: '+item.asOf)
+ );
+}
+function LayerLine({name,item}){
+ if(name==='ordenes')return null;
+ return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(120px,.8fr) minmax(140px,1fr)',gap:8,padding:'7px 0',borderTop:'1px solid var(--b2)',fontSize:10}},
+  h('div',{style:{fontWeight:600}},name.replaceAll('_',' ')),
+  h('div',null,display(item),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
+ );
+}
+
+export default function Economics2027({project,vehicles=[],user}){
+ const econ=getProjectEconomics2027(project,{vehicles},user);
+ if(!econ)return null;
+ const executive=economicsExecutive2027(econ);
+ return h('div',{style:{marginBottom:14}},
+  h('div',{className:'card',style:{marginBottom:10}},
+   h('div',{style:{fontSize:15,fontWeight:700}},'Economía del proyecto'),
+   h('div',{style:{fontSize:10,color:'var(--amber)',fontWeight:700,marginTop:4}},econ.labels[0]),
+   h('div',{style:{fontSize:10,color:'var(--t2)',fontWeight:700,marginTop:3}},econ.labels[1])
+  ),
+  h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:8,marginBottom:12}},
+   Object.entries(executive).map(([name,item])=>h(Metric,{key:name,name,item}))
+  ),
+  ['A','B','C','D','E'].map(k=>h('div',{key:k,className:'card',style:{marginBottom:10}},
+   h('div',{style:{fontSize:12,fontWeight:700,marginBottom:6}},layerNames[k]),
+   k==='B'&&econ.B.ordenes?.length>0&&h('div',{style:{marginBottom:7}},
+     econ.B.ordenes.map(oc=>h('div',{key:oc.id||oc.folio,style:{fontSize:10,padding:'6px 0',borderTop:'1px solid var(--b2)'}},
+       h('strong',null,oc.folio||oc.id||'OC'),' · Base IVA: ',oc.baseIva,
+       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',marginTop:2}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio capturado '+(ln.precioUnit??'No disponible')))
+     ))
+   ),
+   Object.entries(econ[k]).map(([name,item])=>h(LayerLine,{key:name,name,item}))
+  )),
+  h('div',{className:'card',style:{fontSize:10,color:'var(--t2)'}},
+   'BillingTab y Flujo continúan debajo como herramientas heredadas. Esta capa no modifica sus fórmulas ni interpreta una OC como pago, una factura como cobro o un estado “Cobrada” como monto cobrado.'
+  )
+ );
+}
