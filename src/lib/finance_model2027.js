@@ -16,6 +16,7 @@ export function emptyFinance2027(){
   indirectCosts:[],
   funding:[],
   inventoryHistoricalCost:null,
+  inventoryAssignedDate:'',
   otherDisbursements:[],
   returnEvents:[],
   bondEvents:[],
@@ -59,6 +60,36 @@ export function makeIntercompanyEvent2027(){
  return {id:uid('interco'),counterpartyCompany:'',concept:'',direction:'cost',subtotal:null,realDate:'',eliminateInConsolidation:true,note:''};
 }
 
+
+function datedCapitalAverage2027(f){
+ const events=[];
+ const push=(date,amount)=>{ if(date&&Number(amount)!==0)events.push({date,amount:Number(amount)}); };
+ for(const e of f.cashEvents){
+  if(e.type==='pago'&&e.realDate)push(e.realDate,n(e.realSubtotal));
+  if(e.type==='cobro'&&e.realDate)push(e.realDate,-n(e.realSubtotal));
+ }
+ for(const x of f.otherDisbursements) if(x.realDate)push(x.realDate,n(x.subtotal));
+ if(n(f.inventoryHistoricalCost)!==0){
+  if(!f.inventoryAssignedDate)return {average:null,days:null,start:null,end:null,reason:'Inventario sin fecha de asignación'};
+  push(f.inventoryAssignedDate,n(f.inventoryHistoricalCost));
+ }
+ if(events.length<2)return {average:null,days:null,start:null,end:null,reason:'Se requieren al menos dos eventos fechados'};
+ events.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const start=new Date(events[0].date+'T00:00:00Z'),end=new Date(events.at(-1).date+'T00:00:00Z');
+ const totalDays=Math.round((end-start)/86400000);
+ if(!(totalDays>0))return {average:null,days:null,start:events[0].date,end:events.at(-1).date,reason:'Periodo insuficiente'};
+ let balance=0,weighted=0,last=start;
+ for(const e of events){
+  const d=new Date(e.date+'T00:00:00Z');
+  const days=(d-last)/86400000;
+  weighted+=balance*days;
+  balance+=e.amount;
+  last=d;
+ }
+ const average=weighted/totalDays;
+ return {average,days:totalDays,start:events[0].date,end:events.at(-1).date,reason:null};
+}
+
 export function subtotalBreakdown2027(subtotal){
  if(nullable(subtotal)===null)return null;
  return moneyBreakdownFromSubtotal(Number(subtotal),IVA_RATE_2027);
@@ -87,6 +118,7 @@ export function financeTotals2027(finance={}){
  const intercompanyIncomeSubtotal=sum(f.intercompany.filter(x=>x.direction==='income'&&x.realDate),'subtotal');
  const financialCostReal=sum(f.funding,'financialCostReal');
  const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
+ const capitalAverage=datedCapitalAverage2027(f);
  const realIncomeSubtotal=realCollections+intercompanyIncomeSubtotal;
  const realProjectCostSubtotal=returnSubtotal+returnCashoutSubtotal+bondSubtotal+indirectSubtotal+intercompanyCostSubtotal+financialCostReal;
  const realProfitBeforePO=realIncomeSubtotal-realProjectCostSubtotal;
@@ -108,6 +140,11 @@ export function financeTotals2027(finance={}){
   intercompanyIncome:subtotalBreakdown2027(intercompanyIncomeSubtotal),
   financialCostReal,
   capitalInvestedSubtotal,
+  capitalAverageSubtotal:capitalAverage.average,
+  capitalAverageDays:capitalAverage.days,
+  capitalAverageStart:capitalAverage.start,
+  capitalAverageEnd:capitalAverage.end,
+  capitalAverageReason:capitalAverage.reason,
   realIncomeSubtotal,
   realProjectCostSubtotal,
   realProfitBeforePO,
