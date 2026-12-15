@@ -1007,7 +1007,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     ),
     navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project,vehicles,user}),
     navigation2027 && projectSection2027==='expediente' && h(Dossier2027,{project,companies,user}),
-    navigation2027 && projectSection2027==='economia' && h(Economics2027,{project,vehicles:pVehicles,user}),
+    navigation2027 && projectSection2027==='economia' && h(Economics2027,{project,vehicles:pVehicles,user,onUpdate:updProject}),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
     // (Información + Borrador + Actividad) -- mismo contenido, sin
