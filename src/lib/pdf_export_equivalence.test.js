@@ -56,3 +56,14 @@ test('proyecto existente abre el mismo preflight y no imprime directo desde el b
   assert.match(src,/📄 Cotización cliente/);
   assert.doesNotMatch(src,/onClick:async \(\)=>\{ const c=cotRef\.current; const cc=calcCotizacion\(c\); await printCotizacionCliente/);
 });
+
+
+test('proyecto existente expone versionado congelado sin alterar PDF previo',()=>{
+  const src=fs.readFileSync(new URL('../views/Projects.js',import.meta.url),'utf8');
+  assert.match(src,/Versiones congeladas/);
+  assert.match(src,/Congelar nueva versión/);
+  assert.match(src,/quoteVersions2027\.freeze/);
+  assert.match(src,/buildCotizacionClienteHTML/);
+  assert.match(src,/verifyFrozenVersion2027/);
+  assert.match(src,/openProjectFrozenVersion/);
+});
