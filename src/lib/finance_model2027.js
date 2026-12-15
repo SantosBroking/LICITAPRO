@@ -34,7 +34,7 @@ export function normalizeFinance2027(value={}){
   otherDisbursements:Array.isArray(f.otherDisbursements)?f.otherDisbursements:[],
   returnEvents:Array.isArray(f.returnEvents)?f.returnEvents:[],
   bondEvents:Array.isArray(f.bondEvents)?f.bondEvents:[],
-  intercompany:Array.isArray(f.intercompany)?f.intercompany:[],
+  intercompany:Array.isArray(f.intercompany)?f.intercompany.map(x=>({...x,eliminateInConsolidation:true})):[],
  };
 }
 
@@ -134,7 +134,7 @@ export function financeTotals2027(finance={}){
   inventoryHistoricalCost:subtotalBreakdown2027(inventorySubtotal),
   otherDisbursements:subtotalBreakdown2027(otherSubtotal),
   returns:subtotalBreakdown2027(returnSubtotal),
-  returnCashoutCost:subtotalBreakdown2027(returnCashoutSubtotal),
+  returnCashoutCost:returnCashoutSubtotal>0?{subtotal:returnCashoutSubtotal,iva:0,total:returnCashoutSubtotal}:subtotalBreakdown2027(0),
   bonds:subtotalBreakdown2027(bondSubtotal),
   intercompanyCost:subtotalBreakdown2027(intercompanyCostSubtotal),
   intercompanyIncome:subtotalBreakdown2027(intercompanyIncomeSubtotal),
