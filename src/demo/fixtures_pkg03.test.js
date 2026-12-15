@@ -7,6 +7,8 @@ import {buildProjectDossier2027,DOSSIER_STAGES_2027,dedupeDocumentLinks2027} fro
 import {sourceFromProjectDoc2027,assertLinkableDocument2027} from '../lib/doc_sources2027.js';
 import {createDemoRequirementStore2027} from '../lib/doc_requirements2027.js';
 import {getProjectEconomics2027} from '../lib/economics2027.js';
+import {resetDemoData,setDemoProfile} from './client.js';
+import {handleDemoApiRequest} from './api.js';
 
 const admin={role:'admin',email:'santiago@demo.local'};
 const employee={role:'empleado',email:'eduardo@demo.local'};
@@ -95,12 +97,18 @@ test('14 Flujo conserva rótulo de proyección y defecto F08',()=>{
  assert.match(e.D.flujo.note,/Proyección/); assert.match(e.D.flujo.note,/F08/);
 });
 
-test('15 empleado no recibe Economía y no obtiene categoría financiera nueva en expediente',()=>{
+test('15 empleado: economía oculta, expediente sin categorías estratégicas y payload sin campos financieros prohibidos',async()=>{
  const f=economicsFixtureData2027();
  assert.equal(getProjectEconomics2027(f.projects[0],{snapshotCalc:f.snapshotCalc},employee),null);
  const d=buildProjectDossier2027({id:'p',docs:[{id:'f',name:'Factura',category:'Facturas',fileUrl:'demo://f'},{id:'b',name:'Bases',category:'Bases',fileUrl:'demo://b'}]},{requirements:[]},employee);
  const ids=d.stages.flatMap(s=>s.documents).map(x=>x.id);
  assert.deepEqual(ids,['b']);
+ resetDemoData(); setDemoProfile('demo-eduardo');
+ const response=await handleDemoApiRequest('/api/get-workspace-data');
+ const payload=JSON.stringify((await response.json()).data);
+ for(const forbidden of ['precioUnit','precioTotal','facturaGobierno','facturaIntermedia','utilBruta','margen','project_financials']){
+   assert.equal(payload.includes('\"'+forbidden+'\"'),false,'payload empleado contiene '+forbidden);
+ }
 });
 
 test('16 legacy project.docs y OC JSON se leen sin transformarlos',()=>{
