@@ -8,6 +8,7 @@ const line=(x={})=>({
   granularity:x.granularity??'proyecto',
   asOf:x.asOf??null,
   note:x.note??null,
+  breakdown:x.breakdown??null,
 });
 
 export function getProjectEconomics(project={},deps={},user={}){
