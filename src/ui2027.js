@@ -31,6 +31,23 @@ const LENSES=['Dirección','Finanzas','Comercial','Operación'];
 const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
 const DATE_FIELDS=[['Aclaraciones','fechaAclaraciones'],['Propuesta','fechaPropuesta'],['Fallo','fechaFallo']];
 
+function usePersistentTab2027(scope,user,allowed,fallback){
+  const userKey=user?.id||user?.email||'anon';
+  const key='lp2027_tab_'+scope+'_'+userKey;
+  const [value,setValueState]=useState(()=>{
+    try{
+      const saved=localStorage.getItem(key);
+      return allowed.includes(saved)?saved:fallback;
+    }catch(e){ return fallback; }
+  });
+  const setValue=next=>{
+    const safe=allowed.includes(next)?next:fallback;
+    setValueState(safe);
+    try{localStorage.setItem(key,safe);}catch(e){}
+  };
+  return [allowed.includes(value)?value:fallback,setValue];
+}
+
 function useLens(user,profiles) {
   const profile=(profiles||[]).find(p=>p.id===user?.id||p.email===user?.email);
   const fallback=profile?.defaultLens || (user?.role==='admin'?'Dirección':'Operación');
@@ -276,7 +293,7 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
 }
 
 export function Work2027({projects,companies,user,profiles,attention,inboxItems,societyFilter,onUpdateProject,onNav,onSeenChange}) {
-  const [tab,setTab]=useState('queue');
+  const [tab,setTab]=usePersistentTab2027('work',user,['queue','inbox','firmas'],'queue');
   const [viewAs,setViewAs]=useState(user?.email||user?.name||'');
   const [selectedAuthId,setSelectedAuthId]=useState(null);
   const isAdmin=user?.role==='admin';
@@ -338,7 +355,7 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
   const isAdmin=user?.role==='admin';
   const standaloneEnabled=canUseStandaloneQuotes2027(user);
   const tabs=isAdmin?['Oportunidades','Licitaciones','Cotizaciones']:['Oportunidades','Licitaciones'];
-  const [tab,setTab]=useState('Oportunidades');
+  const [tab,setTab]=usePersistentTab2027('commercial',user,tabs,'Oportunidades');
   const [typeFilter,setTypeFilter]=useState('Todos');
   const [selected,setSelected]=useState(null);
   const [standalone,setStandalone]=useState(()=>standaloneEnabled?(quoteStore2027.list(user).data||[]):[]);
@@ -455,7 +472,8 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
   );
 }
 export function Inventory2027({ vehicles, projects, onNav, user }) {
-  const [tab,setTab]=useState('Existencias');
+  const inventoryTabs=['Existencias','Movimientos','Compras','Recepciones'];
+  const [tab,setTab]=usePersistentTab2027('inventory',user,inventoryTabs,'Existencias');
   const supplySeed=supplyFixtureData2027();
   const supplyStorageKey='lp2027_pkg02_supply_preview_v1';
   const initialSupply=()=>{
@@ -493,7 +511,7 @@ export function Inventory2027({ vehicles, projects, onNav, user }) {
       h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — OC = compromiso; recepción = ingreso físico; inventario = existencias. Persistencia productiva OFF.'))
     ),
     h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}},
-      ['Existencias','Movimientos','Compras','Recepciones'].map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
+      inventoryTabs.map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
     ),
     inventoryTab
       ? h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
