@@ -14,3 +14,9 @@ test('bloqueo de red demo es allowlist cerrada',()=>{
   assert.equal(classifyDemoRequest('https://api.anthropic.com/v1/messages',origin),'block');
   assert.equal(classifyDemoRequest('https://example.com/anything',origin),'block');
 });
+
+
+test('PKG-03 bloquea Google APIs explícitamente',()=>{
+ assert.equal(classifyDemoRequest('https://www.googleapis.com/drive/v3/files','https://preview.local'),'block');
+ assert.equal(classifyDemoRequest('https://googleapis.com/x','https://preview.local'),'block');
+});
