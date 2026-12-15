@@ -42,17 +42,21 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Anticipos, retornos y fianzas
 
-8. **Anticipos recibidos/otorgados.** Fuente actual: solo proyección en `Flujo.js`.  
-   Opciones: tesorería / activo-pasivo / solo flujo proyectado.  
-   Consecuencia: define futura capa D/E.
+8. **Anticipos recibidos/otorgados.**  
+   **DECISIÓN SANTIAGO: C — SOLO PROYECCIÓN POR AHORA.** No se registra todavía como tesorería real ni como activo/pasivo.  
+   Consecuencia: permanece únicamente en Flujo/proyección hasta que exista una fuente real aprobada.
 
-9. **Retornos.** Fuente: `cotizacion.retornos` con `{base,valor}`; `Flujo.js` usa `monto` y ×1.16.  
-   Opciones: costo proyecto / deducción venta / partida financiera; indicar IVA.  
-   Consecuencia: define tratamiento futuro; hoy solo rótulo F08.
+9. **Retornos.**  
+   **DECISIÓN SANTIAGO: A — COSTO DEL PROYECTO.**  
+   Presentación obligatoria: **Subtotal + IVA + Total**.  
+   Regla adicional indicada por Santiago: el costo de hacer efectivo el retorno se captura **sin IVA** como **4% del importe de la factura antes de IVA**.  
+   **REQUIERE VALIDACIÓN fiscal/contable antes de automatizar en producción.**  
+   Consecuencia: el retorno formará parte del costo del proyecto, separado de la venta y de tesorería, y no se convertirá en fórmula productiva hasta validar su tratamiento.
 
-10. **Fianzas.** Fuente: `cotizacion.fianzas`; mismo defecto F08 en Flujo.  
-    Opciones: costo proyecto / costo financiero; reconocimiento al contratar / prorrateado.  
-    Consecuencia: define capa C/E futura.
+10. **Fianzas.**  
+    **DECISIÓN SANTIAGO: A — COSTO DEL PROYECTO.**  
+    Pendiente únicamente definir el momento de reconocimiento: completo al contratar vs prorrateado durante el proyecto.  
+    Consecuencia: se clasifica en C como costo del proyecto; no se implementa todavía el timing hasta cerrar esa subdecisión.
 
 11. **Defecto F08.** ¿Se autoriza corregir `Flujo.js` para leer `{base,valor}` en vez de `monto` y revisar el ×1.16 fijo?  
     Consecuencia: cambiaría cifras proyectadas; requiere aprobación expresa antes de tocar código.
