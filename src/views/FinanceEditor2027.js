@@ -36,18 +36,20 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Techo / presupuesto máximo (opcional)',
       num(ceiling.subtotal,v=>setCeiling(v),{placeholder:'No requerido'})
     ),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Precio de venta / oferta',
-      num(offer.subtotal,v=>setOffer(v),{placeholder:quoteOfferSubtotal!==null?String(quoteOfferSubtotal):'Subtotal sin IVA'})
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},quoteOfferSubtotal!==null?'Precio de venta / oferta · desde cotización':'Precio de venta / oferta',
+      quoteOfferSubtotal!==null
+        ? input(quoteOfferSubtotal,()=>{},{readOnly:true,title:'Se calcula automáticamente desde la cotización vigente'})
+        : num(offer.subtotal,v=>setOffer(v),{placeholder:'Subtotal sin IVA'})
     ),
     h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Monto adjudicado / contratado (posterior)',
       num(contract.subtotal,v=>setContract('subtotal',v),{placeholder:'Se llena después del fallo/contrato'})
     )
   ),
   h('div',{style:{fontSize:9.5,color:'var(--t2)',marginBottom:14}},
-    offer.subtotal!==''&&offer.subtotal!==null
-      ? 'Oferta usada: captura manual · '+actor
-      : quoteOfferSubtotal!==null
-        ? 'Oferta usada: cotización vigente · subtotal sin IVA '+quoteOfferSubtotal
+    quoteOfferSubtotal!==null
+      ? 'Oferta usada: cotización vigente · se actualiza automáticamente al cambiar partidas/equipo/servicios.'
+      : offer.subtotal!==''&&offer.subtotal!==null
+        ? 'Oferta usada: captura manual · '+actor
         : 'Falta precio de venta/oferta para proyectar la economía.'
   ),
 
