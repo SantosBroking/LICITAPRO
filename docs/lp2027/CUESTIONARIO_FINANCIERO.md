@@ -26,17 +26,19 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## IVA
 
-5. **Base económica.** ¿Las cifras de utilidad económica se expresan sin IVA y el IVA queda en tesorería?  
-   Fuente actual: `calcCotizacion` expone venta con y sin IVA; el código contiene criterios múltiples.  
-   Consecuencia: fija la base de presentación A–C.
+5. **Base económica.**  
+   **DECISIÓN SANTIAGO: SÍ — utilidad y margen se expresan sin IVA.** El IVA se presenta separado como componente fiscal/tesorería.  
+   Consecuencia: la base económica de utilidad/margen será neta de IVA; la interfaz mostrará Subtotal + IVA + Total.
 
-6. **`precioUnit` de OC.** Fuente actual: `ordenesCompra[].partidas[].precioUnit`; el código actual suma cantidad × precioUnit sin evidencia de base IVA uniforme.  
-   Opciones: incluye IVA / no incluye IVA / mixto. Si es mixto: corregir captura o solo rotular.  
-   Consecuencia: solo con base definida se podrá totalizar B.
+6. **`precioUnit` de OC.**  
+   **DECISIÓN SANTIAGO: SIN IVA.** El precio unitario capturado en la OC se interpreta como subtotal/base antes de IVA.  
+   Presentación obligatoria: **Subtotal + IVA + Total** al cierre de la OC.  
+   Consecuencia: la capa B podrá totalizar comprometido con una base homogénea, una vez que el IVA unificado quede aplicado.
 
-7. **Unificación del IVA.** Diagnóstico: múltiples definiciones/uso fijo, incluido `Flujo.js`.  
-   ¿Se autoriza unificar en una sola constante con prueba de equivalencia?  
-   Consecuencia: si no, DEV-008 mantiene rótulos y no toca IVA.
+7. **Unificación del IVA.**  
+   **DECISIÓN SANTIAGO: SÍ.** Se autoriza unificar el criterio de IVA en una sola regla/base común y eliminar criterios dispersos, siempre mostrando **Subtotal + IVA + Total**.  
+   Restricción: no modificar todavía `Flujo.js`/F08 hasta cerrar la decisión 11.  
+   Consecuencia: se autoriza preparar la corrección técnica de IVA fuera de Flujo, con prueba de equivalencia y sin cambiar Production.
 
 ## Anticipos, retornos y fianzas
 
