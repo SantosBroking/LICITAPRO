@@ -49,6 +49,13 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  }
  const finance=normalizeFinance2027(project.finance2027||{});
  const ft=financeTotals2027(finance);
+ if(ft.offer){
+  A.venta_proyectada=L(ft.offer.total,'project.finance2027.offerValue',{reliability:'alta',granularity:'proyecto',note:'Precio de venta/oferta capturado manualmente; techo no interviene en cálculo',breakdown:ft.offer});
+  A.venta_sin_iva=L(ft.offer.subtotal,'project.finance2027.offerValue.subtotal',{reliability:'alta',granularity:'proyecto',note:'Base económica de la oferta'});
+ }
+ A.techo_referencia=ft.ceiling
+  ? L(ft.ceiling.total,'project.finance2027.ceilingValue',{reliability:'media',granularity:'proyecto',note:'Referencia opcional; no entra a fórmulas',breakdown:ft.ceiling})
+  : unavailable('project.finance2027.ceilingValue','Techo no capturado; no es requerido');
  A.venta_contratada=ft.contract
   ? L(ft.contract.total,'project.finance2027.contractValue',{reliability:'alta',granularity:'proyecto',note:'Captura manual validada; base económica sin IVA en breakdown',breakdown:ft.contract})
   : unavailable('project.finance2027.contractValue','Importe contratado no capturado');
@@ -118,7 +125,7 @@ export function getProjectEconomics2027(project={},deps={},user={}){
 export function economicsExecutive2027(econ){
  if(!econ)return null;
  return {
-  ventaProyectada:econ.A.venta_proyectada,ventaContratada:econ.A.venta_contratada,
+  techo:econ.A.techo_referencia,ventaProyectada:econ.A.venta_proyectada,ventaContratada:econ.A.venta_contratada,
   costosPresupuestados:econ.A.costos_presupuestados,costosComprometidos:econ.B.total_comprometido,
   costosReales:econ.C.costos_reales,margenProyectado:econ.A.margen_proyectado,
   margenActualizado:econ.C.margen_actualizado,facturacion:econ.C.facturacion_cliente,
