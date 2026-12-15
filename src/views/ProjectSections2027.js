@@ -20,7 +20,7 @@ export function DeliveryGroups2027({vehicles=[],onOpen}){
   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:6}},
    groups.map(g=>h('div',{key:g.status,style:{border:'1px solid var(--b2)',borderRadius:'var(--r)',padding:8}},
     h('div',{style:{fontSize:10,fontWeight:700}},g.status+' · '+g.rows.length),
-    g.rows.slice(0,3).map(v=>h('button',{key:v.id,onClick:()=>onOpen?.(v.id),style:{display:'block',width:'100%',textAlign:'left',fontSize:9.5,minHeight:34,marginTop:4,padding:'4px 6px'}},v.vin||[v.marca,v.modelo].filter(Boolean).join(' ')||v.id))
+    g.rows.slice(0,3).map(v=>h('button',{key:v.id,onClick:()=>onOpen?.(v.id),style:{display:'block',width:'100%',textAlign:'left',fontSize:9.5,minHeight:44,marginTop:4,padding:'4px 6px'}},v.vin||[v.marca,v.modelo].filter(Boolean).join(' ')||v.id))
    ))
   )
  );
