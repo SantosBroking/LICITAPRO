@@ -1,6 +1,7 @@
 import {h,useState} from '../lib/core.js';
 import {supplyRows2027,filterSupplyRows2027,PURCHASE_REQUEST_MODEL_STATUS} from '../lib/supply2027.js';
 import {supplyFixtureData2027} from '../demo/fixtures_supply2027.js';
+import {materializeReceiptVehiclePreview2027} from '../lib/inventory_preview_store2027.js';
 
 const btn={minHeight:44,padding:'8px 12px'};
 const clone=v=>structuredClone(v);
@@ -35,9 +36,11 @@ export default function SupplyCenter2027({projects=[],user,mode='compras',standa
  const registerReceipt=oc=>{
    if(!admin(user))return;
    const id='rec-ui-'+Date.now();
-   const vin=oc.source==='legacy_project'?'DEMO-VIN-R-'+String(receipts.length+1).padStart(2,'0'):null;
-   setReceipts(r=>[...r,{id,sociedad:oc.sociedad||'BROKING',originKind:oc.source==='legacy_project'?'project_oc':'standalone_oc',originProjectId:oc.projectId||null,originOcId:oc.oc?.id||null,standalonePurchaseOrderId:oc.source==='standalone'?oc.oc?.id:null,idempotencyKey:'ui-'+id,receivedAt:new Date().toISOString(),location:'Patio Demo',evidenceRef:'demo://storage/'+id+'.jpg',lines:[{lineRef:oc.oc?.partidas?.[0]?.id||'sin-correspondencia',concept:'Recepción Preview',qty:1,vin,pendingBefore:Math.max(0,oc.pending||0),correspondenceStatus:oc.oc?.partidas?.[0]?.id?'exact':'unreliable'}]}]);
-   setMessage('Recepción ficticia registrada. Esta operación es la que genera ingreso físico; la OC no.');
+   const vin='DEMO-REC-'+String(Date.now()).slice(-8);
+   const receipt={id,sociedad:oc.sociedad||'BROKING',originKind:oc.source==='legacy_project'?'project_oc':'standalone_oc',originProjectId:oc.projectId||null,originOcId:oc.oc?.id||null,standalonePurchaseOrderId:oc.source==='standalone'?oc.oc?.id:null,idempotencyKey:'ui-'+id,receivedAt:new Date().toISOString(),location:'Patio Demo',evidenceRef:'demo://storage/'+id+'.jpg',lines:[{lineRef:oc.oc?.partidas?.[0]?.id||'sin-correspondencia',concept:oc.oc?.partidas?.[0]?.vehiculo||'Recepción Preview',qty:1,vin,pendingBefore:Math.max(0,oc.pending||0),correspondenceStatus:oc.oc?.partidas?.[0]?.id?'exact':'unreliable'}]};
+   setReceipts(r=>[...r,receipt]);
+   materializeReceiptVehiclePreview2027({receiptId:id,sociedad:receipt.sociedad,location:receipt.location,line:receipt.lines[0],originOcId:oc.oc?.id||null});
+   setMessage('Recepción ficticia registrada. Esta operación generó el ingreso físico y una nueva existencia; la OC por sí sola no.');
  };
  const correctReceipt=rec=>{
    if(!admin(user)||rec.movementKind==='correction'||rec.correctsReceiptId)return;
