@@ -14,12 +14,12 @@ function Fact({label,item}){
 }
 function Block({title,children,open=true}){
  return h('details',{className:'card',open,style:{marginBottom:10}},
-  h('summary',{style:{fontSize:12,fontWeight:700,cursor:'pointer',minHeight:42,display:'flex',alignItems:'center'}},title),
+  h('summary',{style:{fontSize:12,fontWeight:700,cursor:'pointer',minHeight:44,display:'flex',alignItems:'center'}},title),
   h('div',{style:{paddingTop:5}},children)
  );
 }
 function Go({children,onClick}){
- return h('button',{onClick,style:{width:'100%',textAlign:'left',padding:'8px 9px',marginBottom:5,minHeight:42}},children);
+ return h('button',{onClick,style:{width:'100%',textAlign:'left',padding:'8px 9px',marginBottom:5,minHeight:44}},children);
 }
 function sourceLine(source){return h('div',{style:{fontSize:8.8,color:'var(--t3)',marginTop:2}},'Fuente: '+source);}
 
@@ -45,10 +45,10 @@ export default function ProjectMain2027({project,vehicles=[],inboxItems=[],onSec
      h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:4}},b.society.value+' · '+b.contractual.status.value)
     ),
     h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},
-     h('button',{onClick:()=>onSection('comercial'),style:{minHeight:42}},user?.role==='admin'?'Cotización':'Cotización operativa'),
-     h('button',{onClick:()=>onSection('ejecucion'),style:{minHeight:42}},'Vehículos'),
-     h('button',{onClick:()=>onSection('expediente'),style:{minHeight:42}},'Documentos'),
-     h('button',{onClick:()=>onSection('abastecimiento'),style:{minHeight:42}},'OC')
+     h('button',{onClick:()=>onSection('comercial'),style:{minHeight:44}},user?.role==='admin'?'Cotización':'Cotización operativa'),
+     h('button',{onClick:()=>onSection('ejecucion'),style:{minHeight:44}},'Vehículos'),
+     h('button',{onClick:()=>onSection('expediente'),style:{minHeight:44}},'Documentos'),
+     h('button',{onClick:()=>onSection('abastecimiento'),style:{minHeight:44}},'OC')
     )
    )
   ),
@@ -87,7 +87,7 @@ export default function ProjectMain2027({project,vehicles=[],inboxItems=[],onSec
    h('div',{style:{fontSize:10,color:'var(--red)',marginTop:4}},'Críticos: '+o.documentHealth.critical.length),
    h('div',{style:{fontSize:10,color:'var(--amber)',marginTop:2}},'Pendientes: '+o.documentHealth.pending.length),
    sourceLine(o.documentHealth.source),
-   h('button',{onClick:()=>onSection('expediente'),style:{marginTop:7,minHeight:42}},'Abrir expediente')
+   h('button',{onClick:()=>onSection('expediente'),style:{marginTop:7,minHeight:44}},'Abrir expediente')
   ),
 
   h(Block,{title:'Autorizaciones y tareas asignadas',open:user?.role==='admin'},
