@@ -40,12 +40,16 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   A.costos_presupuestados=L(c.costoTotalCIVA??null,candidate.source+'.costoTotalCIVA',{reliability:'alta',granularity:'proyecto',asOf:candidate.asOf});
   A.margen_proyectado=L(c.margen??null,candidate.source+'.margen',{reliability:'alta',granularity:'proyecto',asOf:candidate.asOf});
   A.margen_neto_proyectado=L(c.margenNeto??null,candidate.source+'.margenNeto',{reliability:'alta',granularity:'proyecto',asOf:candidate.asOf});
+  A.retornos_proyectados=L(c.totalRetornos??null,candidate.source+'.totalRetornos',{reliability:'alta',granularity:'proyecto',asOf:candidate.asOf,note:'Proyección de cotización; no es retorno real'});
+  A.fianzas_proyectadas=L(c.totalFianzas??null,candidate.source+'.totalFianzas',{reliability:'alta',granularity:'proyecto',asOf:candidate.asOf,note:'Proyección de cotización; no es fianza real emitida'});
  }else{
   A.venta_proyectada=unavailable('cotización','No existe cotización utilizable');
   A.venta_sin_iva=unavailable('cotización','No existe cotización utilizable');
   A.costos_presupuestados=unavailable('cotización','No existe cotización utilizable');
   A.margen_proyectado=unavailable('cotización','No existe cotización utilizable');
   A.margen_neto_proyectado=unavailable('cotización','No existe cotización utilizable');
+  A.retornos_proyectados=unavailable('cotización','No existe cotización utilizable');
+  A.fianzas_proyectadas=unavailable('cotización','No existe cotización utilizable');
  }
  const finance=normalizeFinance2027(project.finance2027||{});
  const ft=financeTotals2027(finance);
@@ -71,8 +75,13 @@ export function getProjectEconomics2027(project={},deps={},user={}){
 
  const provider=invoiceTotals(project,deps,'facturaAgencia'),customer=invoiceTotals(project,deps,'facturaGobierno');
  const indirect=ft.indirectCosts;
- const realCostSubtotal=ocTotals.subtotal+(indirect?.subtotal||0);
- const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+(indirect?.iva||0),total:ocTotals.total+(indirect?.total||0)};
+ const extraRealSubtotal=(ft.returns?.subtotal||0)+(ft.returnCashoutCost?.subtotal||0)+(ft.bonds?.subtotal||0)+(ft.intercompanyCost?.subtotal||0)+ft.financialCostReal;
+ const extraRealIva=(ft.returns?.iva||0)+(ft.returnCashoutCost?.iva||0)+(ft.bonds?.iva||0)+(ft.intercompanyCost?.iva||0);
+ const realCostSubtotal=ocTotals.subtotal+(indirect?.subtotal||0)+extraRealSubtotal;
+ const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+(indirect?.iva||0)+extraRealIva,total:ocTotals.total+(indirect?.total||0)+extraRealSubtotal+extraRealIva};
+ const realIncomeSubtotal=ft.realIncomeSubtotal;
+ const realProfitSubtotal=realIncomeSubtotal-realCostSubtotal;
+ const realMargin=(realIncomeSubtotal>0)?realProfitSubtotal/realIncomeSubtotal:null;
  const C={
   evidencia_costos:getDocumentEvidence(project,'factura_proveedor',deps.documents||{},user),
   evidencia_ingresos:getDocumentEvidence(project,'factura_cliente',deps.documents||{},user),
@@ -85,7 +94,27 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   gastos_indirectos:indirect&&indirect.subtotal>0
     ? L(indirect.total,'project.finance2027.indirectCosts',{reliability:'alta',granularity:'proyecto',note:'Asignación manual por proyecto',breakdown:indirect})
     : unavailable('project.finance2027.indirectCosts','Sin gastos indirectos asignados'),
-  margen_actualizado:unavailable('cobros reales + costos reales completos','Se mantiene No disponible hasta estructurar todas las clases de costo real necesarias'),
+  retornos_reales:ft.returns&&ft.returns.subtotal>0
+    ? L(ft.returns.total,'project.finance2027.returnEvents',{reliability:'alta',granularity:'proyecto',note:'Retornos efectivos; separados de la proyección',breakdown:ft.returns})
+    : unavailable('project.finance2027.returnEvents','Sin retornos reales capturados'),
+  costo_facturero:ft.returnCashoutCost&&ft.returnCashoutCost.subtotal>0
+    ? L(ft.returnCashoutCost.total,'project.finance2027.returnEvents × 4%',{reliability:'alta',granularity:'proyecto',note:'4% del subtotal antes de IVA del retorno efectivo',breakdown:ft.returnCashoutCost})
+    : unavailable('project.finance2027.returnEvents','Sin costo de facturero'),
+  fianzas_reales:ft.bonds&&ft.bonds.subtotal>0
+    ? L(ft.bonds.total,'project.finance2027.bondEvents',{reliability:'alta',granularity:'proyecto',note:'Costo completo reconocido al contratar/emitir',breakdown:ft.bonds})
+    : unavailable('project.finance2027.bondEvents','Sin fianzas reales emitidas'),
+  intercompany_costo:ft.intercompanyCost&&ft.intercompanyCost.subtotal>0
+    ? L(ft.intercompanyCost.total,'project.finance2027.intercompany[cost]',{reliability:'alta',granularity:'proyecto',note:'Registro individual; se elimina en consolidado de grupo',breakdown:ft.intercompanyCost})
+    : unavailable('project.finance2027.intercompany','Sin costo intercompañía'),
+  intercompany_ingreso:ft.intercompanyIncome&&ft.intercompanyIncome.subtotal>0
+    ? L(ft.intercompanyIncome.total,'project.finance2027.intercompany[income]',{reliability:'alta',granularity:'proyecto',note:'Registro individual; se elimina en consolidado de grupo',breakdown:ft.intercompanyIncome})
+    : unavailable('project.finance2027.intercompany','Sin ingreso intercompañía'),
+  utilidad_real:(realIncomeSubtotal>0||realCostSubtotal>0)
+    ? L(realProfitSubtotal,'cobros reales + costos reconocidos',{reliability:'media',granularity:'proyecto',note:'Ingreso real por cobro + intercompañía ingreso − OC − indirectos − retornos − facturero − fianzas − intercompañía costo − costo financiero'})
+    : unavailable('fuentes reales','Sin ingreso/costo real suficiente'),
+  margen_actualizado:realMargin===null
+    ? unavailable('utilidad real / ingreso real','Requiere ingreso real reconocido')
+    : L(realMargin,'utilidad real / ingreso real',{reliability:'media',granularity:'proyecto',note:'Margen real sobre ingreso reconocido; no confundir con margen proyectado'}),
   facturacion_cliente:customer.total===null?unavailable('vehicle.facturaGobierno','Factura existe sin monto estructurado completo'):L(customer.total,'vehicle.facturaGobierno.total',{reliability:'media',granularity:'vehículo',asOf:customer.latest}),
   facturacion_proveedor:provider.total===null?unavailable('vehicle.facturaAgencia','Factura existe sin monto estructurado completo'):L(provider.total,'vehicle.facturaAgencia.total',{reliability:'media',granularity:'vehículo',asOf:provider.latest}),
  };
@@ -106,6 +135,10 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
  const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);
+ const roic=(ft.capitalInvestedSubtotal>0)?realProfitSubtotal/ft.capitalInvestedSubtotal:null;
+ const annualizedRoic=(ft.capitalAverageSubtotal>0&&ft.capitalAverageDays>0)
+   ? (realProfitSubtotal*(365/ft.capitalAverageDays))/ft.capitalAverageSubtotal
+   : null;
  const E={
   capital:(finance.cashEvents.length||finance.inventoryHistoricalCost||finance.otherDisbursements.length)
    ? L(ft.capitalInvestedSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Pagos reales − cobros reales + inventario histórico + otros desembolsos'})
@@ -116,8 +149,15 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   costo_financiero_real:ft.financialCostReal>0
    ? L(ft.financialCostReal,'project.finance2027.funding[].financialCostReal',{reliability:'alta',granularity:'proyecto',note:'Costo real capturado por fuente; no tasa genérica'})
    : unavailable('project.finance2027.funding','Sin costo financiero real capturado'),
-  rentabilidad_capital:unavailable('capital + utilidad real completa','No se calcula hasta contar con utilidad real completa y periodo suficiente'),
-  rentabilidad_capital_anualizada:unavailable('capital promedio + utilidad real completa','No se calcula hasta contar con serie temporal suficiente'),
+  rentabilidad_capital:roic===null
+   ? unavailable('utilidad real / capital invertido','Requiere capital invertido positivo')
+   : L(roic,'utilidad real / capital invertido',{reliability:'media',granularity:'proyecto',note:'ROIC simple con capital invertido actual'}),
+  capital_promedio:ft.capitalAverageSubtotal===null
+   ? unavailable('serie temporal de capital',ft.capitalAverageReason||'No disponible')
+   : L(ft.capitalAverageSubtotal,'serie temporal de capital',{reliability:'media',granularity:'proyecto',note:'Promedio ponderado por días entre '+ft.capitalAverageStart+' y '+ft.capitalAverageEnd}),
+  rentabilidad_capital_anualizada:annualizedRoic===null
+   ? unavailable('utilidad real anualizada / capital promedio',ft.capitalAverageReason||'Requiere capital promedio positivo y periodo suficiente')
+   : L(annualizedRoic,'utilidad real anualizada / capital promedio',{reliability:'media',granularity:'proyecto',note:'Periodo observado: '+ft.capitalAverageDays+' días'}),
  };
  return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06)','Utilidad económica ≠ flujo de efectivo']};
 }
@@ -128,8 +168,9 @@ export function economicsExecutive2027(econ){
   techo:econ.A.techo_referencia,ventaProyectada:econ.A.venta_proyectada,ventaContratada:econ.A.venta_contratada,
   costosPresupuestados:econ.A.costos_presupuestados,costosComprometidos:econ.B.total_comprometido,
   costosReales:econ.C.costos_reales,margenProyectado:econ.A.margen_proyectado,
-  margenActualizado:econ.C.margen_actualizado,facturacion:econ.C.facturacion_cliente,
+  utilidadReal:econ.C.utilidad_real,margenActualizado:econ.C.margen_actualizado,facturacion:econ.C.facturacion_cliente,
   cobranza:econ.D.cobranza_real,cuentasPorCobrar:econ.D.cuentas_por_cobrar,
-  cuentasPorPagar:econ.D.cuentas_por_pagar,capital:econ.E.capital,flujo:econ.D.flujo
+  cuentasPorPagar:econ.D.cuentas_por_pagar,capital:econ.E.capital,
+  rentabilidadCapital:econ.E.rentabilidad_capital,rentabilidadCapitalAnualizada:econ.E.rentabilidad_capital_anualizada,flujo:econ.D.flujo
  };
 }
