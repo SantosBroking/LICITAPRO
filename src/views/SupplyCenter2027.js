@@ -29,7 +29,7 @@ export default function SupplyCenter2027({projects=[],user,mode='compras',standa
  const createStandalone=()=>{
    if(!admin(user))return;
    const id='po-ui-'+Date.now();
-   setStandalone(r=>[...r,{id,sociedad:'BROKING',project_id:null,folio:'OC-DEMO-'+String(r.length+2).padStart(3,'0'),fecha:new Date().toISOString().slice(0,10),status:'borrador',proveedor_nombre:'Proveedor Demo',partidas:[]}]);
+   setStandalone(r=>[...r,{id,sociedad:'BROKING',project_id:null,folio:'OC-DEMO-'+String(r.length+2).padStart(3,'0'),fecha:new Date().toISOString().slice(0,10),status:'borrador',proveedor_nombre:'Proveedor Demo',partidas:[{id:id+'-line-1',cantidad:1,vehiculo:'Unidad demo para recepción',precioUnit:0}]}]);
    setMessage('OC sin proyecto creada solo en Preview. No se creó ningún proyecto.');
  };
  const registerReceipt=oc=>{
@@ -40,7 +40,7 @@ export default function SupplyCenter2027({projects=[],user,mode='compras',standa
    setMessage('Recepción ficticia registrada. Esta operación es la que genera ingreso físico; la OC no.');
  };
  const correctReceipt=rec=>{
-   if(!admin(user))return;
+   if(!admin(user)||rec.movementKind==='correction'||rec.correctsReceiptId)return;
    setReceipts(r=>[...r,{id:'corr-'+Date.now(),sociedad:rec.sociedad,originKind:rec.originKind,originProjectId:rec.originProjectId,originOcId:rec.originOcId,standalonePurchaseOrderId:rec.standalonePurchaseOrderId,idempotencyKey:'corr-'+rec.id+'-'+Date.now(),receivedAt:new Date().toISOString(),location:rec.location,movementKind:'correction',correctsReceiptId:rec.id,lines:(rec.lines||[]).map(l=>({...l,qty:-Math.abs(Number(l.qty)||0)}))}]);
    setMessage('Contramovimiento creado; el original permanece visible.');
  };
@@ -54,7 +54,7 @@ export default function SupplyCenter2027({projects=[],user,mode='compras',standa
        h('strong',null,r.id),' · ',r.sociedad,' · ',r.location||'—',' · ',(r.lines||[]).reduce((s,l)=>s+(Number(l.qty)||0),0),' unidad(es)',
        corrected&&h('span',{style:{marginLeft:8,fontSize:10,fontWeight:700}},'corregido'),
        h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4}},'Evidencia: '+(r.evidenceRef||'Dato no disponible')+' · origen: '+r.originKind),
-       admin(user)&&!corrected&&h('button',{style:{...btn,marginTop:6},onClick:()=>correctReceipt(r)},'Corregir / devolver')
+       admin(user)&&!corrected&&r.movementKind!=='correction'&&!r.correctsReceiptId&&h('button',{style:{...btn,marginTop:6},onClick:()=>correctReceipt(r)},'Corregir / devolver')
       );
     }))
    );
