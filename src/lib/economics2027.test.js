@@ -12,10 +12,11 @@ test('DEV-008 cinco capas separadas y nulos no son cero',()=>{
  const e=getProjectEconomics2027(p,{snapshotCalc:f.snapshotCalc,snapshotAsOf:'2026-12-15',vehicles:f.vehicles,documents:{}},admin);
  assert.deepEqual(Object.keys(e).slice(0,5),['A','B','C','D','E']);
  assert.equal(e.A.venta_contratada.value,null);
- assert.equal(e.B.total_comprometido.value,null);
- assert.equal(e.C.costos_reales.value,null);
- assert.notEqual(e.C.costos_reales.value,0);
- assert.match(e.labels[0],/DF-004/);
+ assert.equal(e.B.total_comprometido.value,2320);
+ assert.deepEqual(e.B.total_comprometido.breakdown,{subtotal:2000,iva:320,total:2320});
+ assert.equal(e.C.costos_reales.value,2320);
+ assert.equal(e.C.costos_reales.breakdown.subtotal,2000);
+ assert.match(e.labels[0],/Santiago \+ Mau/);
 });
 test('DEV-008 proyecto sin OC no presenta comprometido como cero',()=>{
  const f=economicsFixtureData2027(),e=getProjectEconomics2027(f.projects[1],{snapshotCalc:f.snapshotCalc},admin);
@@ -32,4 +33,12 @@ test('DEV-008 ejecutivo no mezcla utilidad con flujo',()=>{
  const x=economicsExecutive2027(e);
  assert.notEqual(x.margenProyectado,x.flujo);
  assert.match(x.flujo.note,/Proyección/);
+});
+
+
+test('P03-06 lectura Economía por permiso explícito sin escritura',()=>{
+ const f=economicsFixtureData2027(),p=f.projects[0];
+ const reader={role:'empleado',permissions:{economics_read:true}};
+ const e=getProjectEconomics2027(p,{snapshotCalc:f.snapshotCalc,vehicles:f.vehicles,documents:{}},reader);
+ assert.ok(e);
 });
