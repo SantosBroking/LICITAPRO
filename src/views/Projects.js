@@ -37,6 +37,7 @@ import { ProjectSectionNav2027, DeliveryGroups2027, ProjectInventoryContext2027 
 import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
 import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
+import Dossier2027 from './Dossier2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -940,10 +941,11 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           if(tool==='cotizacion'){ if(setActiveTab)setActiveTab('cotizacion'); }
           else { if(setActiveTab)setActiveTab('docs'); if(setDocsSubTab)setDocsSubTab(tool); }
         },
-        style:{minHeight:40,whiteSpace:'nowrap'}
+        style:{minHeight:44,whiteSpace:'nowrap'}
       },({cotizacion:'Cotización',bases:'Bases',preguntas:'Preguntas'})[tool]||tool))
     ),
     navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project,vehicles,user}),
+    navigation2027 && projectSection2027==='expediente' && h(Dossier2027,{project,companies,user}),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
     // (Información + Borrador + Actividad) -- mismo contenido, sin
