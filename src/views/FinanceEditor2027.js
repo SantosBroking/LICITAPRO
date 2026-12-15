@@ -3,7 +3,7 @@ import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
 import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027} from '../lib/finance_model2027.js';
 import {calcCotizacion} from '../lib/calc.js';
 
-const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:11,minHeight:38},...props});
+const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:13,minHeight:42,padding:'8px 10px'},...props});
 const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',...props});
 const date=(value,onChange)=>input(value,onChange,{type:'date'});
 const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}):'—';
@@ -26,32 +26,32 @@ export default function FinanceEditor2027({project,user,onUpdate}){
  const setOffer=value=>patch('offerValue',value===''?null:{subtotal:value,capturedBy:actor,capturedAt:new Date().toISOString()});
  const setContract=(field,value)=>patch('contractValue',{...contract,[field]:value,capturedBy:contract.capturedBy||actor,capturedAt:contract.capturedAt||new Date().toISOString()});
 
- return h('div',{className:'card',style:{marginBottom:10,borderLeft:'3px solid var(--blue)'}},
-  h('div',{style:{fontSize:13,fontWeight:700}},'Captura financiera · Preview'),
-  h('div',{style:{fontSize:10.5,color:'var(--t2)',margin:'3px 0 12px',fontWeight:500}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
+ return h('div',{className:'card',style:{marginBottom:14,borderLeft:'3px solid var(--blue)',padding:18}},
+  h('div',{style:{fontSize:18,fontWeight:800}},'Captura financiera · Preview'),
+  h('div',{style:{fontSize:12,color:'var(--t2)',margin:'3px 0 12px',fontWeight:500}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
   !validation.ok&&h('div',{style:{fontSize:10,color:'var(--red)',padding:'8px 10px',background:'var(--red-bg)',borderRadius:6,marginBottom:10}},validation.issues.join(' · ')),
 
-  h('div',{style:{fontSize:11,fontWeight:700,marginBottom:4}},'Techo, oferta y adjudicación'),
+  h('div',{style:{fontSize:14,fontWeight:800,marginBottom:4}},'Techo, oferta y adjudicación'),
   h('div',{style:{fontSize:10.5,color:'var(--t2)',marginBottom:8,fontWeight:500}},'El techo es opcional y solo sirve como referencia. La economía usa el precio de venta/oferta; el monto adjudicado/contratado se captura después del fallo o contrato.'),
-  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:8,marginBottom:8}},
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Techo / presupuesto máximo (opcional)',
+  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:12,marginBottom:12}},
+    h('label',{style:{fontSize:11.5,color:'var(--t2)',fontWeight:600}},'Techo / presupuesto máximo (opcional)',
       num(ceiling.subtotal,v=>setCeiling(v),{placeholder:'No requerido'})
     ),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},quoteOfferSubtotal!==null?'Precio de venta / oferta · desde cotización':'Precio de venta / oferta',
+    h('label',{style:{fontSize:11.5,color:'var(--t2)',fontWeight:600}},quoteOfferSubtotal!==null?'Precio de venta / oferta · desde cotización':'Precio de venta / oferta',
       quoteOfferSubtotal!==null
         ? h('div',null,
-            input(money(quoteOfferSubtotal),()=>{},{readOnly:true,title:'Se calcula automáticamente desde la cotización vigente',style:{fontSize:12,fontWeight:700,color:'var(--t1)',background:'var(--bg2)'}}),
-            h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4}},
+            input(money(quoteOfferSubtotal),()=>{},{readOnly:true,title:'Se calcula automáticamente desde la cotización vigente',style:{fontSize:14,fontWeight:800,color:'var(--t1)',background:'var(--bg2)'}}),
+            h('div',{style:{fontSize:11.5,color:'var(--t2)',marginTop:4}},
               'Subtotal s/IVA: ',money(quoteOfferSubtotal),' · IVA 16%: ',money(quoteOfferSubtotal*.16),' · Total c/IVA: ',money(quoteOfferSubtotal*1.16)
             )
           )
         : num(offer.subtotal,v=>setOffer(v),{placeholder:'Subtotal sin IVA'})
     ),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Monto adjudicado / contratado (posterior)',
+    h('label',{style:{fontSize:11.5,color:'var(--t2)',fontWeight:600}},'Monto adjudicado / contratado (posterior)',
       num(contract.subtotal,v=>setContract('subtotal',v),{placeholder:'Se llena después del fallo/contrato'})
     )
   ),
-  h('div',{style:{fontSize:10.5,color:'var(--t1)',fontWeight:500,marginBottom:14}},
+  h('div',{style:{fontSize:12,color:'var(--t1)',fontWeight:500,marginBottom:14}},
     quoteOfferSubtotal!==null
       ? 'Oferta usada: cotización vigente · se actualiza automáticamente al cambiar partidas/equipo/servicios.'
       : offer.subtotal!==''&&offer.subtotal!==null
@@ -59,19 +59,19 @@ export default function FinanceEditor2027({project,user,onUpdate}){
         : 'Falta precio de venta/oferta para proyectar la economía.'
   ),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
-    h('div',{style:{fontSize:11,fontWeight:700}},'Cobros y pagos'),
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:9}},
+    h('div',{style:{fontSize:14,fontWeight:800}},'Cobros y pagos'),
     h('div',{style:{display:'flex',gap:6}},
-      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('cobro')]),style:{fontSize:10}},'+ Cobro'),
-      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('pago')]),style:{fontSize:10}},'+ Pago')
+      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('cobro')]),style:{fontSize:12,padding:'8px 12px'}},'+ Cobro'),
+      h('button',{onClick:()=>patch('cashEvents',[...f.cashEvents,makeCashEvent2027('pago')]),style:{fontSize:12,padding:'8px 12px'}},'+ Pago')
     )
   ),
   f.cashEvents.length===0?h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:12}},'Sin eventos de caja capturados.'):
    h('div',{style:{overflowX:'auto',marginBottom:14}},
-    h('table',{style:{fontSize:9.5,minWidth:980}},
+    h('table',{style:{fontSize:12,minWidth:1080}},
       h('thead',null,h('tr',null,['Tipo','Contraparte','Subtotal estimado','Fecha estimada','Subtotal real','Fecha real','Estatus','Documento',''].map(x=>h('th',{key:x},x)))),
       h('tbody',null,f.cashEvents.map(e=>h('tr',{key:e.id},
-        h('td',null,h('select',{value:e.type,onChange:x=>updateRow('cashEvents',e.id,'type',x.target.value),style:{fontSize:10}},h('option',{value:'cobro'},'Cobro'),h('option',{value:'pago'},'Pago'))),
+        h('td',null,h('select',{value:e.type,onChange:x=>updateRow('cashEvents',e.id,'type',x.target.value),style:{fontSize:12,padding:'8px 12px'}},h('option',{value:'cobro'},'Cobro'),h('option',{value:'pago'},'Pago'))),
         h('td',null,input(e.counterparty,v=>updateRow('cashEvents',e.id,'counterparty',v))),
         h('td',null,num(e.estimatedSubtotal,v=>updateRow('cashEvents',e.id,'estimatedSubtotal',v))),
         h('td',null,date(e.estimatedDate,v=>updateRow('cashEvents',e.id,'estimatedDate',v))),
@@ -84,11 +84,11 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     )
    ),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
-    h('div',{style:{fontSize:11,fontWeight:700}},'Gastos indirectos asignados'),
-    h('button',{onClick:()=>patch('indirectCosts',[...f.indirectCosts,makeIndirectCost2027()]),style:{fontSize:10}},'+ Indirecto')
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:9}},
+    h('div',{style:{fontSize:14,fontWeight:800}},'Gastos indirectos asignados'),
+    h('button',{onClick:()=>patch('indirectCosts',[...f.indirectCosts,makeIndirectCost2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Indirecto')
   ),
-  f.indirectCosts.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+  f.indirectCosts.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 1fr 34px',gap:6,marginBottom:9}},
     input(x.concept,v=>updateRow('indirectCosts',x.id,'concept',v),{placeholder:'Concepto'}),
     num(x.subtotal,v=>updateRow('indirectCosts',x.id,'subtotal',v),{placeholder:'Subtotal'}),
     date(x.assignedAt,v=>updateRow('indirectCosts',x.id,'assignedAt',v)),
@@ -96,30 +96,30 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     h('button',{onClick:()=>removeRow('indirectCosts',x.id),style:{color:'var(--red)'}},'×')
   )),
 
-  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'14px 0'}},
+  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'20px 0'}},
     h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}})),
     h('label',{style:{fontSize:10,fontWeight:700}},'Fecha de asignación del inventario',date(f.inventoryAssignedDate,v=>patch('inventoryAssignedDate',v)))
   ),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
-    h('div',{style:{fontSize:11,fontWeight:700}},'Otros desembolsos reales'),
-    h('button',{onClick:()=>patch('otherDisbursements',[...f.otherDisbursements,makeOtherDisbursement2027()]),style:{fontSize:10}},'+ Desembolso')
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:9}},
+    h('div',{style:{fontSize:14,fontWeight:800}},'Otros desembolsos reales'),
+    h('button',{onClick:()=>patch('otherDisbursements',[...f.otherDisbursements,makeOtherDisbursement2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Desembolso')
   ),
-  f.otherDisbursements.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 34px',gap:6,marginBottom:6}},
+  f.otherDisbursements.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.3fr .7fr .8fr 34px',gap:6,marginBottom:9}},
     input(x.concept,v=>updateRow('otherDisbursements',x.id,'concept',v),{placeholder:'Concepto'}),
     num(x.subtotal,v=>updateRow('otherDisbursements',x.id,'subtotal',v),{placeholder:'Subtotal'}),
     date(x.realDate,v=>updateRow('otherDisbursements',x.id,'realDate',v)),
     h('button',{onClick:()=>removeRow('otherDisbursements',x.id),style:{color:'var(--red)'}},'×')
   )),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'20px 0 9px'}},
     h('div',null,
-      h('div',{style:{fontSize:11,fontWeight:700}},'Retornos reales'),
-      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'El costo de facturero se calcula automáticamente al 4% del subtotal del retorno antes de IVA.')
+      h('div',{style:{fontSize:14,fontWeight:800}},'Retornos reales'),
+      h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:2}},'El costo de facturero se calcula automáticamente al 4% del subtotal del retorno antes de IVA.')
     ),
-    h('button',{onClick:()=>patch('returnEvents',[...f.returnEvents,makeReturnEvent2027()]),style:{fontSize:10}},'+ Retorno')
+    h('button',{onClick:()=>patch('returnEvents',[...f.returnEvents,makeReturnEvent2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Retorno')
   ),
-  f.returnEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+  f.returnEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:9}},
     input(x.concept,v=>updateRow('returnEvents',x.id,'concept',v),{placeholder:'Concepto'}),
     num(x.subtotal,v=>updateRow('returnEvents',x.id,'subtotal',v),{placeholder:'Subtotal s/IVA'}),
     date(x.effectiveDate,v=>updateRow('returnEvents',x.id,'effectiveDate',v)),
@@ -127,14 +127,14 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     h('button',{onClick:()=>removeRow('returnEvents',x.id),style:{color:'var(--red)'}},'×')
   )),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'20px 0 9px'}},
     h('div',null,
-      h('div',{style:{fontSize:11,fontWeight:700}},'Fianzas reales'),
-      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'Se reconoce el costo completo en la fecha de contratación/emisión; no se prorratea.')
+      h('div',{style:{fontSize:14,fontWeight:800}},'Fianzas reales'),
+      h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:2}},'Se reconoce el costo completo en la fecha de contratación/emisión; no se prorratea.')
     ),
-    h('button',{onClick:()=>patch('bondEvents',[...f.bondEvents,makeBondEvent2027()]),style:{fontSize:10}},'+ Fianza')
+    h('button',{onClick:()=>patch('bondEvents',[...f.bondEvents,makeBondEvent2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Fianza')
   ),
-  f.bondEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+  f.bondEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:9}},
     input(x.concept,v=>updateRow('bondEvents',x.id,'concept',v),{placeholder:'Concepto'}),
     num(x.subtotal,v=>updateRow('bondEvents',x.id,'subtotal',v),{placeholder:'Subtotal s/IVA'}),
     date(x.issuedDate,v=>updateRow('bondEvents',x.id,'issuedDate',v)),
@@ -142,31 +142,31 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     h('button',{onClick:()=>removeRow('bondEvents',x.id),style:{color:'var(--red)'}},'×')
   )),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'20px 0 9px'}},
     h('div',null,
-      h('div',{style:{fontSize:11,fontWeight:700}},'Intercompañía'),
-      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'Captura explícita caso por caso. Se conserva en la empresa y se marca para eliminación en consolidado de grupo.')
+      h('div',{style:{fontSize:14,fontWeight:800}},'Intercompañía'),
+      h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:2}},'Captura explícita caso por caso. Se conserva en la empresa y se marca para eliminación en consolidado de grupo.')
     ),
-    h('button',{onClick:()=>patch('intercompany',[...f.intercompany,makeIntercompanyEvent2027()]),style:{fontSize:10}},'+ Intercompañía')
+    h('button',{onClick:()=>patch('intercompany',[...f.intercompany,makeIntercompanyEvent2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Intercompañía')
   ),
-  f.intercompany.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1fr 1.2fr .7fr .7fr .8fr .8fr 34px',gap:6,marginBottom:6,overflowX:'auto'}},
+  f.intercompany.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1fr 1.2fr .7fr .7fr .8fr .8fr 34px',gap:6,marginBottom:9,overflowX:'auto'}},
     input(x.counterpartyCompany,v=>updateRow('intercompany',x.id,'counterpartyCompany',v),{placeholder:'Empresa contraparte'}),
     input(x.concept,v=>updateRow('intercompany',x.id,'concept',v),{placeholder:'Concepto'}),
-    h('select',{value:x.direction,onChange:e=>updateRow('intercompany',x.id,'direction',e.target.value),style:{fontSize:10}},
+    h('select',{value:x.direction,onChange:e=>updateRow('intercompany',x.id,'direction',e.target.value),style:{fontSize:12,padding:'8px 12px'}},
       h('option',{value:'cost'},'Costo'),
       h('option',{value:'income'},'Ingreso')
     ),
     num(x.subtotal,v=>updateRow('intercompany',x.id,'subtotal',v),{placeholder:'Subtotal'}),
     date(x.realDate,v=>updateRow('intercompany',x.id,'realDate',v)),
-    h('div',{style:{fontSize:9.5,color:'var(--t2)',display:'flex',alignItems:'center'}},'✓ Eliminar en consolidado'),
+    h('div',{style:{fontSize:11,color:'var(--t2)',display:'flex',alignItems:'center'}},'✓ Eliminar en consolidado'),
     h('button',{onClick:()=>removeRow('intercompany',x.id),style:{color:'var(--red)'}},'×')
   )),
 
-  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
-    h('div',{style:{fontSize:11,fontWeight:700}},'Fondeo'),
-    h('button',{onClick:()=>patch('funding',[...f.funding,makeFunding2027()]),style:{fontSize:10}},'+ Fuente')
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'20px 0 9px'}},
+    h('div',{style:{fontSize:14,fontWeight:800}},'Fondeo'),
+    h('button',{onClick:()=>patch('funding',[...f.funding,makeFunding2027()]),style:{fontSize:12,padding:'8px 12px'}},'+ Fuente')
   ),
-  f.funding.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .6fr .8fr .8fr .8fr 34px',gap:6,marginBottom:6,overflowX:'auto'}},
+  f.funding.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .6fr .8fr .8fr .8fr 34px',gap:6,marginBottom:9,overflowX:'auto'}},
     input(x.fundingSource,v=>updateRow('funding',x.id,'fundingSource',v),{placeholder:'Fuente'}),
     num(x.principal,v=>updateRow('funding',x.id,'principal',v),{placeholder:'Principal'}),
     num(x.rateOrCost,v=>updateRow('funding',x.id,'rateOrCost',v),{placeholder:'Tasa/costo'}),
@@ -175,6 +175,6 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     num(x.financialCostReal,v=>updateRow('funding',x.id,'financialCostReal',v),{placeholder:'Costo real'}),
     h('button',{onClick:()=>removeRow('funding',x.id),style:{color:'var(--red)'}},'×')
   )),
-  h('div',{style:{fontSize:10,color:'var(--t2)',fontWeight:500,marginTop:10}},'La tasa/costo informada no genera cálculo automático. El costo financiero real se captura conforme a la fuente utilizada; no se aplica una tasa genérica.')
+  h('div',{style:{fontSize:11.5,color:'var(--t2)',fontWeight:500,marginTop:10}},'La tasa/costo informada no genera cálculo automático. El costo financiero real se captura conforme a la fuente utilizada; no se aplica una tasa genérica.')
  );
 }
