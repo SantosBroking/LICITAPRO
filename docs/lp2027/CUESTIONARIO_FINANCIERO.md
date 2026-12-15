@@ -92,8 +92,8 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 17. **Intercompañía.**  
     **DECISIÓN SANTIAGO: C — DEPENDE DEL CASO Y DEBE CAPTURARSE EXPLÍCITAMENTE.** No se presume costo ni precio de transferencia estándar.  
-    **Subdecisión pendiente:** confirmar si las operaciones intercompañía se eliminan en consolidación de grupo para evitar doble conteo.  
-    Consecuencia: B/C deberán registrar explícitamente el criterio aplicado a cada operación; el tratamiento consolidado queda pendiente de esa confirmación.
+    **Subdecisión cerrada — Santiago: SÍ.** Las operaciones intercompañía se eliminan en el consolidado de grupo para evitar doble conteo, manteniendo intacto el registro individual de cada empresa.  
+    Consecuencia: B/C deberán registrar explícitamente el criterio aplicado a cada operación; en consolidación de grupo se eliminan los efectos intercompañía.
 
 ## Utilidad y flujo
 
