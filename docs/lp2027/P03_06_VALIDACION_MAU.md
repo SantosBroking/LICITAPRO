@@ -1,6 +1,6 @@
 # P03-06 — VALIDACIÓN DE MAU
 
-Estado: **PENDIENTE VALIDACIÓN FINANCIERA DE MAU**  
+Estado: **VALIDADO POR MAU — CRITERIOS FINANCIEROS ACEPTADOS PARA IMPLEMENTACIÓN EN PREVIEW**  
 Origen: decisiones 1–21 respondidas por Santiago.  
 Objetivo: confirmar criterios financieros antes de modificar fórmulas, IVA, F08 o estructuras productivas.
 
@@ -22,25 +22,25 @@ No hace falta volver a descubrir el sistema ni revisar código para esta validac
 **Decisión Santiago:** reconocer ingreso al **cobro real**.  
 Contrato, entrega y factura son hitos/evidencia, no ingreso real.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 2. Costo real
 **Decisión Santiago:** reconocer costo desde la **Orden de Compra**.  
 Recepción, factura proveedor y pago permanecen como eventos separados.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 3. Venta contratada
 **Decisión Santiago:** captura manual validada.  
 Puede capturar/validar quien cargue el proyecto: Santiago, Mau, Thiago o Eduardo.  
 No inferir desde oferta.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 4. Margen actualizado
 **Decisión Santiago:** comparar **Presupuestado vs Real**.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -49,7 +49,7 @@ Mau: **PENDIENTE**
 ### 5. Base de utilidad/margen
 **Decisión Santiago:** utilidad y margen **sin IVA**.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 6. Precio unitario de OC
 **Decisión Santiago:** `precioUnit` se captura **sin IVA**.
@@ -59,12 +59,12 @@ Presentación obligatoria:
 - IVA
 - Total
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 7. IVA unificado
 **Decisión Santiago:** sí, una regla/base común de IVA y eliminación de criterios dispersos.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -74,7 +74,7 @@ Mau: **PENDIENTE**
 **Decisión Santiago:** por ahora **solo proyección**.  
 No tesorería real ni activo/pasivo real.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 9. Retornos
 **Decisión Santiago:** costo del proyecto.
@@ -87,12 +87,12 @@ Desglose:
 Costo adicional:
 - **facturero = 4% del subtotal de la factura antes de IVA**
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 10. Fianzas
 **Decisión Santiago:** costo del proyecto, reconocido **completo al contratar/emitir**.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 11. F08 / Flujo
 **Decisión Santiago:** autorizado corregir en Preview:
@@ -101,7 +101,7 @@ Mau: **PENDIENTE**
 - retirar `×1.16` fijo indiscriminado;
 - usar criterio IVA unificado.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -111,7 +111,7 @@ Mau: **PENDIENTE**
 **Decisión Santiago:** solo cuando el proyecto use fondeo.  
 Usar el **costo real de la fuente de fondeo** del proyecto.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 13. Capital invertido
 **Decisión Santiago:** consolidar:
@@ -122,14 +122,14 @@ Mau: **PENDIENTE**
 
 Mantener desglose + total.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 14. Rentabilidad sobre capital
 **Decisión Santiago:** mostrar ambas:
 1. utilidad real / capital invertido
 2. utilidad real anualizada / capital promedio invertido
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -138,18 +138,18 @@ Mau: **PENDIENTE**
 ### 15. Inventario previo
 **Decisión Santiago:** costo histórico real de compra.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 16. Gastos indirectos
 **Decisión Santiago:** asignación **manual por proyecto**.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 17. Intercompañía
 **Decisión Santiago:** tratamiento caso por caso, captura explícita.  
 En consolidado del grupo: **eliminar efectos intercompañía** para evitar doble conteo.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -159,7 +159,7 @@ Mau: **PENDIENTE**
 **Decisión Santiago:** utilidad económica y flujo siempre separados.  
 Orden: utilidad primero, flujo después.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 19. Pagos y cobros
 **Decisión Santiago:** captura directa en LicitaPro distinguiendo:
@@ -169,13 +169,13 @@ Mau: **PENDIENTE**
 - monto real
 - estatus
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 20. `project_financials`
 **Decisión Santiago:** **migrar**, no reutilizar directamente como fuente maestra.  
 Primero inventario/mapeo/dry-run/reconciliación. No borrar datos productivos.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ### 21. Permisos de Economía
 **Decisión Santiago:** Mau tendrá acceso financiero diferenciado mediante permisos.  
@@ -185,7 +185,7 @@ Separar:
 
 No abrir Economía estratégica al resto de empleados por defecto.
 
-Mau: **PENDIENTE**
+Mau: **VALIDO**
 
 ---
 
@@ -199,4 +199,4 @@ No se autoriza modificar fórmulas productivas ni integrar a Production hasta qu
 4. CI/DB-CI y QA financiero queden en verde.
 5. Santiago autorice integración productiva.
 
-**ESTADO: ESPERANDO VALIDACIÓN DE MAU.**
+**ESTADO: VALIDACIÓN DE MAU CERRADA. IMPLEMENTACIÓN TÉCNICA EN PREVIEW AUTORIZADA. PRODUCTION NO AUTORIZADA.**
