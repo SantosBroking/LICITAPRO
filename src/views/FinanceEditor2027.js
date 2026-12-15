@@ -158,10 +158,7 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     ),
     num(x.subtotal,v=>updateRow('intercompany',x.id,'subtotal',v),{placeholder:'Subtotal'}),
     date(x.realDate,v=>updateRow('intercompany',x.id,'realDate',v)),
-    h('label',{style:{fontSize:9.5,color:'var(--t2)',display:'flex',alignItems:'center',gap:4}},
-      h('input',{type:'checkbox',checked:x.eliminateInConsolidation!==false,onChange:e=>updateRow('intercompany',x.id,'eliminateInConsolidation',e.target.checked)}),
-      'Eliminar consolidado'
-    ),
+    h('div',{style:{fontSize:9.5,color:'var(--t2)',display:'flex',alignItems:'center'}},'✓ Eliminar en consolidado'),
     h('button',{onClick:()=>removeRow('intercompany',x.id),style:{color:'var(--red)'}},'×')
   )),
 
