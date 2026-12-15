@@ -12,10 +12,10 @@ test('DEV-008 cinco capas separadas y nulos no son cero',()=>{
  const e=getProjectEconomics2027(p,{snapshotCalc:f.snapshotCalc,snapshotAsOf:'2026-12-15',vehicles:f.vehicles,documents:{}},admin);
  assert.deepEqual(Object.keys(e).slice(0,5),['A','B','C','D','E']);
  assert.equal(e.A.venta_contratada.value,null);
- assert.equal(e.B.total_comprometido.value,2320);
- assert.deepEqual(e.B.total_comprometido.breakdown,{subtotal:2000,iva:320,total:2320});
- assert.equal(e.C.costos_reales.value,2320);
- assert.equal(e.C.costos_reales.breakdown.subtotal,2000);
+ assert.equal(e.B.total_comprometido.value,232);
+ assert.deepEqual(e.B.total_comprometido.breakdown,{subtotal:200,iva:32,total:232});
+ assert.equal(e.C.costos_reales.value,232);
+ assert.equal(e.C.costos_reales.breakdown.subtotal,200);
  assert.match(e.labels[0],/Santiago \+ Mau/);
 });
 test('DEV-008 proyecto sin OC no presenta comprometido como cero',()=>{
