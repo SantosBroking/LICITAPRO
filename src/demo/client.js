@@ -19,9 +19,42 @@ function freezeVersionRows(state){
 }
 function storageAvailable(){ return typeof localStorage !== 'undefined'; }
 
+function preserveValidationQuotes(fresh,stale){
+  const freshQuotes=fresh?.tables?.quotes_standalone||[];
+  const staleQuotes=stale?.tables?.quotes_standalone||[];
+  const fixtureIds=new Set(freshQuotes.map(q=>q?.id).filter(Boolean));
+  const preservedQuotes=staleQuotes.filter(q=>q?.id&&!fixtureIds.has(q.id)).map(clone);
+  fresh.tables.quotes_standalone=[...freshQuotes,...preservedQuotes];
+
+  const freshVersions=fresh?.tables?.quote_versions||[];
+  const fixtureQuoteUids=new Set(freshVersions.map(v=>v?.quoteUid).filter(Boolean));
+  const staleVersions=stale?.tables?.quote_versions||[];
+  const preservedVersions=staleVersions
+    .filter(v=>v?.quoteUid&&!fixtureQuoteUids.has(v.quoteUid))
+    .filter((v,i,arr)=>arr.findIndex(x=>x.quoteUid===v.quoteUid&&Number(x.number)===Number(v.number))===i)
+    .map(clone);
+  fresh.tables.quote_versions=[...freshVersions,...preservedVersions];
+
+  // Si una cotización independiente creada por Santiago ya estaba vinculada a
+  // un proyecto fixture, restaura esa misma cotización en el proyecto.
+  for(const q of preservedQuotes){
+    if(!q?.linkedProjectId||!q?.cotizacion)continue;
+    const row=(fresh.tables.projects||[]).find(r=>r?.id===q.linkedProjectId);
+    if(row?.data) row.data={...row.data,cotizacion:clone(q.cotizacion)};
+  }
+
+  fresh.meta={
+    ...(fresh.meta||{}),
+    preservedValidationQuotes:preservedQuotes.length,
+    preservedValidationVersions:preservedVersions.length,
+  };
+  return fresh;
+}
+
+
 export function normalizeDemoStateVersion(state){
   if(state?.version===DEMO_STATE_VERSION) return freezeVersionRows(state);
-  const fresh=createInitialDemoState();
+  const fresh=preserveValidationQuotes(createInitialDemoState(),state);
   const profileId=state?.meta?.activeProfileId;
   if(DEMO_PROFILES.some(p=>p.id===profileId)) fresh.meta.activeProfileId=profileId;
   fresh.meta={...(fresh.meta||{}),migratedFromVersion:state?.version??null};
