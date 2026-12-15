@@ -38,6 +38,7 @@ import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027
 import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
 import Dossier2027 from './Dossier2027.js';
+import Economics2027 from './Economics2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -946,6 +947,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     ),
     navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project,vehicles,user}),
     navigation2027 && projectSection2027==='expediente' && h(Dossier2027,{project,companies,user}),
+    navigation2027 && projectSection2027==='economia' && h(Economics2027,{project,vehicles:pVehicles,user}),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
     // (Información + Borrador + Actividad) -- mismo contenido, sin
