@@ -38,3 +38,18 @@ test('centro de abastecimiento calcula comprado/recibido/pendiente sin crear sol
  assert.equal(rows[0].purchased,2);assert.equal(rows[0].received,1);assert.equal(rows[0].pending,1);
  assert.match(PURCHASE_REQUEST_MODEL_STATUS,/no existe/);
 });
+
+
+test('correcciones no exponen recibido negativo y marcan incidencia si exceden lo recibido',()=>{
+ const p={id:'p',name:'Proyecto',company:'BROKING',ordenesCompra:[{id:'oc',folio:'OC-NEG',partidas:[{id:'l',cantidad:1}]}]};
+ const rs=[
+  {originProjectId:'p',originOcId:'oc',lines:[{qty:1}]},
+  {originProjectId:'p',originOcId:'oc',movementKind:'correction',correctsReceiptId:'r1',lines:[{qty:-1}]},
+  {originProjectId:'p',originOcId:'oc',movementKind:'correction',correctsReceiptId:'r2',lines:[{qty:-1}]},
+ ];
+ const row=supplyRows2027([p],[],rs)[0];
+ assert.equal(row.received,0);
+ assert.equal(row.receivedNet,-1);
+ assert.equal(row.pending,1);
+ assert.equal(row.incidents,1);
+});
