@@ -11,8 +11,10 @@ export function supplyRows2027(projects=[],standalone=[],receipts=[]){
  return [...projectRows,...standaloneRows].map(row=>{
    const rs=receipts.filter(r=>(row.source==='legacy_project'&&r.originProjectId===row.projectId&&r.originOcId===(row.oc.id||row.oc.folio))||(row.source==='standalone'&&r.standalonePurchaseOrderId===row.oc.id));
    const purchased=(row.oc.partidas||[]).reduce((s,l)=>s+(Number(l.cantidad)||0),0);
-   const received=rs.flatMap(r=>r.lines||[]).reduce((s,l)=>s+(Number(l.qty)||0),0);
-   return {...row,purchased,received,pending:Math.max(0,purchased-received),incidents:rs.flatMap(r=>r.lines||[]).filter(l=>l.incident).length};
+   const receivedNet=rs.flatMap(r=>r.lines||[]).reduce((s,l)=>s+(Number(l.qty)||0),0);
+   const received=Math.max(0,receivedNet);
+   const correctionOverrun=receivedNet<0?1:0;
+   return {...row,purchased,received,receivedNet,pending:Math.max(0,purchased-received),incidents:rs.flatMap(r=>r.lines||[]).filter(l=>l.incident).length+correctionOverrun};
  });
 }
 export function filterSupplyRows2027(rows=[],q='',filters={}){
