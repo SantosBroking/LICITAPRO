@@ -44,3 +44,15 @@ test('P03-06 monto real exige fecha real y viceversa',()=>{
 test('desglose nulo no se representa como cero',()=>{
  assert.equal(subtotalBreakdown2027(null),null);
 });
+
+
+test('techo es opcional y oferta se mantiene separada del adjudicado',()=>{
+ const x=financeTotals2027({
+  ceilingValue:null,
+  offerValue:{subtotal:900},
+  contractValue:{subtotal:850}
+ });
+ assert.equal(x.ceiling,null);
+ assert.deepEqual(x.offer,{subtotal:900,iva:144,total:1044});
+ assert.deepEqual(x.contract,{subtotal:850,iva:136,total:986});
+});
