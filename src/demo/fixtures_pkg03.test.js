@@ -97,7 +97,7 @@ test('14 Flujo conserva rótulo de proyección y defecto F08',()=>{
  assert.match(e.D.flujo.note,/Proyección/); assert.match(e.D.flujo.note,/F08/);
 });
 
-test('15 empleado: economía oculta, expediente sin categorías estratégicas y payload sin campos financieros prohibidos',async()=>{
+test('15 empleado: costos operativos de proveedor permitidos; finanzas estratégicas bloqueadas',async()=>{
  const f=economicsFixtureData2027();
  assert.equal(getProjectEconomics2027(f.projects[0],{snapshotCalc:f.snapshotCalc},employee),null);
  const d=buildProjectDossier2027({id:'p',docs:[{id:'f',name:'Factura',category:'Facturas',fileUrl:'demo://f'},{id:'b',name:'Bases',category:'Bases',fileUrl:'demo://b'}]},{requirements:[]},employee);
@@ -105,9 +105,13 @@ test('15 empleado: economía oculta, expediente sin categorías estratégicas y 
  assert.deepEqual(ids,['b']);
  resetDemoData(); setDemoProfile('demo-eduardo');
  const response=await handleDemoApiRequest('/api/get-workspace-data');
- const payload=JSON.stringify((await response.json()).data);
- for(const forbidden of ['precioUnit','precioTotal','facturaGobierno','facturaIntermedia','utilBruta','margen','project_financials']){
-   assert.equal(payload.includes('\"'+forbidden+'\"'),false,'payload empleado contiene '+forbidden);
+ const data=(await response.json()).data;
+ const payload=JSON.stringify(data);
+ // Decisión Santiago A: costo de proveedor/origen sigue siendo operativo para empleado.
+ assert.ok(data.vehicles.some(v=>Object.prototype.hasOwnProperty.call(v,'precioTotal')||Object.prototype.hasOwnProperty.call(v,'facturaAgencia')));
+ // Finanzas estratégicas permanecen fuera del payload.
+ for(const forbidden of ['facturaGobierno','facturaIntermedia','utilBruta','utilNeta','margen','margenNeto','project_financials','flujo']){
+   assert.equal(payload.includes('\"'+forbidden+'\"'),false,'payload empleado contiene campo estratégico '+forbidden);
  }
 });
 
