@@ -32,13 +32,27 @@ test('wrapper de impresión sigue usando builder y openPrint',()=>{
   assert.match(src,/export async function printCotizacionCliente\(args\)[\s\S]*buildCotizacionClienteHTML\(args\)[\s\S]*openPrint\(built\.html, built\.nombreArchivo\)/);
 });
 
-test('preflight de emisión existe antes de generar PDF y conserva biblioteca/condiciones',()=>{
-  const src=fs.readFileSync(new URL('../views/QuoteWorkspace2027.js',import.meta.url),'utf8');
+test('preflight compartido conserva destino biblioteca y condiciones',()=>{
+  const src=fs.readFileSync(new URL('../views/QuoteEmissionPreflight2027.js',import.meta.url),'utf8');
   assert.match(src,/Antes de generar la cotización/);
-  assert.match(src,/EmissionPreflightModal/);
-  assert.match(src,/setEmissionOpen\(true\)/);
   assert.match(src,/dependenciaCotizacion/);
   assert.match(src,/condicionesGuardadas/);
   assert.match(src,/condicionesLista/);
   assert.match(src,/Generar cotización/);
+});
+
+test('cotización independiente abre preflight antes del PDF',()=>{
+  const src=fs.readFileSync(new URL('../views/QuoteWorkspace2027.js',import.meta.url),'utf8');
+  assert.match(src,/QuoteEmissionPreflight2027/);
+  assert.match(src,/setEmissionOpen\(true\)/);
+  assert.match(src,/confirmEmission/);
+});
+
+test('proyecto existente abre el mismo preflight y no imprime directo desde el botón cliente',()=>{
+  const src=fs.readFileSync(new URL('../views/Projects.js',import.meta.url),'utf8');
+  assert.match(src,/QuoteEmissionPreflight2027/);
+  assert.match(src,/setShowQuoteEmission\(true\)/);
+  assert.match(src,/confirmQuoteEmission/);
+  assert.match(src,/📄 Cotización cliente/);
+  assert.doesNotMatch(src,/onClick:async \(\)=>\{ const c=cotRef\.current; const cc=calcCotizacion\(c\); await printCotizacionCliente/);
 });
