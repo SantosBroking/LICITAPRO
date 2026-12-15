@@ -8,7 +8,7 @@ import { applyInventoryFixtures2027 } from './fixtures_inventory2027.js';
 import { applySupplyFixtures2027 } from './fixtures_supply2027.js';
 
 export const DEMO_WORKSPACE_ID='demo-workspace-lp2027';
-export const DEMO_STATE_VERSION=9;
+export const DEMO_STATE_VERSION=10;
 const DAY=86400000;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const isoDay=offset=>new Date(Date.now()+offset*DAY).toISOString().slice(0,10);
