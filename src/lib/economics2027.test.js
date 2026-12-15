@@ -108,3 +108,42 @@ test('editor muestra precio de oferta de cotización como solo lectura cuando ex
  assert.match(src,/readOnly:true/);
  assert.match(src,/se actualiza automáticamente al cambiar partidas\/equipo\/servicios/);
 });
+
+
+test('economía avanzada calcula utilidad real margen y ROIC con reglas aprobadas',()=>{
+ const p={
+  id:'advanced-real',cotizacion:{},status:'contrato',
+  ordenesCompra:[{folio:'OC-1',partidas:[{cantidad:1,precioUnit:1000}]}],
+  finance2027:{
+   cashEvents:[
+    {id:'p1',type:'pago',realSubtotal:2000,realDate:'2027-01-01'},
+    {id:'c1',type:'cobro',realSubtotal:1500,realDate:'2027-01-11'}
+   ],
+   indirectCosts:[{id:'d1',subtotal:100}],
+   returnEvents:[{id:'r1',subtotal:200,effectiveDate:'2027-01-04'}],
+   bondEvents:[{id:'b1',subtotal:50,issuedDate:'2027-01-05'}],
+   intercompany:[
+    {id:'ic1',direction:'cost',subtotal:40,realDate:'2027-01-06'},
+    {id:'ic2',direction:'income',subtotal:100,realDate:'2027-01-07'}
+   ],
+   funding:[{id:'f1',fundingSource:'Fuente real',principal:500,financialCostReal:20}],
+   inventoryHistoricalCost:100,
+   inventoryAssignedDate:'2027-01-01',
+   otherDisbursements:[{id:'o1',subtotal:50,realDate:'2027-01-02'}]
+  }
+ };
+ const e=getProjectEconomics2027(p,{},admin);
+ assert.equal(e.C.costo_facturero.value,8);
+ assert.equal(e.C.utilidad_real.value,182);
+ assert.equal(e.C.margen_actualizado.value,182/1600);
+ assert.equal(e.E.capital.value,650);
+ assert.equal(e.E.rentabilidad_capital.value,182/650);
+ assert.ok(e.E.rentabilidad_capital_anualizada.value>3);
+ assert.match(e.C.intercompany_costo.note,/elimina en consolidado/);
+});
+
+test('intercompañía siempre queda marcada para eliminación en consolidado',async()=>{
+ const {normalizeFinance2027}=await import('./finance_model2027.js');
+ const f=normalizeFinance2027({intercompany:[{id:'x',direction:'cost',subtotal:1,eliminateInConsolidation:false}]});
+ assert.equal(f.intercompany[0].eliminateInConsolidation,true);
+});
