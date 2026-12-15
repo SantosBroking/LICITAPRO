@@ -39,6 +39,7 @@ import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
 import Dossier2027 from './Dossier2027.js';
 import Economics2027 from './Economics2027.js';
+import QuoteEmissionPreflight2027 from './QuoteEmissionPreflight2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -546,6 +547,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
+  const [showQuoteEmission,setShowQuoteEmission]=useState(false);
   // Fase 3I-1b -- aviso de "Exportar expediente". El botón existe desde
   // ahora en el Centro de Control (no es un botón muerto: siempre lleva a
   // Expediente), pero la exportación real (ZIP/paquete bancario) queda
@@ -672,6 +674,22 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   };
   const cotRef = useRef(project.cotizacion||{});
   cotRef.current = project.cotizacion || {};
+  const confirmQuoteEmission=async emission=>{
+    const current=cotRef.current||project.cotizacion||{};
+    const nextCot={...current,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
+    cotRef.current=nextCot;
+    updProject({...project,cotizacion:nextCot});
+    setShowQuoteEmission(false);
+    const cc=calcCotizacion(nextCot);
+    const emissionProject={
+      ...project,
+      dependencia:nextCot.dependenciaCotizacion||project.dependencia,
+      nivelGobierno:nextCot.nivelGobiernoCotizacion||project.nivelGobierno,
+      municipio:nextCot.municipio||project.municipio,
+      cotizacion:nextCot,
+    };
+    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:company});
+  };
   const pVehicles  = vehicles.filter(v=>v.projectId===project.id);
   const alerts = [];
   [['Aclaraciones',project.fechaAclaraciones],['Propuesta',project.fechaPropuesta],['Fallo',project.fechaFallo],['Contrato',project.fechaContrato]]
@@ -766,6 +784,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   });
 
   return h('div', null,
+    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
     // Breadcrumb
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
       h('span', { onClick:()=>onNav('projects'), style:{ fontSize:12, color:'var(--blue)', cursor:'pointer' } }, 'Proyectos'),
@@ -1067,7 +1086,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     tab==='cotizacion' && isAdmin && h('div', null,
       h('div', { style:{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap', paddingBottom:14, borderBottom:'.5px solid var(--b3)' } },
         h('div', { style:{ fontSize:11, color:'var(--t2)', alignSelf:'center', marginRight:4 } }, 'Exportar PDF:'),
-        h('button', { onClick:async ()=>{ const c=cotRef.current; const cc=calcCotizacion(c); await printCotizacionCliente({project,cot:c,calc:cc,config:window._lpConfig,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--blue)44', color:'var(--blue)', background:'#3b6cf408' } }, '📄 Cotización cliente'),
+        h('button', { onClick:()=>setShowQuoteEmission(true), style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--blue)44', color:'var(--blue)', background:'#3b6cf408' } }, '📄 Cotización cliente'),
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenRetornos({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--amber)44', color:'var(--amber)', background:'#d9770608' } }, '📋 Resumen retornos'),
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenInterno({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--t3)44', color:'var(--t2)' } }, '🔒 Corrida financiera interna'),
         h('button', { onClick:()=>setShowOC(true), style:{ fontSize:11, padding:'5px 12px', border:'.5px solid #1D9E7544', color:'#1D9E75', background:'#1D9E7508' } }, '🛒 Orden de compra'),
