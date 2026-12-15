@@ -1,6 +1,6 @@
 # CUESTIONARIO FINANCIERO — LP-2027-PKG-03 / DEV-008
 
-Estado: **P03-06 EN RESOLUCIÓN — BLOQUE 1 (1–4) RESPONDIDO POR SANTIAGO; PENDIENTE RESTO Y VALIDACIÓN DE MAU DONDE APLIQUE**.
+Estado: **P03-06 — 21 DECISIONES RESPONDIDAS POR SANTIAGO. PENDIENTE VALIDACIÓN DE MAU EN CRITERIOS FINANCIEROS QUE REQUIERAN SEGUNDA APROBACIÓN ANTES DE CAMBIAR FÓRMULAS/PRODUCTION.**
 
 Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o descartará una decisión de modelado; mientras tanto, las capas C, D y E permanecen "No disponible" cuando dependen del criterio.
 
@@ -111,9 +111,10 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
     - estatus.  
     Consecuencia: la capa D se diseñará con captura operativa directa en LicitaPro y separación explícita entre proyección y tesorería real.
 
-20. **`project_financials`.** Producción tiene 30 filas; el diagnóstico de código no encontró lector funcional.  
-    Opciones: deprecar / migrar / reutilizar como fuente.  
-    Consecuencia: define si se conserva o retira en una fase productiva posterior; DEV-008 no la usa hoy.
+20. **`project_financials`.**  
+    **DECISIÓN SANTIAGO: B — MIGRAR.** La tabla existente no se adopta como fuente maestra automática. Primero se revisa su contenido útil, se migra a la nueva estructura financiera aprobada y después queda como legado/histórico según corresponda.  
+    Restricción: no borrar ni alterar datos productivos durante la fase de preparación; cualquier migración productiva requerirá autorización separada.  
+    Consecuencia: la siguiente fase deberá definir mapeo, compatibilidad y estrategia de migración segura.
 
 ## Seguridad
 
@@ -124,10 +125,13 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Regla de cierre
 
-Hasta que Santiago y Mau respondan:
-- venta contratada = No disponible;
-- costos reales = No disponible;
-- margen actualizado = No disponible;
-- cobranza/pagos reales = No disponible salvo evidencia documental sin reconocimiento económico;
-- capital/financiamiento/rentabilidad = No disponible;
-- Flujo = solo **"Proyección — no es tesorería real — defecto F08 conocido"**.
+**SANTIAGO: 21/21 DECISIONES RESPONDIDAS.**
+
+Antes de implementación productiva:
+- Mau debe validar los criterios financieros que requieran segunda aprobación.
+- No cambiar fórmulas, IVA productivo, F08 productivo ni migrar `project_financials` sin paquete técnico + QA + autorización.
+- Production permanece intacta.
+- Preview puede usarse para implementación y validación técnica de las decisiones aprobadas.
+
+Estado de decisión:
+**P03-06 — CERRADO POR SANTIAGO / PENDIENTE VALIDACIÓN DE MAU PARA IMPLEMENTACIÓN FINANCIERA PRODUCTIVA.**
