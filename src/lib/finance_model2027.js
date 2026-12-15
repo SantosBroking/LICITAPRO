@@ -1,0 +1,93 @@
+// P03-06 — modelo financiero estructurado Preview-only dentro de project.finance2027.
+// No crea tablas remotas ni escribe project_financials.
+import {moneyBreakdownFromSubtotal,IVA_RATE_2027} from './financial_rules2027.js';
+
+const n=v=>v===null||v===undefined||v===''?0:Number(v)||0;
+const nullable=v=>v===null||v===undefined||v===''?null:Number(v);
+const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+
+export function emptyFinance2027(){
+ return {
+  version:1,
+  contractValue:null,
+  cashEvents:[],
+  indirectCosts:[],
+  funding:[],
+  inventoryHistoricalCost:null,
+  otherDisbursements:[],
+  intercompany:[],
+ };
+}
+
+export function normalizeFinance2027(value={}){
+ const f={...emptyFinance2027(),...(value||{})};
+ return {
+  ...f,
+  cashEvents:Array.isArray(f.cashEvents)?f.cashEvents:[],
+  indirectCosts:Array.isArray(f.indirectCosts)?f.indirectCosts:[],
+  funding:Array.isArray(f.funding)?f.funding:[],
+  otherDisbursements:Array.isArray(f.otherDisbursements)?f.otherDisbursements:[],
+  intercompany:Array.isArray(f.intercompany)?f.intercompany:[],
+ };
+}
+
+export function makeCashEvent2027(type='cobro'){
+ return {id:uid('cash'),type:type==='pago'?'pago':'cobro',counterparty:'',estimatedSubtotal:null,estimatedDate:'',realSubtotal:null,realDate:'',status:'estimado',documentRef:'',note:''};
+}
+export function makeIndirectCost2027(){
+ return {id:uid('indirect'),concept:'',subtotal:null,assignedAt:'',evidenceRef:'',note:''};
+}
+export function makeFunding2027(){
+ return {id:uid('funding'),fundingSource:'',principal:null,rateOrCost:null,startDate:'',endDate:'',financialCostReal:null,note:''};
+}
+export function makeOtherDisbursement2027(){
+ return {id:uid('other'),concept:'',subtotal:null,realDate:'',note:''};
+}
+
+export function subtotalBreakdown2027(subtotal){
+ if(nullable(subtotal)===null)return null;
+ return moneyBreakdownFromSubtotal(Number(subtotal),IVA_RATE_2027);
+}
+
+export function financeTotals2027(finance={}){
+ const f=normalizeFinance2027(finance);
+ const contract=f.contractValue&&nullable(f.contractValue.subtotal)!==null
+  ? subtotalBreakdown2027(f.contractValue.subtotal):null;
+ const sum=(rows,key)=>rows.reduce((s,r)=>s+n(r?.[key]),0);
+ const estimatedCollections=sum(f.cashEvents.filter(x=>x.type==='cobro'),'estimatedSubtotal');
+ const realCollections=sum(f.cashEvents.filter(x=>x.type==='cobro'&&x.realDate),'realSubtotal');
+ const estimatedPayments=sum(f.cashEvents.filter(x=>x.type==='pago'),'estimatedSubtotal');
+ const realPayments=sum(f.cashEvents.filter(x=>x.type==='pago'&&x.realDate),'realSubtotal');
+ const indirectSubtotal=sum(f.indirectCosts,'subtotal');
+ const inventorySubtotal=n(f.inventoryHistoricalCost);
+ const otherSubtotal=sum(f.otherDisbursements,'subtotal');
+ const financialCostReal=sum(f.funding,'financialCostReal');
+ const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
+ return {
+  contract,
+  estimatedCollections:subtotalBreakdown2027(estimatedCollections),
+  realCollections:subtotalBreakdown2027(realCollections),
+  estimatedPayments:subtotalBreakdown2027(estimatedPayments),
+  realPayments:subtotalBreakdown2027(realPayments),
+  indirectCosts:subtotalBreakdown2027(indirectSubtotal),
+  inventoryHistoricalCost:subtotalBreakdown2027(inventorySubtotal),
+  otherDisbursements:subtotalBreakdown2027(otherSubtotal),
+  financialCostReal,
+  capitalInvestedSubtotal,
+  accountsReceivableSubtotal:contract?Math.max(0,contract.subtotal-realCollections):null,
+  accountsPayableSubtotal:Math.max(0,estimatedPayments-realPayments),
+ };
+}
+
+export function validateFinance2027(finance={}){
+ const f=normalizeFinance2027(finance),issues=[];
+ for(const e of f.cashEvents){
+  if(!['cobro','pago'].includes(e.type))issues.push('Evento de caja con tipo inválido');
+  if(e.realSubtotal!==null&&e.realSubtotal!==''&&!e.realDate)issues.push('Monto real sin fecha real');
+  if(e.realDate&&(e.realSubtotal===null||e.realSubtotal===''))issues.push('Fecha real sin monto real');
+ }
+ for(const x of f.funding){
+  if(n(x.financialCostReal)>0&&!x.fundingSource)issues.push('Costo financiero real sin fuente de fondeo');
+ }
+ return {ok:issues.length===0,issues};
+}
