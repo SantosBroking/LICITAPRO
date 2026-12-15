@@ -82,17 +82,18 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Inventario, indirectos e intercompañía
 
-15. **Inventario comprado antes del proyecto.** Fuente actual: PKG-02 distingue inventario y asignación.  
-    Opciones de costo al proyecto: histórico / reposición / histórico + carga financiera.  
-    Consecuencia: define costo real C de unidades preexistentes.
+15. **Inventario comprado antes del proyecto.**  
+    **DECISIÓN SANTIAGO: A — COSTO HISTÓRICO REAL DE COMPRA.**  
+    Consecuencia: cuando una unidad preexistente se asigne a un proyecto, la capa C tomará su costo histórico real; no se revaloriza a reposición ni se añade automáticamente carga financiera.
 
-16. **Gastos indirectos.** Fuente actual: no existe estructura.  
-    ¿Se asignan? Definir criterio: no asignar / por proyecto / por ventas / horas / otro.  
-    Consecuencia: define si entran a C.
+16. **Gastos indirectos.**  
+    **DECISIÓN SANTIAGO: ASIGNACIÓN MANUAL POR PROYECTO.** Cada proyecto podrá llevar un monto de gastos indirectos capturado explícitamente; no se usa reparto automático por ventas, horas ni porcentaje fijo.  
+    Consecuencia: la capa C incluirá solo el gasto indirecto manualmente asignado y trazable a ese proyecto.
 
-17. **Intercompañía.** Fuente actual: PKG-02 solo marca "requiere operación intercompañía formal"; no transfiere propiedad.  
-    Definir precio de transferencia, documento y eliminación en consolidado.  
-    Consecuencia: determina tratamiento B/C y consolidado; hasta entonces solo marca.
+17. **Intercompañía.**  
+    **DECISIÓN SANTIAGO: C — DEPENDE DEL CASO Y DEBE CAPTURARSE EXPLÍCITAMENTE.** No se presume costo ni precio de transferencia estándar.  
+    **Subdecisión pendiente:** confirmar si las operaciones intercompañía se eliminan en consolidación de grupo para evitar doble conteo.  
+    Consecuencia: B/C deberán registrar explícitamente el criterio aplicado a cada operación; el tratamiento consolidado queda pendiente de esa confirmación.
 
 ## Utilidad y flujo
 
