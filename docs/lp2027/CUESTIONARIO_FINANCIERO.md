@@ -1,26 +1,28 @@
 # CUESTIONARIO FINANCIERO — LP-2027-PKG-03 / DEV-008
 
-Estado: **P03-06 PENDIENTE DE RESPUESTA DE SANTIAGO Y MAU**.
+Estado: **P03-06 EN RESOLUCIÓN — BLOQUE 1 (1–4) RESPONDIDO POR SANTIAGO; PENDIENTE RESTO Y VALIDACIÓN DE MAU DONDE APLIQUE**.
 
 Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o descartará una decisión de modelado; mientras tanto, las capas C, D y E permanecen "No disponible" cuando dependen del criterio.
 
 ## Ingresos y costos
 
-1. **Reconocimiento del ingreso.** Fuente actual: oferta en `quote_versions2027.snapshot.calc`; facturación en `vehicle.facturaGobierno`; estado de entrega/cobro sin monto.  
-   Opciones: contrato / entrega con acta / factura al cliente / cobro.  
-   Consecuencia: define desde qué evento la capa C puede reconocer ingreso; no altera la oferta presupuestada A.
+1. **Reconocimiento del ingreso.**  
+   **DECISIÓN SANTIAGO: D — COBRO.** El ingreso real se reconoce cuando existe cobro real. Contrato, entrega y factura son hitos/evidencia, pero no reconocimiento del ingreso real.  
+   Consecuencia: capa C/D deberá distinguir facturación de ingreso reconocido; mientras no exista registro de monto/fecha de cobro, el ingreso real permanece No disponible.
 
-2. **Reconocimiento del costo.** Fuente actual: OC `ordenesCompra[].partidas`, recepción Preview PKG-02, `facturaAgencia/facturaEquipo`; no existe pago real.  
-   Opciones: OC / recepción / factura proveedor / pago.  
-   Consecuencia: define qué evento alimentará costo real C; OC seguirá siendo compromiso B.
+2. **Reconocimiento del costo.**  
+   **DECISIÓN SANTIAGO: A — ORDEN DE COMPRA.** El costo se reconoce desde la OC.  
+   Consecuencia: la OC deja de ser solo referencia de compromiso para la lectura económica y pasa a ser el evento de reconocimiento del costo según criterio de negocio. Debe mantenerse separado del pago real y de la recepción física.
 
-3. **Importe contratado.** Fuente actual: no existe; solo oferta presentada/autorizada.  
-   Opciones: capturarlo desde contrato / captura manual validada / mantener no disponible. Indicar quién captura y valida.  
-   Consecuencia: habilita "Venta contratada"; hasta entonces permanece null.
+3. **Importe contratado.**  
+   **DECISIÓN SANTIAGO: B — CAPTURA MANUAL VALIDADA.**  
+   Responsable: la persona que cargue el proyecto; usuarios autorizados mencionados: **Mau, Santiago, Thiago o Eduardo**. La misma persona que carga el proyecto valida el importe capturado.  
+   Consecuencia: habilita "Venta contratada" cuando exista captura explícita y validada; nunca se infiere desde la oferta.
 
-4. **Margen actualizado.** Fuente actual: margen proyectado de `calcCotizacion`; no hay criterio real aprobado.  
-   Opciones: presupuestado vs comprometido / presupuestado vs real / ambos; indicar base de IVA.  
-   Consecuencia: habilita comparación explícita sin mezclar bases.
+4. **Margen actualizado.**  
+   **DECISIÓN SANTIAGO: B — PRESUPUESTADO VS REAL.**  
+   Presentación requerida: cada cifra económica relevante debe mostrar **Subtotal + IVA + Total**, evitando una cifra agregada sin desglose.  
+   Consecuencia: el margen actualizado comparará presupuesto contra real una vez que las reglas de IVA/base económica queden cerradas en las decisiones 5–7.
 
 ## IVA
 
