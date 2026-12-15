@@ -8,7 +8,9 @@ const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8
 
 export function emptyFinance2027(){
  return {
-  version:1,
+  version:2,
+  ceilingValue:null,
+  offerValue:null,
   contractValue:null,
   cashEvents:[],
   indirectCosts:[],
@@ -51,6 +53,10 @@ export function subtotalBreakdown2027(subtotal){
 
 export function financeTotals2027(finance={}){
  const f=normalizeFinance2027(finance);
+ const ceiling=f.ceilingValue&&nullable(f.ceilingValue.subtotal)!==null
+  ? subtotalBreakdown2027(f.ceilingValue.subtotal):null;
+ const offer=f.offerValue&&nullable(f.offerValue.subtotal)!==null
+  ? subtotalBreakdown2027(f.offerValue.subtotal):null;
  const contract=f.contractValue&&nullable(f.contractValue.subtotal)!==null
   ? subtotalBreakdown2027(f.contractValue.subtotal):null;
  const sum=(rows,key)=>rows.reduce((s,r)=>s+n(r?.[key]),0);
@@ -64,6 +70,8 @@ export function financeTotals2027(finance={}){
  const financialCostReal=sum(f.funding,'financialCostReal');
  const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
  return {
+  ceiling,
+  offer,
   contract,
   estimatedCollections:subtotalBreakdown2027(estimatedCollections),
   realCollections:subtotalBreakdown2027(realCollections),
