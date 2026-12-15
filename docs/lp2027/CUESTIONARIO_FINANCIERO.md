@@ -97,13 +97,19 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Utilidad y flujo
 
-18. **Vista principal.** ¿Primero utilidad económica o flujo de efectivo? ¿Siempre separados?  
-    Fuente actual: DEV-008 los mantiene en capas distintas.  
-    Consecuencia: solo cambia prioridad de presentación, no fórmulas.
+18. **Vista principal.**  
+    **DECISIÓN SANTIAGO: C — UTILIDAD ECONÓMICA Y FLUJO SIEMPRE SEPARADOS.** Prioridad de presentación: utilidad económica primero; flujo de efectivo después.  
+    Consecuencia: la UI mantendrá ambas lecturas visibles pero nunca mezcladas en una sola métrica.
 
-19. **Pagos y cobros reales.** Fuente actual: no existen montos/fechas estructurados de pago/cobro; `Cobrada` es solo estado.  
-    Opciones: captura en LicitaPro / integración desde sistema externo (indicar cuál).  
-    Consecuencia: define arquitectura futura de D.
+19. **Pagos y cobros reales.**  
+    **DECISIÓN SANTIAGO: A — CAPTURA EN LICITAPRO.**  
+    Requisito adicional: normalmente existen **fechas estimadas de cobro y pago**, por lo que el modelo deberá distinguir al menos:
+    - fecha estimada;
+    - fecha real;
+    - monto estimado;
+    - monto real;
+    - estatus.  
+    Consecuencia: la capa D se diseñará con captura operativa directa en LicitaPro y separación explícita entre proyección y tesorería real.
 
 20. **`project_financials`.** Producción tiene 30 filas; el diagnóstico de código no encontró lector funcional.  
     Opciones: deprecar / migrar / reutilizar como fuente.  
@@ -111,9 +117,10 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Seguridad
 
-21. **Lectores de Economía.** Fuente actual: permisos financieros estratégicos son admin-only; el empleado recibe `null` de la nueva capa.  
-    ¿Se mantiene solo admin? ¿Mau necesita lectura financiera diferenciada de escritura?  
-    Consecuencia: cualquier rol o permiso nuevo requerirá autorización explícita; PKG-03 no amplía permisos.
+21. **Lectores de Economía.**  
+    **DECISIÓN SANTIAGO: B — MAU CON ACCESO FINANCIERO DIFERENCIADO MEDIANTE PERMISOS.**  
+    Requisito: separar explícitamente permisos de **lectura** y **escritura** de Economía, sin ampliar acceso financiero estratégico al resto de empleados por defecto.  
+    Consecuencia: la siguiente implementación deberá introducir control granular de permisos para Economía; cualquier usuario adicional requerirá asignación explícita.
 
 ## Regla de cierre
 
