@@ -65,17 +65,20 @@ Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o desca
 
 ## Financiamiento y capital
 
-12. **Costo de capital.** Fuente actual: no existe.  
-    ¿Se imputa a proyectos? Definir tasa, responsable y fecha de inicio.  
-    Consecuencia: habilita E; sin decisión permanece no disponible.
+12. **Costo de capital.**  
+    **DECISIÓN SANTIAGO: SÍ, CUANDO EL PROYECTO USE FONDEO.** El costo financiero se toma del **costo real de la fuente de fondeo utilizada** para ese proyecto; no se usa una tasa genérica única.  
+    Consecuencia: la capa E podrá reconocer costo financiero cuando exista una fuente de fondeo identificada con su costo/tasa y periodo aplicable.
 
-13. **Capital invertido.** Fuente actual: no existe consolidación aprobada.  
-    Opciones: pagos menos cobros acumulados / inventario asignado al costo / otra.  
-    Consecuencia: define la métrica capital.
+13. **Capital invertido.**  
+    **DECISIÓN SANTIAGO: C — AMBOS COMPONENTES CONSOLIDADOS.** Incluir pagos realizados menos cobros recibidos **más** inventario asignado al costo y otros desembolsos reales.  
+    Presentación: mantener el desglose por componente y mostrar también el total consolidado.  
+    Consecuencia: define la métrica de capital invertido del proyecto sin perder trazabilidad de su composición.
 
-14. **Rentabilidad sobre capital invertido.** Fuente actual: no existe.  
-    Definir fórmula y periodo.  
-    Consecuencia: habilita rentabilidad de E; no se calcula antes.
+14. **Rentabilidad sobre capital invertido.**  
+    **DECISIÓN SANTIAGO: C — AMBAS.** Mostrar:
+    - utilidad real / capital invertido;
+    - utilidad real anualizada / capital promedio invertido.  
+    Consecuencia: la capa E deberá presentar retorno absoluto sobre capital y eficiencia temporal por separado.
 
 ## Inventario, indirectos e intercompañía
 
