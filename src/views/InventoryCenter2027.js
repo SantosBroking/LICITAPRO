@@ -5,7 +5,7 @@ import VehicleCard2027 from './VehicleCard2027.js';
 import {
  loadInventoryPreview2027,saveInventoryPreview2027,activeCommitmentForVehicle2027,effectiveProjectId2027,
  eligibleProjectsForVehicle2027,projectLabel2027,projectSociety2027,
- reserveVehiclePreview2027,assignVehiclePreview2027,moveVehiclePreview2027
+ reserveVehiclePreview2027,assignVehiclePreview2027,moveVehiclePreview2027,mergeDemoReceiptVehicles2027
 } from '../lib/inventory_preview_store2027.js';
 
 const btn={minHeight:44,padding:'8px 12px'};
@@ -60,7 +60,8 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
  const sync=next=>{setMovements(next.movements);setReservations(next.reservations);return next;};
  const projectById=new Map(projects.map(p=>[p.id,p]));
  const societyOf=v=>projectSociety2027(projectById.get(effectiveProjectId2027(state,v)))||'BROKING';
- const inv=buildInventory2027({vehicles:vehicles.map(v=>costSafe(v,user)),stockItems:fixture.stockItems.map(x=>costSafe(x,user)),movements,reservations,projects});
+ const visibleVehicles=mergeDemoReceiptVehicles2027(vehicles);
+ const inv=buildInventory2027({vehicles:visibleVehicles.map(v=>costSafe(v,user)),stockItems:fixture.stockItems.map(x=>costSafe(x,user)),movements,reservations,projects});
  const filtered=inv.vehicles.filter(v=>(!sociedad||societyOf(v)===sociedad)&&(!availability||v.availability===availability)&&(!query||[v.vin,v.marca,v.modelo,v.project,v.location].join(' ').toLowerCase().includes(query.toLowerCase())));
  const stock=inv.stockItems.filter(x=>(!sociedad||x.sociedad===sociedad)&&(!query||[x.catalogId,x.description].join(' ').toLowerCase().includes(query.toLowerCase())));
  const execute=(kind,v,target)=>{
