@@ -2,7 +2,7 @@
 
 ## Estado
 
-**LP-2027-DEV-008 COMPLETADA EN PREVIEW — DECISIÓN A ADOPTADA: COSTOS DE PROVEEDOR/ORIGEN SIGUEN OPERATIVOS PARA EMPLEADO; FINANZAS ESTRATÉGICAS PERMANECEN RESTRINGIDAS — DF-004 INTACTO — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
+**LP-2027-DEV-008 COMPLETADA EN PREVIEW — 21/21 DECISIONES P03-06 VALIDADAS POR SANTIAGO + MAU — P03-07 F08/IVA IMPLEMENTADO EN PREVIEW — FINANZAS ESTRATÉGICAS RESTRINGIDAS — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
 
 ## A. Diagnóstico financiero — 18 fuentes
 
@@ -41,7 +41,7 @@ No se descargó contenido de esas filas.
 
 ### F08 confirmado
 
-`Flujo.js` lee `r.monto` / `f.monto` y multiplica por 1.16, mientras retornos/fianzas se manejan como `{base, valor}`. DEV-008 **no lo corrige**; solo lo rotula.
+`Flujo.js` originalmente leía `r.monto` / `f.monto` y multiplicaba por 1.16, mientras retornos/fianzas se manejan como `{base, valor}`. Tras la validación expresa de Santiago + Mau, **F08 fue corregido en Preview** para consumir los totales resueltos por `calcCotizacion` y eliminar el `monto × 1.16` fijo. Production no fue modificada.
 
 ## B. Implementación
 
@@ -51,26 +51,30 @@ No se descargó contenido de esas filas.
 - `src/views/Economics2027.js`
 - `src/demo/fixtures_economics2027.js`
 - `src/lib/economics2027.test.js`
+- `src/lib/financial_rules2027.js`
+- `src/lib/financial_rules2027.test.js`
 - `docs/lp2027/CUESTIONARIO_FINANCIERO.md`
+- `docs/lp2027/P03_06_ESPECIFICACION_TECNICA.md`
+- `docs/lp2027/P03_06_VALIDACION_MAU.md`
 
 ### Cinco capas
 
 A. Presupuestada: usa únicamente calc/snapshot existentes.  
-B. Comprometida: muestra OC línea por línea; no totaliza mientras la base IVA no esté validada.  
-C. Real: evidencia documental; costo real y margen actualizado quedan No disponible.  
-D. Tesorería: pagos/cobros reales No disponible; Flujo solo aparece como proyección con rótulo F08.  
-E. Capital/financiamiento: No disponible.
+B. Comprometida: `precioUnit` de OC se interpreta **sin IVA** y se presenta Subtotal + IVA + Total con regla centralizada.  
+C. Real: el costo se reconoce desde la OC conforme a P03-06; el margen actualizado sigue No disponible hasta existir ingreso real reconocido por cobro.  
+D. Tesorería: pagos/cobros reales siguen No disponible mientras no exista captura estructurada; Flujo permanece explícitamente como **proyección**, con F08 corregido en Preview.  
+E. Capital/financiamiento: las reglas quedaron aprobadas, pero la persistencia/captura estructurada definitiva no forma parte del cierre original de DEV-008.
 
 `null` nunca se transforma a 0.
 
 ### Superficie Economía
 
-- Restringida a admin, igual que la información financiera estratégica actual.
+- La información financiera estratégica permanece cerrada por defecto; se incorporó soporte de permiso explícito `economics_read` / `economics_write` sin abrirla al empleado general.
 - Encabezado de cifras ejecutivas con valor o “No disponible — motivo”.
 - Fuente/fecha cuando existe.
 - Detalle A–E.
-- Rótulos obligatorios: “Modelo económico pendiente de validación (DF-004)” y “Proyección ≠ tesorería”.
-- BillingTab y Flujo siguen alojados debajo, sin modificación.
+- Rótulos actualizados tras validación: “Modelo económico validado Santiago + Mau (P03-06)” y “Utilidad económica ≠ flujo de efectivo”.
+- BillingTab permanece sin modificación. `Flujo.js` solo cambió en el defecto F08 expresamente autorizado, sin tocar `calc.js`, PDFs ni `commercial_breakdown.js`.
 
 ## C. Seguridad / payload — DECISIÓN A CERRADA
 
@@ -86,20 +90,22 @@ Santiago decidió **A**:
 
 ## D. Cuestionario
 
-Las 21 decisiones fueron entregadas en `docs/lp2027/CUESTIONARIO_FINANCIERO.md` durante el paso 3. P03-06 permanece pendiente de Santiago y Mau.
+Las 21 decisiones fueron entregadas en `docs/lp2027/CUESTIONARIO_FINANCIERO.md` durante el paso 3 y posteriormente quedaron **21/21 respondidas por Santiago y validadas por Mau**.
 
-Hasta su respuesta: venta contratada, costos reales, margen actualizado, cobros/pagos reales, capital, financiamiento y rentabilidad permanecen No disponible.
+La especificación técnica derivada está en `docs/lp2027/P03_06_ESPECIFICACION_TECNICA.md`. Las reglas aprobadas se materializan solo donde existe fuente suficiente; lo que aún carece de captura estructurada real permanece `No disponible` y no se inventa.
 
 ## E. Pruebas
 
-Escenarios 10–17 cubren cinco capas, proyecto sin OC, base IVA no verificada, “cobrado” sin monto, F08 rotulado, empleado, legacy e iPhone.
+Escenarios 10–17 cubren cinco capas, proyecto sin OC, OC con `precioUnit` sin IVA y desglose, “cobrado” sin monto, F08 corregido/rotulado como proyección, empleado, legacy e iPhone.
 
-No se modificaron `calc.js`, `commercial_breakdown.js`, `Flujo.js`, PDFs, `CotizacionOperativa`, `data_sanitize.js` ni `permissions.js`.
+Se mantienen intactos `calc.js`, `commercial_breakdown.js`, PDFs, `CotizacionOperativa`, `data_sanitize.js` y `permissions.js`. `Flujo.js` solo recibió la corrección F08 autorizada tras validación Santiago + Mau.
 
 ## F. Decisiones
 
-P03-06 y P03-07 permanecen pendientes. No se introdujo fórmula contable ni criterio de reconocimiento.
+**P03-06 CERRADO:** 21/21 decisiones respondidas por Santiago y validadas por Mau.  
+**P03-07 CERRADO EN PREVIEW:** F08 corregido e IVA de OC unificado para el alcance aprobado.  
+Production continúa sin cambios y cualquier integración productiva exige autorización separada.
 
 ## Cierre
 
-**LP-2027-DEV-008 COMPLETADA EN PREVIEW — DECISIÓN A INCORPORADA — DF-004 INTACTO — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA.**
+**LP-2027-DEV-008 COMPLETADA EN PREVIEW — P03-06 VALIDADO SANTIAGO + MAU — P03-07 F08/IVA CERRADO EN PREVIEW — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA.**
