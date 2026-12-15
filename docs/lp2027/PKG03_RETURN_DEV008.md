@@ -2,7 +2,7 @@
 
 ## Estado
 
-**LP-2027-DEV-008 IMPLEMENTADA EN PREVIEW — ACEPTACIÓN BLOQUEADA POR CRITERIO DE PAYLOAD FINANCIERO DE EMPLEADO — DF-004 INTACTO — CUESTIONARIO ENTREGADO — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
+**LP-2027-DEV-008 COMPLETADA EN PREVIEW — DECISIÓN A ADOPTADA: COSTOS DE PROVEEDOR/ORIGEN SIGUEN OPERATIVOS PARA EMPLEADO; FINANZAS ESTRATÉGICAS PERMANECEN RESTRINGIDAS — DF-004 INTACTO — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
 
 ## A. Diagnóstico financiero — 18 fuentes
 
@@ -72,18 +72,17 @@ E. Capital/financiamiento: No disponible.
 - Rótulos obligatorios: “Modelo económico pendiente de validación (DF-004)” y “Proyección ≠ tesorería”.
 - BillingTab y Flujo siguen alojados debajo, sin modificación.
 
-## C. Seguridad / payload — BLOQUEO DE ACEPTACIÓN
+## C. Seguridad / payload — DECISIÓN A CERRADA
 
-- `getProjectEconomics2027` devuelve `null` para empleado.
-- El nuevo Expediente no incorpora categorías financieras estratégicas nuevas al empleado.
-- No se creó rol Finanzas ni se amplió permiso alguno.
-- **Hallazgo de bloqueo:** el baseline existente define `verCostosProveedor: !!role`; por tanto un empleado conserva costos de proveedor/origen.
-- `sanitizeVehicleForRole` preserva para empleado `precioUnitario`, `precioTotal`, `iva`, `facturaAgencia` y `facturaEquipo`.
-- Esto contradice el criterio PKG-03 que exige que el payload del recorrido de empleado no incluya `precioUnit`/`precioTotal` ni campos financieros.
-- La prueba estricta fue añadida a `fixtures_pkg03.test.js` y **CI #224 falló exactamente en Demo isolation tests**.
-- No se modificaron `permissions.js` ni `data_sanitize.js` para resolverlo unilateralmente, porque hacerlo cambiaría una decisión previa explícita de visibilidad operativa.
+Santiago decidió **A**:
 
-**REQUIERE DECISIÓN DE SANTIAGO:** mantener costos de proveedor visibles para empleado y ajustar el criterio P03, o retirar esos campos del payload de empleado para cumplir literalmente DEV-008.
+- Los costos de proveedor/origen continúan siendo información operativa visible al empleado bajo el baseline existente.
+- Se preserva `verCostosProveedor: !!role`.
+- `precioUnitario`, `precioTotal`, `iva`, `facturaAgencia` y `facturaEquipo` pueden seguir llegando al empleado cuando ya lo permitía el baseline.
+- La nueva capa Economía continúa devolviendo `null` a empleado.
+- Siguen bloqueados los campos financieros estratégicos: factura de venta final/intercompañía, utilidad, margen, `project_financials` y flujo financiero.
+- `permissions.js` y `data_sanitize.js` no se modifican.
+- El escenario 15 comprueba esta frontera exacta.
 
 ## D. Cuestionario
 
@@ -103,4 +102,4 @@ P03-06 y P03-07 permanecen pendientes. No se introdujo fórmula contable ni crit
 
 ## Cierre
 
-**LP-2027-DEV-008 — IMPLEMENTACIÓN PREVIEW COMPLETA; ACEPTACIÓN PENDIENTE POR BLOQUEO DE PAYLOAD DE EMPLEADO. INTEGRACIÓN PRODUCTIVA NO AUTORIZADA.**
+**LP-2027-DEV-008 COMPLETADA EN PREVIEW — DECISIÓN A INCORPORADA — DF-004 INTACTO — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA.**
