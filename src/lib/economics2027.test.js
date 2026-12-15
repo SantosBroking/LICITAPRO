@@ -84,7 +84,7 @@ test('P03-06 pantalla Economía expone captura estructurada solo mediante editor
 });
 
 
-test('precio de venta manual prevalece sobre cotización y techo no entra a fórmulas',()=>{
+test('cotización vigente prevalece como precio de venta y techo no entra a fórmulas',()=>{
  const p={
   id:'offer-primary',cotizacion:{},ordenesCompra:[],
   finance2027:{
@@ -94,7 +94,17 @@ test('precio de venta manual prevalece sobre cotización y techo no entra a fór
   }
  };
  const e=getProjectEconomics2027(p,{snapshotCalc:{ventaTotal:1160,ventaSIVA:1000,costoTotalCIVA:500,margen:50,margenNeto:40}},admin);
- assert.equal(e.A.venta_proyectada.breakdown.subtotal,900);
+ assert.equal(e.A.venta_proyectada.value,1160);
+ assert.equal(e.A.venta_sin_iva.value,1000);
  assert.equal(e.A.techo_referencia.breakdown.subtotal,1200);
  assert.equal(e.A.venta_contratada.value,null);
+});
+
+
+test('editor muestra precio de oferta de cotización como solo lectura cuando existe',async()=>{
+ const fs=await import('node:fs');
+ const src=fs.readFileSync(new URL('../views/FinanceEditor2027.js',import.meta.url),'utf8');
+ assert.match(src,/Precio de venta \/ oferta · desde cotización/);
+ assert.match(src,/readOnly:true/);
+ assert.match(src,/se actualiza automáticamente al cambiar partidas\/equipo\/servicios/);
 });
