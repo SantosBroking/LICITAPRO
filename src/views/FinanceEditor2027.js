@@ -1,6 +1,7 @@
 import {h} from '../lib/core.js';
 import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
 import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,validateFinance2027} from '../lib/finance_model2027.js';
+import {calcCotizacion} from '../lib/calc.js';
 
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:11,minHeight:38},...props});
 const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',...props});
@@ -14,20 +15,40 @@ export default function FinanceEditor2027({project,user,onUpdate}){
  const updateRow=(key,id,field,value)=>patch(key,(f[key]||[]).map(x=>x.id===id?{...x,[field]:value}:x));
  const removeRow=(key,id)=>patch(key,(f[key]||[]).filter(x=>x.id!==id));
  const validation=validateFinance2027(f);
- const contract=f.contractValue||{subtotal:'',capturedBy:'',validatedBy:'',capturedAt:'',validatedAt:''};
- const setContract=(field,value)=>patch('contractValue',{...contract,[field]:value});
+ const actor=user?.email||user?.name||user?.id||'usuario';
+ const quoteCalc=calcCotizacion(project.cotizacion||{});
+ const quoteOfferSubtotal=Number(quoteCalc?.ventaSIVA)||null;
+ const ceiling=f.ceilingValue||{subtotal:''};
+ const offer=f.offerValue||{subtotal:''};
+ const contract=f.contractValue||{subtotal:'',capturedBy:'',capturedAt:'',validatedBy:'',validatedAt:''};
+ const setCeiling=value=>patch('ceilingValue',value===''?null:{subtotal:value,capturedBy:actor,capturedAt:new Date().toISOString()});
+ const setOffer=value=>patch('offerValue',value===''?null:{subtotal:value,capturedBy:actor,capturedAt:new Date().toISOString()});
+ const setContract=(field,value)=>patch('contractValue',{...contract,[field]:value,capturedBy:contract.capturedBy||actor,capturedAt:contract.capturedAt||new Date().toISOString()});
 
  return h('div',{className:'card',style:{marginBottom:10,borderLeft:'3px solid var(--blue)'}},
   h('div',{style:{fontSize:13,fontWeight:700}},'Captura financiera · Preview'),
   h('div',{style:{fontSize:10,color:'var(--t3)',margin:'3px 0 12px'}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
   !validation.ok&&h('div',{style:{fontSize:10,color:'var(--red)',padding:'8px 10px',background:'var(--red-bg)',borderRadius:6,marginBottom:10}},validation.issues.join(' · ')),
 
-  h('div',{style:{fontSize:11,fontWeight:700,marginBottom:6}},'Venta contratada'),
-  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:8,marginBottom:14}},
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Subtotal contratado',num(contract.subtotal,v=>setContract('subtotal',v))),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Capturado por',input(contract.capturedBy,v=>setContract('capturedBy',v))),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Validado por',input(contract.validatedBy,v=>setContract('validatedBy',v))),
-    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Fecha validación',date(contract.validatedAt,v=>setContract('validatedAt',v)))
+  h('div',{style:{fontSize:11,fontWeight:700,marginBottom:4}},'Techo, oferta y adjudicación'),
+  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:8}},'El techo es opcional y solo sirve como referencia. La economía usa el precio de venta/oferta; el monto adjudicado/contratado se captura después del fallo o contrato.'),
+  h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:8,marginBottom:8}},
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Techo / presupuesto máximo (opcional)',
+      num(ceiling.subtotal,v=>setCeiling(v),{placeholder:'No requerido'})
+    ),
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Precio de venta / oferta',
+      num(offer.subtotal,v=>setOffer(v),{placeholder:quoteOfferSubtotal!==null?String(quoteOfferSubtotal):'Subtotal sin IVA'})
+    ),
+    h('label',{style:{fontSize:9.5,color:'var(--t3)'}},'Monto adjudicado / contratado (posterior)',
+      num(contract.subtotal,v=>setContract('subtotal',v),{placeholder:'Se llena después del fallo/contrato'})
+    )
+  ),
+  h('div',{style:{fontSize:9.5,color:'var(--t2)',marginBottom:14}},
+    offer.subtotal!==''&&offer.subtotal!==null
+      ? 'Oferta usada: captura manual · '+actor
+      : quoteOfferSubtotal!==null
+        ? 'Oferta usada: cotización vigente · subtotal sin IVA '+quoteOfferSubtotal
+        : 'Falta precio de venta/oferta para proyectar la economía.'
   ),
 
   h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
