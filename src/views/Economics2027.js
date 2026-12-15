@@ -19,10 +19,20 @@ function display(item){
  if(typeof item.value==='number') return fmt(item.value);
  return String(item.value);
 }
+function Breakdown({item}){
+ const b=item?.breakdown;
+ if(!b)return null;
+ return h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:6,lineHeight:1.5}},
+  h('div',null,'Subtotal: ',fmt(b.subtotal)),
+  h('div',null,'IVA: ',fmt(b.iva)),
+  h('div',null,'Total: ',fmt(b.total))
+ );
+}
 function Metric({name,item}){
  return h('div',{className:'card',style:{padding:11,minWidth:0}},
   h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:4}},labelMap[name]||name),
   h('div',{style:{fontSize:12,fontWeight:700,lineHeight:1.4,overflowWrap:'anywhere'}},display(item)),
+  h(Breakdown,{item}),
   h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:5}},'Fuente: '+(item?.source||'No disponible')),
   item?.asOf&&h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Fecha: '+item.asOf)
  );
@@ -31,7 +41,7 @@ function LayerLine({name,item}){
  if(name==='ordenes')return null;
  return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(120px,.8fr) minmax(140px,1fr)',gap:8,padding:'7px 0',borderTop:'1px solid var(--b2)',fontSize:10}},
   h('div',{style:{fontWeight:600}},name.replaceAll('_',' ')),
-  h('div',null,display(item),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
+  h('div',null,display(item),h(Breakdown,{item}),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
  );
 }
 
@@ -53,13 +63,14 @@ export default function Economics2027({project,vehicles=[],user}){
    k==='B'&&econ.B.ordenes?.length>0&&h('div',{style:{marginBottom:7}},
      econ.B.ordenes.map(oc=>h('div',{key:oc.id||oc.folio,style:{fontSize:10,padding:'6px 0',borderTop:'1px solid var(--b2)'}},
        h('strong',null,oc.folio||oc.id||'OC'),' · Base IVA: ',oc.baseIva,
-       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',marginTop:2}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio capturado '+(ln.precioUnit??'No disponible')))
+       h('div',{style:{color:'var(--t2)',marginTop:3}},'Subtotal '+fmt(oc.subtotal)+' · IVA '+fmt(oc.iva)+' · Total '+fmt(oc.total)),
+       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',marginTop:2}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio s/IVA '+(ln.precioUnit??'No disponible')+' · Subtotal '+fmt(ln.subtotal)+' · IVA '+fmt(ln.iva)+' · Total '+fmt(ln.total)))
      ))
    ),
    Object.entries(econ[k]).map(([name,item])=>h(LayerLine,{key:name,name,item}))
   )),
   h('div',{className:'card',style:{fontSize:10,color:'var(--t2)'}},
-   'BillingTab y Flujo continúan debajo como herramientas heredadas. Esta capa no modifica sus fórmulas ni interpreta una OC como pago, una factura como cobro o un estado “Cobrada” como monto cobrado.'
+   'Economía muestra utilidad económica y flujo por separado. Una OC reconoce costo según P03-06, pero no equivale a pago; una factura no equivale a cobro y un estado “Cobrada” sin monto/fecha no se interpreta como cobranza real.'
   )
  );
 }
