@@ -82,3 +82,19 @@ test('P03-06 pantalla Economía expone captura estructurada solo mediante editor
  assert.match(src,/Fondeo/);
  assert.match(src,/canWriteEconomics2027/);
 });
+
+
+test('precio de venta manual prevalece sobre cotización y techo no entra a fórmulas',()=>{
+ const p={
+  id:'offer-primary',cotizacion:{},ordenesCompra:[],
+  finance2027:{
+   ceilingValue:{subtotal:1200},
+   offerValue:{subtotal:900},
+   contractValue:null
+  }
+ };
+ const e=getProjectEconomics2027(p,{snapshotCalc:{ventaTotal:1160,ventaSIVA:1000,costoTotalCIVA:500,margen:50,margenNeto:40}},admin);
+ assert.equal(e.A.venta_proyectada.breakdown.subtotal,900);
+ assert.equal(e.A.techo_referencia.breakdown.subtotal,1200);
+ assert.equal(e.A.venta_contratada.value,null);
+});
