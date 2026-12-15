@@ -28,7 +28,7 @@
 12. OC con IVA no verificado = líneas sin total.
 13. Cobrado sin monto = cobranza No disponible.
 14. Flujo = Proyección / F08.
-15. Empleado: Economía null y sin categoría financiera nueva; **payload estricto FALLA porque el baseline conserva costos de proveedor para empleado**.
+15. Empleado: Economía null; costos de proveedor/origen operativos permitidos; campos financieros estratégicos ausentes.
 16. Legacy docs/base64/OC JSON permanece legible sin transformación.
 17. iPhone: superficies nuevas de una columna en breakpoint pequeño y acciones de 44 px.
 
@@ -37,7 +37,7 @@ Automatización: `src/demo/fixtures_pkg03.test.js` + pruebas específicas dossie
 ## QA
 
 - CI aislado acumulativo previo: #218 SUCCESS con la primera versión de escenarios.
-- Prueba estricta de payload añadida después: **CI #224 FAILURE en Demo isolation tests**; criterio de detención activado.
+- CI #224 documentó la contradicción inicial del criterio literal; Santiago resolvió con **Decisión A** y el escenario 15 fue ajustado a la frontera aprobada.
 - db-ci 006: #67 y #70 SUCCESS en el ciclo acumulativo.
 - 006 se aplica, prueba, revierte y reaplica solo en PostgreSQL efímero de CI.
 - Hashes protegidos y 10 funciones permanecen bajo CI.
@@ -60,10 +60,6 @@ Automatización: `src/demo/fixtures_pkg03.test.js` + pruebas específicas dossie
 - P03-06 cuestionario financiero: pendiente de Santiago + Mau.
 - P03-07 F08/IVA: sin cambios.
 
-## Cierre técnico — BLOQUEADO
+## Cierre técnico
 
-DEV-007 está completo. DEV-008 está implementado en Preview, pero **PKG-03 NO se declara completado** porque el escenario 15 / prueba de payload financiero de empleado falla contra el baseline de permisos existente.
-
-**ESTADO: REQUIERE VALIDACIÓN / DECISIÓN DE SANTIAGO SOBRE VISIBILIDAD DE COSTOS DE PROVEEDOR PARA EMPLEADO.**
-
-Drive productivo intacto · migraciones remotas 0 · persistencia productiva OFF · integración productiva no autorizada.
+**LP-2027-PKG-03 COMPLETADO EN PREVIEW — DEV-007 Y DEV-008 INTEGRADOS EN lp2027/dev-001 — DECISIÓN A INCORPORADA — 17 ESCENARIOS CON FRONTERA DE PERMISOS APROBADA — CUESTIONARIO FINANCIERO ENTREGADO — DRIVE PRODUCTIVO INTACTO — SIN MIGRACIONES REMOTAS — PERSISTENCIA PRODUCTIVA OFF — INTEGRACIÓN PRODUCTIVA NO AUTORIZADA**
