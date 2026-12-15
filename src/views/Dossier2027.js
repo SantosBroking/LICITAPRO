@@ -26,7 +26,7 @@ export default function Dossier2027({project,companies=[],user}){
   h('div',{className:'card',style:{marginBottom:12}},
    h('div',{style:{fontSize:15,fontWeight:700}},'Expediente · capa de control'),
    h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4}},'No es una segunda base documental. Los documentos se referencian; no se copian.'),
-   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:10}},
+   h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:10}},
     h('div',null,h('strong',null,dossier.missing.length),h('div',{style:{fontSize:10,color:'var(--t2)'}},'Qué falta / revisar')),
     h('div',null,h('strong',null,dossier.requirements.length),h('div',{style:{fontSize:10,color:'var(--t2)'}},'Requisitos controlados')),
     h('div',null,h('strong',null,dossier.stages.reduce((s,x)=>s+x.documents.length,0)),h('div',{style:{fontSize:10,color:'var(--t2)'}},'Referencias documentales'))
