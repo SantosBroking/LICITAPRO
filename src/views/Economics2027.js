@@ -11,13 +11,15 @@ const labelMap={
  costosReales:'Costos reales',margenProyectado:'Margen proyectado',
  margenActualizado:'Margen actualizado',facturacion:'Facturación',
  cobranza:'Cobranza',cuentasPorCobrar:'Cuentas por cobrar',
- cuentasPorPagar:'Cuentas por pagar',capital:'Capital',flujo:'Flujo'
+ cuentasPorPagar:'Cuentas por pagar',capital:'Capital',
+ utilidadReal:'Utilidad real',rentabilidadCapital:'ROIC',rentabilidadCapitalAnualizada:'ROIC anualizado',flujo:'Flujo'
 };
 const layerNames={A:'A. Presupuestada',B:'B. Comprometida',C:'C. Real',D:'D. Tesorería',E:'E. Capital y financiamiento'};
 
-function display(item){
+const ratioNames=new Set(['margenProyectado','margenActualizado','rentabilidadCapital','rentabilidadCapitalAnualizada','margen_proyectado','margen_neto_proyectado','margen_actualizado','rentabilidad_capital','rentabilidad_capital_anualizada']);
+function display(item,name){
  if(!item||item.value===null||item.value===undefined) return 'No disponible'+(item?.note?' — '+item.note:'');
- if(typeof item.value==='number') return fmt(item.value);
+ if(typeof item.value==='number') return ratioNames.has(name)?(item.value*100).toFixed(1)+'%':fmt(item.value);
  return String(item.value);
 }
 function Breakdown({item}){
@@ -32,7 +34,7 @@ function Breakdown({item}){
 function Metric({name,item}){
  return h('div',{className:'card',style:{padding:11,minWidth:0}},
   h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:4}},labelMap[name]||name),
-  h('div',{style:{fontSize:12,fontWeight:700,lineHeight:1.4,overflowWrap:'anywhere'}},display(item)),
+  h('div',{style:{fontSize:12,fontWeight:700,lineHeight:1.4,overflowWrap:'anywhere'}},display(item,name)),
   h(Breakdown,{item}),
   h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:5}},'Fuente: '+(item?.source||'No disponible')),
   item?.asOf&&h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Fecha: '+item.asOf)
@@ -42,7 +44,7 @@ function LayerLine({name,item}){
  if(name==='ordenes')return null;
  return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(120px,.8fr) minmax(140px,1fr)',gap:8,padding:'7px 0',borderTop:'1px solid var(--b2)',fontSize:10}},
   h('div',{style:{fontWeight:600}},name.replaceAll('_',' ')),
-  h('div',null,display(item),h(Breakdown,{item}),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
+  h('div',null,display(item,name),h(Breakdown,{item}),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
  );
 }
 
