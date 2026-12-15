@@ -2,7 +2,7 @@
 import { handleDemoApiRequest } from './api.js';
 
 const EXTERNAL_ALLOWLIST=new Set(['esm.sh','cdn.jsdelivr.net']);
-const BLOCKED_EXPLICIT=new Set(['api.resend.com','api.anthropic.com']);
+const BLOCKED_EXPLICIT=new Set(['api.resend.com','api.anthropic.com','googleapis.com']);
 
 export function classifyDemoRequest(input,origin){
   const base=origin || (typeof window!=='undefined'?window.location.origin:'https://demo.local');
@@ -11,7 +11,7 @@ export function classifyDemoRequest(input,origin){
   catch(e){ return 'block'; }
   if(url.protocol==='data:' || url.protocol==='blob:') return 'allow';
   if(url.origin===new URL(base).origin) return url.pathname.startsWith('/api/')?'demo-api':'allow';
-  if(url.hostname.endsWith('.supabase.co') || BLOCKED_EXPLICIT.has(url.hostname)) return 'block';
+  if(url.hostname.endsWith('.supabase.co') || url.hostname.endsWith('.googleapis.com') || BLOCKED_EXPLICIT.has(url.hostname)) return 'block';
   if(EXTERNAL_ALLOWLIST.has(url.hostname)) return 'allow';
   return 'block';
 }
