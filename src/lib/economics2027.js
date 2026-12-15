@@ -4,6 +4,7 @@ import {calcCotizacion} from './calc.js';
 import {economicsLine2027} from './economics_contracts2027.js';
 import {getDocumentEvidence} from './docs_contracts2027.js';
 import {purchaseOrderTotals2027,canReadEconomics2027} from './financial_rules2027.js';
+import {financeTotals2027,normalizeFinance2027} from './finance_model2027.js';
 
 const L=(value,source,meta={})=>economicsLine2027(value,source,meta);
 const unavailable=(source,note)=>L(null,source,{reliability:'no disponible',note});
@@ -46,7 +47,11 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   A.margen_proyectado=unavailable('cotización','No existe cotización utilizable');
   A.margen_neto_proyectado=unavailable('cotización','No existe cotización utilizable');
  }
- A.venta_contratada=unavailable('contrato','Importe contratado no existe como dato estructurado');
+ const finance=normalizeFinance2027(project.finance2027||{});
+ const ft=financeTotals2027(finance);
+ A.venta_contratada=ft.contract
+  ? L(ft.contract.total,'project.finance2027.contractValue',{reliability:'alta',granularity:'proyecto',note:'Captura manual validada; base económica sin IVA en breakdown',breakdown:ft.contract})
+  : unavailable('project.finance2027.contractValue','Importe contratado no capturado');
 
  const ocs=project.ordenesCompra||[];
  const ocTotals=purchaseOrderTotals2027(ocs);
@@ -58,26 +63,54 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  };
 
  const provider=invoiceTotals(project,deps,'facturaAgencia'),customer=invoiceTotals(project,deps,'facturaGobierno');
+ const indirect=ft.indirectCosts;
+ const realCostSubtotal=ocTotals.subtotal+(indirect?.subtotal||0);
+ const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+(indirect?.iva||0),total:ocTotals.total+(indirect?.total||0)};
  const C={
   evidencia_costos:getDocumentEvidence(project,'factura_proveedor',deps.documents||{},user),
   evidencia_ingresos:getDocumentEvidence(project,'factura_cliente',deps.documents||{},user),
-  costos_reales:ocs.length?L(ocTotals.total,'ordenesCompra[].partidas',{reliability:'alta',granularity:'proyecto',note:'P03-06: costo reconocido desde OC; importe mostrado con IVA, base económica sin IVA en breakdown',breakdown:{subtotal:ocTotals.subtotal,iva:ocTotals.iva,total:ocTotals.total}}):unavailable('ordenesCompra','No hay OC para reconocer costo real'),
-  margen_actualizado:unavailable('cobros reales + OC','P03-06: margen actualizado requiere ingreso reconocido por cobro real'),
+  ingreso_real:ft.realCollections&&ft.realCollections.subtotal>0
+    ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',note:'Ingreso reconocido al cobro real',breakdown:ft.realCollections})
+    : unavailable('project.finance2027.cashEvents','No hay cobro real con monto y fecha'),
+  costos_reales:(ocs.length||indirect?.subtotal>0)
+    ? L(realCostBreakdown.total,'ordenesCompra + project.finance2027.indirectCosts',{reliability:'alta',granularity:'proyecto',note:'OC + indirectos manuales; no equivale a pagos realizados',breakdown:realCostBreakdown})
+    : unavailable('ordenesCompra + indirectos','No hay costo real reconocido'),
+  gastos_indirectos:indirect&&indirect.subtotal>0
+    ? L(indirect.total,'project.finance2027.indirectCosts',{reliability:'alta',granularity:'proyecto',note:'Asignación manual por proyecto',breakdown:indirect})
+    : unavailable('project.finance2027.indirectCosts','Sin gastos indirectos asignados'),
+  margen_actualizado:unavailable('cobros reales + costos reales completos','Se mantiene No disponible hasta estructurar todas las clases de costo real necesarias'),
   facturacion_cliente:customer.total===null?unavailable('vehicle.facturaGobierno','Factura existe sin monto estructurado completo'):L(customer.total,'vehicle.facturaGobierno.total',{reliability:'media',granularity:'vehículo',asOf:customer.latest}),
   facturacion_proveedor:provider.total===null?unavailable('vehicle.facturaAgencia','Factura existe sin monto estructurado completo'):L(provider.total,'vehicle.facturaAgencia.total',{reliability:'media',granularity:'vehículo',asOf:provider.latest}),
  };
  const cobrado=project.status==='cobrado'||(deps.vehicles||[]).some(v=>(v.projectId||v.project_id)===project.id&&v.statusEntrega==='Cobrada');
+ const hasRealCollection=ft.realCollections&&ft.realCollections.subtotal>0;
+ const hasRealPayment=ft.realPayments&&ft.realPayments.subtotal>0;
  const D={
-  cobranza_real:cobrado?unavailable("status='cobrado' / statusEntrega='Cobrada'",'Existe estatus, pero no monto ni fecha de cobro'):unavailable('cobranza','No existe registro de cobro real'),
-  pagos_reales:unavailable('pagos','No existe registro de pago real'),
-  cuentas_por_cobrar:unavailable('tesorería','No existe fuente aprobada'),
-  cuentas_por_pagar:unavailable('tesorería','No existe fuente aprobada'),
+  cobranza_real:hasRealCollection
+   ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',breakdown:ft.realCollections})
+   : cobrado?unavailable("status='cobrado' / statusEntrega='Cobrada'",'Existe estatus, pero no monto ni fecha de cobro'):unavailable('project.finance2027.cashEvents','No existe registro de cobro real'),
+  pagos_reales:hasRealPayment
+   ? L(ft.realPayments.total,'project.finance2027.cashEvents[pago].real',{reliability:'alta',granularity:'proyecto',breakdown:ft.realPayments})
+   : unavailable('project.finance2027.cashEvents','No existe registro de pago real'),
+  cuentas_por_cobrar:ft.accountsReceivableSubtotal===null
+   ? unavailable('venta contratada + cobros','Requiere venta contratada')
+   : L(ft.accountsReceivableSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: venta contratada menos cobros reales'}),
+  cuentas_por_pagar:L(ft.accountsPayableSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: pagos estimados menos pagos reales'}),
   flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
+ const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);
  const E={
-  capital:unavailable('capital','No existe fuente'),
-  financiamiento:unavailable('financiamiento','No existe fuente'),
-  rentabilidad_capital:unavailable('capital','Fórmula pendiente de P03-06'),
+  capital:(finance.cashEvents.length||finance.inventoryHistoricalCost||finance.otherDisbursements.length)
+   ? L(ft.capitalInvestedSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Pagos reales − cobros reales + inventario histórico + otros desembolsos'})
+   : unavailable('project.finance2027','Sin componentes de capital capturados'),
+  financiamiento:fundingPrincipal>0
+   ? L(fundingPrincipal,'project.finance2027.funding',{reliability:'alta',granularity:'proyecto',note:'Principal de fuentes de fondeo capturadas; costo real separado'})
+   : unavailable('project.finance2027.funding','Sin fuente de fondeo capturada'),
+  costo_financiero_real:ft.financialCostReal>0
+   ? L(ft.financialCostReal,'project.finance2027.funding[].financialCostReal',{reliability:'alta',granularity:'proyecto',note:'Costo real capturado por fuente; no tasa genérica'})
+   : unavailable('project.finance2027.funding','Sin costo financiero real capturado'),
+  rentabilidad_capital:unavailable('capital + utilidad real completa','No se calcula hasta contar con utilidad real completa y periodo suficiente'),
+  rentabilidad_capital_anualizada:unavailable('capital promedio + utilidad real completa','No se calcula hasta contar con serie temporal suficiente'),
  };
  return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06)','Utilidad económica ≠ flujo de efectivo']};
 }
