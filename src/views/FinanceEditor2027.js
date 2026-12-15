@@ -1,6 +1,6 @@
 import {h} from '../lib/core.js';
 import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
-import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,validateFinance2027} from '../lib/finance_model2027.js';
+import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027} from '../lib/finance_model2027.js';
 import {calcCotizacion} from '../lib/calc.js';
 
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:11,minHeight:38},...props});
@@ -97,7 +97,8 @@ export default function FinanceEditor2027({project,user,onUpdate}){
   )),
 
   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'14px 0'}},
-    h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}}))
+    h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}})),
+    h('label',{style:{fontSize:10,fontWeight:700}},'Fecha de asignación del inventario',date(f.inventoryAssignedDate,v=>patch('inventoryAssignedDate',v)))
   ),
 
   h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}},
@@ -109,6 +110,59 @@ export default function FinanceEditor2027({project,user,onUpdate}){
     num(x.subtotal,v=>updateRow('otherDisbursements',x.id,'subtotal',v),{placeholder:'Subtotal'}),
     date(x.realDate,v=>updateRow('otherDisbursements',x.id,'realDate',v)),
     h('button',{onClick:()=>removeRow('otherDisbursements',x.id),style:{color:'var(--red)'}},'×')
+  )),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+    h('div',null,
+      h('div',{style:{fontSize:11,fontWeight:700}},'Retornos reales'),
+      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'El costo de facturero se calcula automáticamente al 4% del subtotal del retorno antes de IVA.')
+    ),
+    h('button',{onClick:()=>patch('returnEvents',[...f.returnEvents,makeReturnEvent2027()]),style:{fontSize:10}},'+ Retorno')
+  ),
+  f.returnEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+    input(x.concept,v=>updateRow('returnEvents',x.id,'concept',v),{placeholder:'Concepto'}),
+    num(x.subtotal,v=>updateRow('returnEvents',x.id,'subtotal',v),{placeholder:'Subtotal s/IVA'}),
+    date(x.effectiveDate,v=>updateRow('returnEvents',x.id,'effectiveDate',v)),
+    input(x.evidenceRef,v=>updateRow('returnEvents',x.id,'evidenceRef',v),{placeholder:'Factura / evidencia'}),
+    h('button',{onClick:()=>removeRow('returnEvents',x.id),style:{color:'var(--red)'}},'×')
+  )),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+    h('div',null,
+      h('div',{style:{fontSize:11,fontWeight:700}},'Fianzas reales'),
+      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'Se reconoce el costo completo en la fecha de contratación/emisión; no se prorratea.')
+    ),
+    h('button',{onClick:()=>patch('bondEvents',[...f.bondEvents,makeBondEvent2027()]),style:{fontSize:10}},'+ Fianza')
+  ),
+  f.bondEvents.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1.2fr .7fr .8fr 1fr 34px',gap:6,marginBottom:6}},
+    input(x.concept,v=>updateRow('bondEvents',x.id,'concept',v),{placeholder:'Concepto'}),
+    num(x.subtotal,v=>updateRow('bondEvents',x.id,'subtotal',v),{placeholder:'Subtotal s/IVA'}),
+    date(x.issuedDate,v=>updateRow('bondEvents',x.id,'issuedDate',v)),
+    input(x.evidenceRef,v=>updateRow('bondEvents',x.id,'evidenceRef',v),{placeholder:'Póliza / evidencia'}),
+    h('button',{onClick:()=>removeRow('bondEvents',x.id),style:{color:'var(--red)'}},'×')
+  )),
+
+  h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
+    h('div',null,
+      h('div',{style:{fontSize:11,fontWeight:700}},'Intercompañía'),
+      h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:2}},'Captura explícita caso por caso. Se conserva en la empresa y se marca para eliminación en consolidado de grupo.')
+    ),
+    h('button',{onClick:()=>patch('intercompany',[...f.intercompany,makeIntercompanyEvent2027()]),style:{fontSize:10}},'+ Intercompañía')
+  ),
+  f.intercompany.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'1fr 1.2fr .7fr .7fr .8fr .8fr 34px',gap:6,marginBottom:6,overflowX:'auto'}},
+    input(x.counterpartyCompany,v=>updateRow('intercompany',x.id,'counterpartyCompany',v),{placeholder:'Empresa contraparte'}),
+    input(x.concept,v=>updateRow('intercompany',x.id,'concept',v),{placeholder:'Concepto'}),
+    h('select',{value:x.direction,onChange:e=>updateRow('intercompany',x.id,'direction',e.target.value),style:{fontSize:10}},
+      h('option',{value:'cost'},'Costo'),
+      h('option',{value:'income'},'Ingreso')
+    ),
+    num(x.subtotal,v=>updateRow('intercompany',x.id,'subtotal',v),{placeholder:'Subtotal'}),
+    date(x.realDate,v=>updateRow('intercompany',x.id,'realDate',v)),
+    h('label',{style:{fontSize:9.5,color:'var(--t2)',display:'flex',alignItems:'center',gap:4}},
+      h('input',{type:'checkbox',checked:x.eliminateInConsolidation!==false,onChange:e=>updateRow('intercompany',x.id,'eliminateInConsolidation',e.target.checked)}),
+      'Eliminar consolidado'
+    ),
+    h('button',{onClick:()=>removeRow('intercompany',x.id),style:{color:'var(--red)'}},'×')
   )),
 
   h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,margin:'14px 0 6px'}},
