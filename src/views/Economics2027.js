@@ -25,26 +25,26 @@ function display(item,name){
 function Breakdown({item}){
  const b=item?.breakdown;
  if(!b)return null;
- return h('div',{style:{fontSize:9.5,color:'var(--t2)',marginTop:6,lineHeight:1.5}},
+ return h('div',{style:{fontSize:11.5,color:'var(--t2)',marginTop:8,lineHeight:1.6}},
   h('div',null,'Subtotal: ',fmt(b.subtotal)),
   h('div',null,'IVA: ',fmt(b.iva)),
   h('div',null,'Total: ',fmt(b.total))
  );
 }
 function Metric({name,item}){
- return h('div',{className:'card',style:{padding:11,minWidth:0}},
-  h('div',{style:{fontSize:9.5,color:'var(--t3)',marginBottom:4}},labelMap[name]||name),
-  h('div',{style:{fontSize:12,fontWeight:700,lineHeight:1.4,overflowWrap:'anywhere'}},display(item,name)),
+ return h('div',{className:'card',style:{padding:16,minWidth:0}},
+  h('div',{style:{fontSize:12,color:'var(--t2)',fontWeight:600,marginBottom:6}},labelMap[name]||name),
+  h('div',{style:{fontSize:18,fontWeight:750,lineHeight:1.35,overflowWrap:'anywhere',color:'var(--t1)'}},display(item,name)),
   h(Breakdown,{item}),
-  h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:5}},'Fuente: '+(item?.source||'No disponible')),
-  item?.asOf&&h('div',{style:{fontSize:9,color:'var(--t3)',marginTop:2}},'Fecha: '+item.asOf)
+  h('div',{style:{fontSize:10.5,color:'var(--t2)',marginTop:7}},'Fuente: '+(item?.source||'No disponible')),
+  item?.asOf&&h('div',{style:{fontSize:10.5,color:'var(--t2)',marginTop:3}},'Fecha: '+item.asOf)
  );
 }
 function LayerLine({name,item}){
  if(name==='ordenes')return null;
- return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(120px,.8fr) minmax(140px,1fr)',gap:8,padding:'7px 0',borderTop:'1px solid var(--b2)',fontSize:10}},
-  h('div',{style:{fontWeight:600}},name.replaceAll('_',' ')),
-  h('div',null,display(item,name),h(Breakdown,{item}),h('div',{style:{color:'var(--t3)',marginTop:2}},'Fuente: '+(item?.source||'—')))
+ return h('div',{style:{display:'grid',gridTemplateColumns:'minmax(180px,.9fr) minmax(260px,1.3fr)',gap:18,padding:'12px 0',borderTop:'1px solid var(--b2)',fontSize:12}},
+  h('div',{style:{fontWeight:700,fontSize:12.5,color:'var(--t1)'}},name.replaceAll('_',' ')),
+  h('div',{style:{fontSize:13.5,fontWeight:600,color:'var(--t1)'}},display(item,name),h(Breakdown,{item}),h('div',{style:{color:'var(--t2)',fontSize:10.5,marginTop:4}},'Fuente: '+(item?.source||'—')))
  );
 }
 
@@ -54,26 +54,26 @@ export default function Economics2027({project,vehicles=[],user,onUpdate}){
  const executive=economicsExecutive2027(econ);
  return h('div',{style:{marginBottom:14}},
   h(FinanceEditor2027,{project,user,onUpdate}),
-  h('div',{className:'card',style:{marginBottom:10}},
-   h('div',{style:{fontSize:15,fontWeight:700}},'Economía del proyecto'),
-   h('div',{style:{fontSize:10,color:'var(--amber)',fontWeight:700,marginTop:4}},econ.labels[0]),
-   h('div',{style:{fontSize:10,color:'var(--t2)',fontWeight:700,marginTop:3}},econ.labels[1])
+  h('div',{className:'card',style:{marginBottom:14,padding:18}},
+   h('div',{style:{fontSize:20,fontWeight:800}},'Economía del proyecto'),
+   h('div',{style:{fontSize:12,color:'var(--amber)',fontWeight:700,marginTop:6}},econ.labels[0]),
+   h('div',{style:{fontSize:12,color:'var(--t2)',fontWeight:600,marginTop:4}},econ.labels[1])
   ),
-  h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:8,marginBottom:12}},
+  h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:12,marginBottom:16}},
    Object.entries(executive).map(([name,item])=>h(Metric,{key:name,name,item}))
   ),
-  ['A','B','C','D','E'].map(k=>h('div',{key:k,className:'card',style:{marginBottom:10}},
-   h('div',{style:{fontSize:12,fontWeight:700,marginBottom:6}},layerNames[k]),
+  ['A','B','C','D','E'].map(k=>h('div',{key:k,className:'card',style:{marginBottom:14,padding:18}},
+   h('div',{style:{fontSize:16,fontWeight:800,marginBottom:10}},layerNames[k]),
    k==='B'&&econ.B.ordenes?.length>0&&h('div',{style:{marginBottom:7}},
      econ.B.ordenes.map(oc=>h('div',{key:oc.id||oc.folio,style:{fontSize:10,padding:'6px 0',borderTop:'1px solid var(--b2)'}},
-       h('strong',null,oc.folio||oc.id||'OC'),' · Base IVA: ',oc.baseIva,
-       h('div',{style:{color:'var(--t2)',marginTop:3}},'Subtotal '+fmt(oc.subtotal)+' · IVA '+fmt(oc.iva)+' · Total '+fmt(oc.total)),
-       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',marginTop:2}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio s/IVA '+(ln.precioUnit??'No disponible')+' · Subtotal '+fmt(ln.subtotal)+' · IVA '+fmt(ln.iva)+' · Total '+fmt(ln.total)))
+       h('strong',{style:{fontSize:12.5}},oc.folio||oc.id||'OC'),' · Base IVA: ',oc.baseIva,
+       h('div',{style:{color:'var(--t2)',fontSize:11.5,marginTop:5}},'Subtotal '+fmt(oc.subtotal)+' · IVA '+fmt(oc.iva)+' · Total '+fmt(oc.total)),
+       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',fontSize:11,marginTop:4}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio s/IVA '+(ln.precioUnit??'No disponible')+' · Subtotal '+fmt(ln.subtotal)+' · IVA '+fmt(ln.iva)+' · Total '+fmt(ln.total)))
      ))
    ),
    Object.entries(econ[k]).map(([name,item])=>h(LayerLine,{key:name,name,item}))
   )),
-  h('div',{className:'card',style:{fontSize:10,color:'var(--t2)'}},
+  h('div',{className:'card',style:{fontSize:12,color:'var(--t2)',lineHeight:1.6,padding:16}},
    'Economía muestra utilidad económica y flujo por separado. Una OC reconoce costo según P03-06, pero no equivale a pago; una factura no equivale a cobro y un estado “Cobrada” sin monto/fecha no se interpreta como cobranza real.'
   )
  );
