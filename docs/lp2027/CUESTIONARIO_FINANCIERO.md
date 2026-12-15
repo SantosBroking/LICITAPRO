@@ -1,22 +1,6 @@
 # CUESTIONARIO FINANCIERO — LP-2027-PKG-03 / DEV-008
 
-Estado: **P03-06 — 21 DECISIONES RESPONDIDAS POR SANTIAGO. PENDIENTE VALIDACIÓN DE MAU EN CRITERIOS FINANCIEROS QUE REQUIERAN SEGUNDA APROBACIÓN ANTES DE CAMBIAR FÓRMULAS/PRODUCTION.**
-
-Este cuestionario no cambia fórmulas. Cada respuesta futura habilitará o descartará una decisión de modelado; mientras tanto, las capas C, D y E permanecen "No disponible" cuando dependen del criterio.
-
-## Ingresos y costos
-
-1. **Reconocimiento del ingreso.**  
-   **DECISIÓN SANTIAGO: D — COBRO.** El ingreso real se reconoce cuando existe cobro real. Contrato, entrega y factura son hitos/evidencia, pero no reconocimiento del ingreso real.  
-   Consecuencia: capa C/D deberá distinguir facturación de ingreso reconocido; mientras no exista registro de monto/fecha de cobro, el ingreso real permanece No disponible.
-
-2. **Reconocimiento del costo.**  
-   **DECISIÓN SANTIAGO: A — ORDEN DE COMPRA.** El costo se reconoce desde la OC.  
-   Consecuencia: la OC deja de ser solo referencia de compromiso para la lectura económica y pasa a ser el evento de reconocimiento del costo según criterio de negocio. Debe mantenerse separado del pago real y de la recepción física.
-
-3. **Importe contratado.**  
-   **DECISIÓN SANTIAGO: B — CAPTURA MANUAL VALIDADA.**  
-   Responsable: la persona que cargue el proyecto; usuarios autorizados mencionados: **Mau, Santiago, Thiago o Eduardo**. La misma persona que carga el proyecto valida el importe capturado.  
+Estado: **P03-06 — 21/21 DECISIONES RESPONDIDAS POR SANTIAGO Y VALIDADAS POR MAU. AUTORIZADO PARA IMPLEMENTACIÓN TÉCNICA EN PREVIEW. PRODUCTION NO AUTORIZADA.** La misma persona que carga el proyecto valida el importe capturado.  
    Consecuencia: habilita "Venta contratada" cuando exista captura explícita y validada; nunca se infiere desde la oferta.
 
 4. **Margen actualizado.**  
@@ -134,4 +118,4 @@ Antes de implementación productiva:
 - Preview puede usarse para implementación y validación técnica de las decisiones aprobadas.
 
 Estado de decisión:
-**P03-06 — CERRADO POR SANTIAGO / PENDIENTE VALIDACIÓN DE MAU PARA IMPLEMENTACIÓN FINANCIERA PRODUCTIVA.**
+**P03-06 — CERRADO Y VALIDADO POR SANTIAGO + MAU. IMPLEMENTACIÓN EN PREVIEW AUTORIZADA; PRODUCTION REQUIERE AUTORIZACIÓN SEPARADA.**
