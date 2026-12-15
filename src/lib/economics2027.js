@@ -49,9 +49,9 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  }
  const finance=normalizeFinance2027(project.finance2027||{});
  const ft=financeTotals2027(finance);
- if(ft.offer){
-  A.venta_proyectada=L(ft.offer.total,'project.finance2027.offerValue',{reliability:'alta',granularity:'proyecto',note:'Precio de venta/oferta capturado manualmente; techo no interviene en cálculo',breakdown:ft.offer});
-  A.venta_sin_iva=L(ft.offer.subtotal,'project.finance2027.offerValue.subtotal',{reliability:'alta',granularity:'proyecto',note:'Base económica de la oferta'});
+ if(!candidate&&ft.offer){
+  A.venta_proyectada=L(ft.offer.total,'project.finance2027.offerValue',{reliability:'alta',granularity:'proyecto',note:'Precio de venta/oferta manual usado solo cuando no existe cotización calculable; techo no interviene en cálculo',breakdown:ft.offer});
+  A.venta_sin_iva=L(ft.offer.subtotal,'project.finance2027.offerValue.subtotal',{reliability:'alta',granularity:'proyecto',note:'Base económica manual de respaldo'});
  }
  A.techo_referencia=ft.ceiling
   ? L(ft.ceiling.total,'project.finance2027.ceilingValue',{reliability:'media',granularity:'proyecto',note:'Referencia opcional; no entra a fórmulas',breakdown:ft.ceiling})
