@@ -42,3 +42,43 @@ test('P03-06 lectura Economía por permiso explícito sin escritura',()=>{
  const e=getProjectEconomics2027(p,{snapshotCalc:f.snapshotCalc,vehicles:f.vehicles,documents:{}},reader);
  assert.ok(e);
 });
+
+
+test('P03-06 finanzas estructuradas alimentan contrato cobranza pagos CxC capital y fondeo',()=>{
+ const p={
+  id:'finance-structured',status:'contrato',cotizacion:{},ordenesCompra:[],
+  finance2027:{
+   contractValue:{subtotal:1000,capturedBy:'Santiago',validatedBy:'Mau'},
+   cashEvents:[
+    {id:'c1',type:'cobro',estimatedSubtotal:1000,estimatedDate:'2027-01-10',realSubtotal:400,realDate:'2027-01-12',status:'parcial'},
+    {id:'p1',type:'pago',estimatedSubtotal:300,estimatedDate:'2027-01-05',realSubtotal:200,realDate:'2027-01-06',status:'parcial'}
+   ],
+   indirectCosts:[{id:'i1',concept:'Logística',subtotal:50}],
+   funding:[{id:'f1',fundingSource:'Línea real',principal:500,financialCostReal:25}],
+   inventoryHistoricalCost:100,
+   otherDisbursements:[{id:'o1',concept:'Otro',subtotal:20}]
+  }
+ };
+ const e=getProjectEconomics2027(p,{snapshotCalc:{ventaTotal:1160,ventaSIVA:1000,costoTotalCIVA:0,margen:0,margenNeto:0}},admin);
+ assert.deepEqual(e.A.venta_contratada.breakdown,{subtotal:1000,iva:160,total:1160});
+ assert.deepEqual(e.D.cobranza_real.breakdown,{subtotal:400,iva:64,total:464});
+ assert.deepEqual(e.D.pagos_reales.breakdown,{subtotal:200,iva:32,total:232});
+ assert.equal(e.D.cuentas_por_cobrar.value,600);
+ assert.equal(e.D.cuentas_por_pagar.value,100);
+ assert.equal(e.C.gastos_indirectos.breakdown.subtotal,50);
+ assert.equal(e.E.capital.value,-80);
+ assert.equal(e.E.financiamiento.value,500);
+ assert.equal(e.E.costo_financiero_real.value,25);
+ assert.equal(e.E.rentabilidad_capital.value,null);
+});
+
+test('P03-06 pantalla Economía expone captura estructurada solo mediante editor dedicado',async()=>{
+ const fs=await import('node:fs');
+ const src=fs.readFileSync(new URL('../views/FinanceEditor2027.js',import.meta.url),'utf8');
+ assert.match(src,/Captura financiera · Preview/);
+ assert.match(src,/Cobros y pagos/);
+ assert.match(src,/Gastos indirectos asignados/);
+ assert.match(src,/Inventario previo · costo histórico/);
+ assert.match(src,/Fondeo/);
+ assert.match(src,/canWriteEconomics2027/);
+});
