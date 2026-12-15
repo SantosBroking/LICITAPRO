@@ -3,6 +3,7 @@
 import {h} from '../lib/core.js';
 import {fmt} from '../lib/utils.js';
 import {getProjectEconomics2027,economicsExecutive2027} from '../lib/economics2027.js';
+import FinanceEditor2027 from './FinanceEditor2027.js';
 
 const labelMap={
  ventaProyectada:'Venta proyectada',ventaContratada:'Venta contratada',
@@ -45,11 +46,12 @@ function LayerLine({name,item}){
  );
 }
 
-export default function Economics2027({project,vehicles=[],user}){
+export default function Economics2027({project,vehicles=[],user,onUpdate}){
  const econ=getProjectEconomics2027(project,{vehicles},user);
  if(!econ)return null;
  const executive=economicsExecutive2027(econ);
  return h('div',{style:{marginBottom:14}},
+  h(FinanceEditor2027,{project,user,onUpdate}),
   h('div',{className:'card',style:{marginBottom:10}},
    h('div',{style:{fontSize:15,fontWeight:700}},'Economía del proyecto'),
    h('div',{style:{fontSize:10,color:'var(--amber)',fontWeight:700,marginTop:4}},econ.labels[0]),
