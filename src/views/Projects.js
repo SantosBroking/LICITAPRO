@@ -1,4 +1,4 @@
-import { printCotizacionCliente, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
+import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
 import { CATALOG_IMAGES } from '../lib/catalog_images.js'; // Fase 3E-0.1 — foto de equipo en OC
 import { nuevoDocFlujo, avisarAprobacion, avisarAsignacionProyecto, avisarCambioEstatus } from '../lib/firmas.js';
@@ -39,6 +39,8 @@ import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
 import Dossier2027 from './Dossier2027.js';
 import Economics2027 from './Economics2027.js';
+import {quoteVersions2027,canUseQuoteVersions2027} from '../lib/quote_versions2027.js';
+import {verifyFrozenVersion2027} from '../lib/quote_version_model2027.js';
 import QuoteEmissionPreflight2027 from './QuoteEmissionPreflight2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
@@ -548,6 +550,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
   const [showQuoteEmission,setShowQuoteEmission]=useState(false);
+  const [projectQuoteFreezeNote,setProjectQuoteFreezeNote]=useState('');
+  const [projectQuoteFreezeBusy,setProjectQuoteFreezeBusy]=useState(false);
+  const [projectQuoteVersionRefresh,setProjectQuoteVersionRefresh]=useState(0);
   // Fase 3I-1b -- aviso de "Exportar expediente". El botón existe desde
   // ahora en el Centro de Control (no es un botón muerto: siempre lleva a
   // Expediente), pero la exportación real (ZIP/paquete bancario) queda
@@ -674,6 +679,11 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   };
   const cotRef = useRef(project.cotizacion||{});
   cotRef.current = project.cotizacion || {};
+  void projectQuoteVersionRefresh;
+  const projectQuoteVersionsEnabled=canUseQuoteVersions2027(user);
+  const projectQuoteVersions=(projectQuoteVersionsEnabled&&cotRef.current?.quoteUid)
+    ? (quoteVersions2027.list(user,cotRef.current.quoteUid).data||[])
+    : [];
   const confirmQuoteEmission=async emission=>{
     const current=cotRef.current||project.cotizacion||{};
     const nextCot={...current,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
@@ -689,6 +699,37 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       cotizacion:nextCot,
     };
     await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:company});
+  };
+  const freezeProjectQuote=async()=>{
+    if(!projectQuoteVersionsEnabled||projectQuoteFreezeBusy)return;
+    setProjectQuoteFreezeBusy(true);
+    try{
+      const current=cotRef.current||project.cotizacion||{};
+      const result=await quoteVersions2027.freeze(user,{
+        cot:current,note:projectQuoteFreezeNote,config,companyObj:company,
+        buildPdf:async({cot:frozenCot,calc})=>buildCotizacionClienteHTML({
+          project:{
+            ...project,
+            dependencia:frozenCot.dependenciaCotizacion||project.dependencia,
+            nivelGobierno:frozenCot.nivelGobiernoCotizacion||project.nivelGobierno,
+            municipio:frozenCot.municipio||project.municipio,
+            cotizacion:frozenCot
+          },
+          cot:frozenCot,calc,config,companyObj:company
+        })
+      });
+      if(!result.ok){alert(result.error);return;}
+      cotRef.current=result.draftCot;
+      updProject({...project,cotizacion:result.draftCot});
+      setProjectQuoteFreezeNote('');
+      setProjectQuoteVersionRefresh(x=>x+1);
+    }catch(e){alert('No se pudo congelar la versión: '+(e?.message||e));}
+    finally{setProjectQuoteFreezeBusy(false);}
+  };
+  const openProjectFrozenVersion=version=>{
+    const check=verifyFrozenVersion2027(version);
+    if(!check.ok){alert(check.alert||'La versión congelada no pasó verificación de integridad.');return;}
+    openPrint(version.snapshot?.pdfClienteHtml||'',('Cotizacion '+((version.snapshot?.cot?.folio)||project.name||'')+' '+version.label).trim());
   };
   const pVehicles  = vehicles.filter(v=>v.projectId===project.id);
   const alerts = [];
@@ -1090,6 +1131,29 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenRetornos({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--amber)44', color:'var(--amber)', background:'#d9770608' } }, '📋 Resumen retornos'),
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenInterno({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--t3)44', color:'var(--t2)' } }, '🔒 Corrida financiera interna'),
         h('button', { onClick:()=>setShowOC(true), style:{ fontSize:11, padding:'5px 12px', border:'.5px solid #1D9E7544', color:'#1D9E75', background:'#1D9E7508' } }, '🛒 Orden de compra'),
+      ),
+      projectQuoteVersionsEnabled&&h('div',{className:'card',style:{marginBottom:14}},
+        h('div',{style:{display:'flex',justifyContent:'space-between',gap:10,alignItems:'flex-start',flexWrap:'wrap'}},
+          h('div',null,
+            h('div',{style:{fontSize:13,fontWeight:700}},'Versiones congeladas'),
+            h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Cada versión conserva su cotización, cálculo y PDF. Editar el borrador después no modifica versiones anteriores.')
+          ),
+          h('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+            h('input',{value:projectQuoteFreezeNote,onChange:e=>setProjectQuoteFreezeNote(e.target.value),placeholder:'Nota de versión (opcional)',style:{fontSize:11,minWidth:210}}),
+            h('button',{className:'bp',disabled:projectQuoteFreezeBusy,onClick:freezeProjectQuote,style:{minHeight:40}},
+              projectQuoteFreezeBusy?'Congelando…':'Congelar nueva versión')
+          )
+        ),
+        projectQuoteVersions.length===0
+          ? h('div',{style:{fontSize:11,color:'var(--t3)',marginTop:10}},'Aún no hay versiones congeladas.')
+          : h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}},
+              projectQuoteVersions.map(v=>{
+                const ok=verifyFrozenVersion2027(v).ok;
+                return h('button',{key:v.number,onClick:()=>openProjectFrozenVersion(v),style:{minHeight:40,fontSize:11}},
+                  v.label+' · '+(ok?'✓ íntegra':'⚠ revisar')+(v.note?' · '+v.note:'')
+                );
+              })
+            )
       ),
       h(CotizacionTab, { project, onUpdate:(updated)=>{ cotRef.current=updated.cotizacion||{}; updProject(updated); }, activeTab:cotSubTab, setActiveTab:setCotSubTab, config, onSaveConfig, user }),
     ),
