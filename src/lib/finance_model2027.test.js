@@ -56,3 +56,40 @@ test('techo es opcional y oferta se mantiene separada del adjudicado',()=>{
  assert.deepEqual(x.offer,{subtotal:900,iva:144,total:1044});
  assert.deepEqual(x.contract,{subtotal:850,iva:136,total:986});
 });
+
+
+test('retorno real agrega facturero 4% sobre subtotal sin IVA y sin inventar IVA al facturero',()=>{
+ const x=financeTotals2027({
+  returnEvents:[{id:'r1',subtotal:1000,effectiveDate:'2027-01-10'}]
+ });
+ assert.deepEqual(x.returns,{subtotal:1000,iva:160,total:1160});
+ assert.deepEqual(x.returnCashoutCost,{subtotal:40,iva:0,total:40});
+});
+
+test('fianza se reconoce completa al emitir e intercompañía queda separada',()=>{
+ const x=financeTotals2027({
+  bondEvents:[{id:'b1',subtotal:100,issuedDate:'2027-01-03'}],
+  intercompany:[
+   {id:'i1',direction:'cost',subtotal:50,realDate:'2027-01-04'},
+   {id:'i2',direction:'income',subtotal:20,realDate:'2027-01-05'}
+  ]
+ });
+ assert.equal(x.bonds.subtotal,100);
+ assert.equal(x.intercompanyCost.subtotal,50);
+ assert.equal(x.intercompanyIncome.subtotal,20);
+});
+
+test('capital promedio usa trayectoria fechada y exige fecha para inventario',()=>{
+ const x=financeTotals2027({
+  cashEvents:[
+   {type:'pago',realSubtotal:2000,realDate:'2027-01-01'},
+   {type:'cobro',realSubtotal:1500,realDate:'2027-01-11'}
+  ],
+  inventoryHistoricalCost:100,
+  inventoryAssignedDate:'2027-01-01',
+  otherDisbursements:[{subtotal:50,realDate:'2027-01-02'}]
+ });
+ assert.equal(x.capitalInvestedSubtotal,650);
+ assert.equal(x.capitalAverageDays,10);
+ assert.equal(x.capitalAverageSubtotal,2145);
+});
