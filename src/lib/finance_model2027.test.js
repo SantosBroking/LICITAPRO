@@ -93,3 +93,24 @@ test('capital promedio usa trayectoria fechada y exige fecha para inventario',()
  assert.equal(x.capitalAverageDays,10);
  assert.equal(x.capitalAverageSubtotal,2145);
 });
+
+
+test('importes negativos se rechazan y no contaminan capital/costos',()=>{
+ const finance={
+  inventoryHistoricalCost:-0.74,
+  otherDisbursements:[{subtotal:-100,realDate:'2027-01-01'}],
+  returnEvents:[{subtotal:-50,effectiveDate:'2027-01-02'}],
+  bondEvents:[{subtotal:-25,issuedDate:'2027-01-03'}],
+  funding:[{fundingSource:'X',financialCostReal:-10}]
+ };
+ const v=validateFinance2027(finance);
+ assert.equal(v.ok,false);
+ assert.match(v.issues.join(' | '),/Inventario histórico no puede ser negativo/);
+ const x=financeTotals2027(finance);
+ assert.equal(x.inventoryHistoricalCost.subtotal,0);
+ assert.equal(x.otherDisbursements.subtotal,0);
+ assert.equal(x.returns.subtotal,0);
+ assert.equal(x.bonds.subtotal,0);
+ assert.equal(x.financialCostReal,0);
+ assert.equal(x.capitalInvestedSubtotal,0);
+});
