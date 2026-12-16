@@ -1,10 +1,11 @@
 import {h} from '../lib/core.js';
 import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
-import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027} from '../lib/finance_model2027.js';
+import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027,acceptNonNegativeInput2027} from '../lib/finance_model2027.js';
 import {calcCotizacion} from '../lib/calc.js';
 
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:13,minHeight:42,padding:'8px 10px'},...props});
-const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',min:'0',...props});
+// QA-02 / P-03: no se confía solo en min=0; el valor negativo o inválido se rechaza en el campo y nunca llega a finance2027.
+const num=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>{const t=e.target;if(!acceptNonNegativeInput2027(t.value,!!(t.validity&&t.validity.badInput)))return;onChange(t.value);},style:{fontSize:13,minHeight:42,padding:'8px 10px'},type:'number',step:'0.01',min:'0',...props});
 const date=(value,onChange)=>input(value,onChange,{type:'date'});
 const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 

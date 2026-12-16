@@ -7,6 +7,16 @@ const nonneg=v=>Math.max(0,n(v));
 const nullable=v=>v===null||v===undefined||v===''?null:Number(v);
 const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
 
+// QA-02 / P-03: rechazo a nivel de campo para los controles numéricos de la
+// captura financiera. Devuelve false si el valor no debe guardarse: entrada
+// inválida del navegador (p. ej. "-" a medio escribir) o número negativo.
+export function acceptNonNegativeInput2027(value,badInput=false){
+ if(badInput)return false;
+ if(value===''||value===null||value===undefined)return true;
+ const v=Number(value);
+ return Number.isFinite(v)&&v>=0;
+}
+
 export function emptyFinance2027(){
  return {
   version:3,
@@ -66,8 +76,9 @@ function datedCapitalAverage2027(f){
  const events=[];
  const push=(date,amount)=>{ if(date&&Number(amount)!==0)events.push({date,amount:Number(amount)}); };
  for(const e of f.cashEvents){
-  if(e.type==='pago'&&e.realDate)push(e.realDate,n(e.realSubtotal));
-  if(e.type==='cobro'&&e.realDate)push(e.realDate,-n(e.realSubtotal));
+  // QA-02 / P-03: montos de caja negativos nunca contribuyen (validateFinance2027 los reporta).
+  if(e.type==='pago'&&e.realDate)push(e.realDate,nonneg(e.realSubtotal));
+  if(e.type==='cobro'&&e.realDate)push(e.realDate,-nonneg(e.realSubtotal));
  }
  for(const x of f.otherDisbursements) if(x.realDate)push(x.realDate,n(x.subtotal));
  if(nonneg(f.inventoryHistoricalCost)!==0){
@@ -104,7 +115,8 @@ export function financeTotals2027(finance={}){
   ? subtotalBreakdown2027(f.offerValue.subtotal):null;
  const contract=f.contractValue&&nullable(f.contractValue.subtotal)!==null
   ? subtotalBreakdown2027(f.contractValue.subtotal):null;
- const sum=(rows,key)=>rows.reduce((s,r)=>s+n(r?.[key]),0);
+ // QA-02 / P-03: cobros/pagos estimados y reales e indirectos negativos quedan fuera del cálculo.
+ const sum=(rows,key)=>rows.reduce((s,r)=>s+nonneg(r?.[key]),0);
  const estimatedCollections=sum(f.cashEvents.filter(x=>x.type==='cobro'),'estimatedSubtotal');
  const realCollections=sum(f.cashEvents.filter(x=>x.type==='cobro'&&x.realDate),'realSubtotal');
  const estimatedPayments=sum(f.cashEvents.filter(x=>x.type==='pago'),'estimatedSubtotal');
