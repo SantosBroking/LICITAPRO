@@ -1,7 +1,7 @@
 // LP-2027-QA-02 / P-03 — negativos de caja e indirectos fuera del cálculo; rechazo en el campo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { financeTotals2027, validateFinance2027, acceptNonNegativeInput2027 } from './finance_model2027.js';
+import { financeTotals2027, validateFinance2027, acceptNonNegativeInput2027, isNegativeInputAttempt2027 } from './finance_model2027.js';
 import { getProjectEconomics2027 } from './economics2027.js';
 
 const admin = { role:'admin' };
@@ -65,4 +65,12 @@ test('QA-02 P-03 el campo numérico rechaza negativos e inválidos sin bloquear 
   assert.equal(acceptNonNegativeInput2027(''), true);          // borrar el campo sigue permitido
   assert.equal(acceptNonNegativeInput2027('0'), true);
   assert.equal(acceptNonNegativeInput2027('1500.50'), true);
+});
+
+test('QA-04 UX-P03 detecta el intento negativo completo antes de persistir dígitos',()=>{
+ assert.equal(isNegativeInputAttempt2027('-'),true);
+ assert.equal(isNegativeInputAttempt2027('-500'),true);
+ assert.equal(isNegativeInputAttempt2027(' -0.01'),true);
+ assert.equal(isNegativeInputAttempt2027('500'),false);
+ assert.equal(isNegativeInputAttempt2027(''),false);
 });

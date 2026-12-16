@@ -1,3 +1,4 @@
+import {getPermissions} from './permissions.js';
 // P03-06 — reglas financieras aprobadas Santiago + Mau.
 // Preview-only hasta autorización productiva separada.
 export const IVA_RATE_2027=0.16;
@@ -46,8 +47,8 @@ export function flowSpecialCosts2027(cot={},calc={}){
 }
 
 export function canReadEconomics2027(user={}){
- return user?.role==='admin'||user?.permissions?.economics_read===true||user?.permissions?.economics_write===true;
+ return getPermissions(user).verEconomia;
 }
 export function canWriteEconomics2027(user={}){
- return user?.role==='admin'||user?.permissions?.economics_write===true;
+ return getPermissions(user).editarEconomia;
 }

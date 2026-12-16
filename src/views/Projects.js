@@ -1098,7 +1098,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // completo (mismo patrón que Cotización desde Fase 2A4). Ninguno de
     // los 3 componentes (VehiclesTab, BillingTab, Flujo) cambió su lógica
     // interna -- solo se re-envuelven aquí.
-    tab==='operacion' && (() => {
+    tab==='operacion' && (!(navigation2027&&projectSection2027==='economia') || (getPermissions(user).isAdmin&&getPermissions(user).editarEconomia)) && (() => {
       let opSubTabsPermitidas = getAllowedSubTabs('operacion', user);
       if(navigation2027&&['ejecucion','entregas'].includes(projectSection2027)) opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='vehiculos');
       if(navigation2027&&projectSection2027==='economia') opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='facturacion'||x==='flujo');

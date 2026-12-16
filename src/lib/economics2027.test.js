@@ -64,9 +64,11 @@ test('P03-06 finanzas estructuradas alimentan contrato cobranza pagos CxC capita
  assert.deepEqual(e.D.cobranza_real.breakdown,{subtotal:400,iva:64,total:464});
  assert.deepEqual(e.D.pagos_reales.breakdown,{subtotal:200,iva:32,total:232});
  assert.equal(e.D.cuentas_por_cobrar.value,600);
- assert.equal(e.D.cuentas_por_pagar.value,100);
+ assert.equal(e.D.cuentas_por_pagar.value,null);
+ assert.equal(e.D.saldo_pagos_programados.value,100);
  assert.equal(e.C.gastos_indirectos.breakdown.subtotal,50);
- assert.equal(e.E.capital.value,-80);
+ assert.equal(e.E.capital.value,0);
+ assert.equal(e.E.posicion_neta_capital.value,-80);
  assert.equal(e.E.financiamiento.value,500);
  assert.equal(e.E.costo_financiero_real.value,25);
  assert.equal(e.E.rentabilidad_capital.value,null);
@@ -129,16 +131,23 @@ test('economía avanzada calcula utilidad real margen y ROIC con reglas aprobada
    funding:[{id:'f1',fundingSource:'Fuente real',principal:500,financialCostReal:20}],
    inventoryHistoricalCost:100,
    inventoryAssignedDate:'2027-01-01',
+   inventoryCostReconciled:true,
+   financialCloseConfirmed:true,
+   financialCloseDate:'2027-01-11',
    otherDisbursements:[{id:'o1',subtotal:50,realDate:'2027-01-02'}]
   }
  };
  const e=getProjectEconomics2027(p,{},admin);
  assert.equal(e.C.costo_facturero.value,8);
- assert.equal(e.C.utilidad_real.value,182);
- assert.equal(e.C.margen_actualizado.value,182/1600);
+ assert.equal(e.C.utilidad_real.value,82);
+ assert.equal(e.C.utilidad_final.value,82);
+ assert.equal(e.C.margen_actualizado.value,82/1600);
+ assert.equal(e.C.margen_final.value,82/1600);
  assert.equal(e.E.capital.value,650);
- assert.equal(e.E.rentabilidad_capital.value,182/650);
- assert.ok(e.E.rentabilidad_capital_anualizada.value>3);
+ assert.equal(e.E.capital_maximo_expuesto.value,2150);
+ assert.equal(e.E.rentabilidad_capital.value,82/2150);
+ assert.equal(e.E.rentabilidad_capital_anualizada.value,null);
+ assert.match(e.E.rentabilidad_capital_anualizada.note,/menor a 30 días/);
  assert.match(e.C.intercompany_costo.note,/elimina en consolidado/);
 });
 

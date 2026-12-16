@@ -10,8 +10,11 @@ const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8
 // QA-02 / P-03: rechazo a nivel de campo para los controles numéricos de la
 // captura financiera. Devuelve false si el valor no debe guardarse: entrada
 // inválida del navegador (p. ej. "-" a medio escribir) o número negativo.
+export function isNegativeInputAttempt2027(value){
+ return typeof value==='string'&&value.trim().startsWith('-');
+}
 export function acceptNonNegativeInput2027(value,badInput=false){
- if(badInput)return false;
+ if(badInput||isNegativeInputAttempt2027(value))return false;
  if(value===''||value===null||value===undefined)return true;
  const v=Number(value);
  return Number.isFinite(v)&&v>=0;
@@ -19,7 +22,7 @@ export function acceptNonNegativeInput2027(value,badInput=false){
 
 export function emptyFinance2027(){
  return {
-  version:3,
+  version:4,
   ceilingValue:null,
   offerValue:null,
   contractValue:null,
@@ -28,10 +31,14 @@ export function emptyFinance2027(){
   funding:[],
   inventoryHistoricalCost:null,
   inventoryAssignedDate:'',
+  inventoryCostReconciled:false,
   otherDisbursements:[],
   returnEvents:[],
   bondEvents:[],
   intercompany:[],
+  financialCloseConfirmed:false,
+  financialCloseDate:'',
+  financialClosedBy:'',
  };
 }
 
@@ -50,7 +57,7 @@ export function normalizeFinance2027(value={}){
 }
 
 export function makeCashEvent2027(type='cobro'){
- return {id:uid('cash'),type:type==='pago'?'pago':'cobro',counterparty:'',estimatedSubtotal:null,estimatedDate:'',realSubtotal:null,realDate:'',status:'estimado',documentRef:'',note:''};
+ return {id:uid('cash'),type:type==='pago'?'pago':'cobro',counterparty:'',estimatedSubtotal:null,estimatedDate:'',realSubtotal:null,realDate:'',status:'estimado',documentRef:'',obligationRef:'',note:''};
 }
 export function makeIndirectCost2027(){
  return {id:uid('indirect'),concept:'',subtotal:null,assignedAt:'',evidenceRef:'',note:''};
@@ -72,34 +79,36 @@ export function makeIntercompanyEvent2027(){
 }
 
 
-function datedCapitalAverage2027(f){
- const events=[];
- const push=(date,amount)=>{ if(date&&Number(amount)!==0)events.push({date,amount:Number(amount)}); };
+function datedCapitalStats2027(f){
+ const byDate=new Map();
+ const push=(date,amount)=>{
+  if(!date||!Number.isFinite(Number(amount))||Number(amount)===0)return;
+  byDate.set(String(date),(byDate.get(String(date))||0)+Number(amount));
+ };
  for(const e of f.cashEvents){
-  // QA-02 / P-03: montos de caja negativos nunca contribuyen (validateFinance2027 los reporta).
   if(e.type==='pago'&&e.realDate)push(e.realDate,nonneg(e.realSubtotal));
   if(e.type==='cobro'&&e.realDate)push(e.realDate,-nonneg(e.realSubtotal));
  }
- for(const x of f.otherDisbursements) if(x.realDate)push(x.realDate,n(x.subtotal));
+ for(const x of f.otherDisbursements)if(x.realDate)push(x.realDate,nonneg(x.subtotal));
  if(nonneg(f.inventoryHistoricalCost)!==0){
-  if(!f.inventoryAssignedDate)return {average:null,days:null,start:null,end:null,reason:'Inventario sin fecha de asignación'};
+  if(!f.inventoryAssignedDate)return {averagePositive:null,maxExposure:null,days:null,start:null,end:null,reason:'Inventario sin fecha de asignación'};
   push(f.inventoryAssignedDate,nonneg(f.inventoryHistoricalCost));
  }
- if(events.length<2)return {average:null,days:null,start:null,end:null,reason:'Se requieren al menos dos eventos fechados'};
- events.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
- const start=new Date(events[0].date+'T00:00:00Z'),end=new Date(events.at(-1).date+'T00:00:00Z');
- const totalDays=Math.round((end-start)/86400000);
- if(!(totalDays>0))return {average:null,days:null,start:events[0].date,end:events.at(-1).date,reason:'Periodo insuficiente'};
- let balance=0,weighted=0,last=start;
- for(const e of events){
-  const d=new Date(e.date+'T00:00:00Z');
-  const days=(d-last)/86400000;
-  weighted+=balance*days;
-  balance+=e.amount;
+ const dates=[...byDate.keys()].sort();
+ if(!dates.length)return {averagePositive:null,maxExposure:null,days:null,start:null,end:null,reason:'Sin eventos de capital fechados'};
+ let balance=0,maxExposure=0,weightedPositive=0,last=new Date(dates[0]+'T00:00:00Z');
+ for(const date of dates){
+  const d=new Date(date+'T00:00:00Z'),days=(d-last)/86400000;
+  weightedPositive+=Math.max(0,balance)*days;
+  balance+=byDate.get(date)||0;
+  maxExposure=Math.max(maxExposure,balance);
   last=d;
  }
- const average=weighted/totalDays;
- return {average,days:totalDays,start:events[0].date,end:events.at(-1).date,reason:null};
+ if(dates.length<2)return {averagePositive:null,maxExposure:Math.max(0,maxExposure),days:null,start:dates[0],end:dates[0],reason:'Se requieren al menos dos fechas de capital'};
+ const start=new Date(dates[0]+'T00:00:00Z'),end=new Date(dates.at(-1)+'T00:00:00Z');
+ const totalDays=Math.round((end-start)/86400000);
+ if(!(totalDays>0))return {averagePositive:null,maxExposure:Math.max(0,maxExposure),days:null,start:dates[0],end:dates.at(-1),reason:'Periodo insuficiente'};
+ return {averagePositive:weightedPositive/totalDays,maxExposure:Math.max(0,maxExposure),days:totalDays,start:dates[0],end:dates.at(-1),reason:null};
 }
 
 export function subtotalBreakdown2027(subtotal){
@@ -131,9 +140,11 @@ export function financeTotals2027(finance={}){
  const intercompanyIncomeSubtotal=f.intercompany.filter(x=>x.direction==='income'&&x.realDate).reduce((s,x)=>s+nonneg(x?.subtotal),0);
  const financialCostReal=f.funding.reduce((s,x)=>s+nonneg(x?.financialCostReal),0);
  const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
- const capitalAverage=datedCapitalAverage2027(f);
+ const capitalExposedCurrentSubtotal=Math.max(0,capitalInvestedSubtotal);
+ const capitalStats=datedCapitalStats2027(f);
  const realIncomeSubtotal=realCollections+intercompanyIncomeSubtotal;
- const realProjectCostSubtotal=returnSubtotal+returnCashoutSubtotal+bondSubtotal+indirectSubtotal+intercompanyCostSubtotal+financialCostReal;
+ // QA-D1: inventario previo asignado se reconoce también como costo económico.
+ const realProjectCostSubtotal=inventorySubtotal+returnSubtotal+returnCashoutSubtotal+bondSubtotal+indirectSubtotal+intercompanyCostSubtotal+financialCostReal;
  const realProfitBeforePO=realIncomeSubtotal-realProjectCostSubtotal;
  return {
   ceiling,
@@ -153,15 +164,18 @@ export function financeTotals2027(finance={}){
   intercompanyIncome:subtotalBreakdown2027(intercompanyIncomeSubtotal),
   financialCostReal,
   capitalInvestedSubtotal,
-  capitalAverageSubtotal:capitalAverage.average,
-  capitalAverageDays:capitalAverage.days,
-  capitalAverageStart:capitalAverage.start,
-  capitalAverageEnd:capitalAverage.end,
-  capitalAverageReason:capitalAverage.reason,
+  capitalExposedCurrentSubtotal,
+  capitalMaxExposureSubtotal:capitalStats.maxExposure,
+  capitalAverageSubtotal:capitalStats.averagePositive,
+  capitalAverageDays:capitalStats.days,
+  capitalAverageStart:capitalStats.start,
+  capitalAverageEnd:capitalStats.end,
+  capitalAverageReason:capitalStats.reason,
   realIncomeSubtotal,
   realProjectCostSubtotal,
   realProfitBeforePO,
   accountsReceivableSubtotal:contract?Math.max(0,contract.subtotal-realCollections):null,
+  scheduledPaymentBalanceSubtotal:Math.max(0,estimatedPayments-realPayments),
   accountsPayableSubtotal:Math.max(0,estimatedPayments-realPayments),
  };
 }
@@ -170,6 +184,8 @@ export function validateFinance2027(finance={}){
  const f=normalizeFinance2027(finance),issues=[];
  const negative=(label,value)=>{ if(nullable(value)!==null&&Number(value)<0)issues.push(label+' no puede ser negativo'); };
  negative('Inventario histórico',f.inventoryHistoricalCost);
+ if(nonneg(f.inventoryHistoricalCost)>0&&!f.inventoryAssignedDate)issues.push('Inventario histórico sin fecha de asignación');
+ if(f.financialCloseConfirmed&&!f.financialCloseDate)issues.push('Cierre financiero confirmado sin fecha de cierre');
  for(const e of f.cashEvents){
   if(!['cobro','pago'].includes(e.type))issues.push('Evento de caja con tipo inválido');
   negative('Monto estimado de caja',e.estimatedSubtotal);

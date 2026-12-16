@@ -45,18 +45,22 @@ export async function signOut() {
 export async function buildAppUser(authUser) {
   const { data: profile, error } = await sb
     .from('user_profiles')
-    .select('name, email, role, active')
+    .select('name, email, role, active, economics_read, economics_write')
     .eq('id', authUser.id)
     .maybeSingle();
   if (error) throw new Error('No se pudo cargar tu perfil. Intenta de nuevo.');
   if (!profile) throw new Error('No existe un perfil para este usuario. Contacta al administrador.');
   if (!profile.active) throw new Error('Tu cuenta está desactivada. Contacta al administrador.');
+  const permissions = {};
+  if (profile.economics_read !== null && profile.economics_read !== undefined) permissions.economics_read = profile.economics_read === true;
+  if (profile.economics_write !== null && profile.economics_write !== undefined) permissions.economics_write = profile.economics_write === true;
   return {
     id: authUser.id,
     workspaceId: WORKSPACE_ID, // compatibilidad temporal — ver nota arriba
     name: profile.name,
     email: profile.email || authUser.email,
     role: profile.role, // 'admin' | 'empleado'
+    permissions,
   };
 }
 

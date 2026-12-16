@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetDemoData, setDemoProfile, getDemoState } from './client.js';
 import { handleDemoApiRequest } from './api.js';
-import { sanitizeProjectForRole, removeSensitiveKeysDeep } from '../lib/data_sanitize.js';
+import { sanitizeProjectForRole, sanitizeProjectUpdateForRole, removeSensitiveKeysDeep } from '../lib/data_sanitize.js';
 
 const FIN = {
   offerValue:{ subtotal:1000000 },
@@ -82,4 +82,42 @@ test('QA-02 H-01 paridad demo no-admin vs composición server-side', async()=>{
   assert.deepEqual(Object.keys(demo).sort(), Object.keys(server).sort());
   assert.equal('finance2027' in demo, 'finance2027' in server);
   assert.equal('finance2027' in demo, false);
+});
+
+test('QA-D5 lector explícito recibe finance2027 pero no puede sobrescribirlo',()=>{
+ const reader={role:'empleado',permissions:{economics_read:true,economics_write:false}};
+ const original={id:'p',name:'X',finance2027:FIN};
+ const visible=removeSensitiveKeysDeep(sanitizeProjectForRole(original,reader),reader);
+ assert.deepEqual(visible.finance2027,FIN);
+ const attempted=sanitizeProjectUpdateForRole(original,{...visible,finance2027:{cashEvents:[]}},reader);
+ assert.deepEqual(attempted.finance2027,FIN);
+});
+
+test('QA-D5 escritor explícito puede actualizar finance2027 sin ampliar otros campos',()=>{
+ const writer={role:'empleado',permissions:{economics_read:true,economics_write:true}};
+ const original={id:'p',name:'X',finance2027:FIN};
+ const incoming={id:'p',name:'X editado',finance2027:{cashEvents:[{type:'cobro',realSubtotal:10,realDate:'2026-12-01'}]}};
+ const safe=sanitizeProjectUpdateForRole(original,incoming,writer);
+ assert.deepEqual(safe.finance2027,incoming.finance2027);
+});
+
+test('QA-D5 admin solo lectura conserva finanzas originales ante intento de escritura',()=>{
+ const mau={role:'admin',permissions:{economics_read:true,economics_write:false}};
+ const original={id:'p',name:'X',finance2027:FIN};
+ const incoming={...original,name:'X2',finance2027:{cashEvents:[]}};
+ const safe=sanitizeProjectUpdateForRole(original,incoming,mau);
+ assert.equal(safe.name,'X2');
+ assert.deepEqual(safe.finance2027,FIN);
+});
+
+test('QA-D5 Mau demo recibe finanzas en payload pero save-project no las modifica',async()=>{
+ const id=await seedAsAdmin();
+ setDemoProfile('demo-mau');
+ const ws=await (await handleDemoApiRequest('/api/get-workspace-data')).json();
+ const visible=ws.data.projects.find(x=>x.id===id);
+ assert.deepEqual(visible.finance2027,FIN);
+ const attempted={...visible,finance2027:{cashEvents:[]}};
+ const r=await (await handleDemoApiRequest('/api/save-project',{method:'POST',body:JSON.stringify({entity:'project',payload:attempted})})).json();
+ assert.equal(r.ok,true);
+ assert.deepEqual(storedFinance(id),FIN);
 });

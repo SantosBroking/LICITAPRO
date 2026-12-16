@@ -235,6 +235,27 @@ export function Settings({ config, user, onSave }) {
 
   const toggleActivoUsuario = (u) => actualizarUsuario(u.id, { active: !u.active });
   const cambiarRolUsuario   = (u, nuevoRol) => actualizarUsuario(u.id, { role: nuevoRol });
+  const modoEconomiaUsuario = u => {
+    const p=u.permissions||{};
+    const read=Object.prototype.hasOwnProperty.call(p,'economics_read')?p.economics_read:u.economics_read;
+    const write=Object.prototype.hasOwnProperty.call(p,'economics_write')?p.economics_write:u.economics_write;
+    if(read===null||read===undefined){
+      if(write===null||write===undefined)return 'rol';
+    }
+    if(write===true)return 'write';
+    if(read===true)return 'read';
+    if(read===false||write===false)return 'none';
+    return 'rol';
+  };
+  const cambiarEconomiaUsuario=(u,modo)=>{
+    const values={
+      rol:{economics_read:null,economics_write:null},
+      none:{economics_read:false,economics_write:false},
+      read:{economics_read:true,economics_write:false},
+      write:{economics_read:true,economics_write:true},
+    };
+    return actualizarUsuario(u.id,values[modo]||values.rol);
+  };
 
   const addStatus = () => { if(newStatus.trim()){set('customStatuses',[...(cfg.customStatuses||[]),newStatus.trim()]);setNewStatus('');} };
   const rmStatus  = i  => set('customStatuses',(cfg.customStatuses||[]).filter((_,j)=>j!==i));
@@ -412,6 +433,12 @@ export function Settings({ config, user, onSave }) {
               h('select', { value:u.role, onChange:e=>cambiarRolUsuario(u, e.target.value), style:{ fontSize:12, padding:'4px 8px', borderRadius:6, border:'1px solid var(--b2)', background:'var(--bg1)' } },
                 h('option', { value:'empleado' }, 'Empleado'),
                 h('option', { value:'admin' }, 'Admin'),
+              ),
+              h('select', { value:modoEconomiaUsuario(u), onChange:e=>cambiarEconomiaUsuario(u,e.target.value), title:'Permiso explícito de Economía; Por rol conserva el comportamiento estándar', style:{ fontSize:12, padding:'4px 8px', borderRadius:6, border:'1px solid var(--b2)', background:'var(--bg1)' } },
+                h('option',{value:'rol'},'Economía · Por rol'),
+                h('option',{value:'none'},'Economía · Sin acceso'),
+                h('option',{value:'read'},'Economía · Solo lectura'),
+                h('option',{value:'write'},'Economía · Lectura + escritura'),
               ),
               h('button', { onClick:()=>toggleActivoUsuario(u), style:{ fontSize:11, color:u.active?'var(--red)':'#085041', background:'transparent', border:'none', cursor:'pointer' } }, u.active?'Desactivar':'Activar'),
             ),

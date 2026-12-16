@@ -28,3 +28,20 @@ test('P03-06 permisos Economía separan lectura y escritura',()=>{
  assert.equal(canWriteEconomics2027({role:'empleado',permissions:{economics_read:true}}),false);
  assert.equal(canWriteEconomics2027({role:'empleado',permissions:{economics_write:true}}),true);
 });
+
+test('QA-D5 override explícito de Economía prevalece sobre rol',()=>{
+ assert.equal(canReadEconomics2027({role:'admin'}),true);
+ assert.equal(canWriteEconomics2027({role:'admin'}),true);
+ const mau={role:'admin',permissions:{economics_read:true,economics_write:false}};
+ assert.equal(canReadEconomics2027(mau),true);
+ assert.equal(canWriteEconomics2027(mau),false);
+ const reader={role:'empleado',permissions:{economics_read:true,economics_write:false}};
+ assert.equal(canReadEconomics2027(reader),true);
+ assert.equal(canWriteEconomics2027(reader),false);
+ const writer={role:'empleado',permissions:{economics_write:true}};
+ assert.equal(canReadEconomics2027(writer),true);
+ assert.equal(canWriteEconomics2027(writer),true);
+ const denied={role:'admin',permissions:{economics_read:false,economics_write:false}};
+ assert.equal(canReadEconomics2027(denied),false);
+ assert.equal(canWriteEconomics2027(denied),false);
+});

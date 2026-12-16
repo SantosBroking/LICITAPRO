@@ -51,7 +51,7 @@ module.exports = async function handler(req, res) {
   if (action === 'list') {
     let r;
     try {
-      r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?select=id,email,name,role,active,created_at&order=created_at.asc`,
+      r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?select=id,email,name,role,active,economics_read,economics_write,created_at&order=created_at.asc`,
         { headers:{ apikey:serviceKey, Authorization:`Bearer ${serviceKey}` } });
     } catch(e) { return res.status(502).json({ ok:false, error:'No se pudo consultar usuarios' }); }
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo consultar usuarios' });
@@ -61,7 +61,7 @@ module.exports = async function handler(req, res) {
 
   // ── Acción: activar/desactivar, cambiar rol ──
   if (action === 'update') {
-    const { targetId, active, role } = body;
+    const { targetId, active, role, economics_read, economics_write } = body;
 
     if (!targetId) return res.status(400).json({ ok:false, error:'Falta targetId' });
     if (active !== undefined && typeof active !== 'boolean') {
@@ -70,8 +70,13 @@ module.exports = async function handler(req, res) {
     if (role !== undefined && !ROLES_PERMITIDOS.includes(role)) {
       return res.status(400).json({ ok:false, error:'Rol no permitido' });
     }
-    if (active === undefined && role === undefined) {
-      return res.status(400).json({ ok:false, error:'No hay ningún cambio que aplicar (falta active o role)' });
+    for (const [key,value] of [['economics_read',economics_read],['economics_write',economics_write]]) {
+      if (value !== undefined && value !== null && typeof value !== 'boolean') {
+        return res.status(400).json({ ok:false, error:key+' debe ser true, false o null' });
+      }
+    }
+    if (active === undefined && role === undefined && economics_read === undefined && economics_write === undefined) {
+      return res.status(400).json({ ok:false, error:'No hay ningún cambio que aplicar' });
     }
 
     // targetId debe existir
@@ -109,6 +114,8 @@ module.exports = async function handler(req, res) {
     const patch = {};
     if (active !== undefined) patch.active = active;
     if (role !== undefined) patch.role = role;
+    if (economics_read !== undefined) patch.economics_read = economics_read;
+    if (economics_write !== undefined) patch.economics_write = economics_write;
 
     let r;
     try {

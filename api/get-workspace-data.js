@@ -34,7 +34,7 @@ module.exports = async function handler(req, res) {
   // ── Perfil activo -- el rol SIEMPRE sale de aquí, nunca del cliente ──
   let profile;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${authUser.id}&select=email,role,active`,
+    const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${authUser.id}&select=email,role,active,economics_read,economics_write`,
       { headers:{ apikey:SUPA_ANON_KEY, Authorization:`Bearer ${token}` } });
     if (!r.ok) return res.status(403).json({ ok:false, error:'No se pudo verificar el perfil' });
     const rows = await r.json();
@@ -49,7 +49,10 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
-  const appUser = { role: profile.role }; // shape mínimo que getPermissions() necesita (ver permissions.js)
+  const permissions = {};
+  if (profile.economics_read !== null && profile.economics_read !== undefined) permissions.economics_read = profile.economics_read === true;
+  if (profile.economics_write !== null && profile.economics_write !== undefined) permissions.economics_write = profile.economics_write === true;
+  const appUser = { role: profile.role, permissions };
   const isAdmin = profile.role === 'admin';
 
   // ── Reutilizar la sanitización YA VALIDADA de src/lib/data_sanitize.js ──

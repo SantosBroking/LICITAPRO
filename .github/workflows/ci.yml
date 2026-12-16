@@ -74,6 +74,11 @@ jobs:
           node --check src/views/Dossier2027.js
           node --check src/views/CorporateDocs2027.js
           node --check src/views/Economics2027.js
+          node --check src/views/FinanceEditor2027.js
+          node --check src/views/Admin.js
+          node --check src/lib/supabase.js
+          node --check api/admin-users.js
+          node --check api/get-workspace-data.js
           node --check api/_lib/documents2027.js
 
       - name: Verify all 10 serverless endpoints fail closed outside production
@@ -103,8 +108,8 @@ jobs:
       - name: Verify DEV-003A preserved role/PDF baseline blobs
         run: |
           test "$(git hash-object src/views/CotizacionOperativa.js)" = "06de5f2d28798108e740301dac134bf6acc9fa15"
-          test "$(git hash-object src/lib/data_sanitize.js)" = "df428bef2db73defc43ec2ed9788309bc9a19deb"
-          test "$(git hash-object src/lib/permissions.js)" = "6953a74801042ba836dedaef13be43af3b59731f"
+          test "$(git hash-object src/lib/data_sanitize.js)" = "ac4c44cbcaeda6453c9469b1abad8f2559cf9958"
+          test "$(git hash-object src/lib/permissions.js)" = "351dfda09e7b15a2abdcaf66cb598daf9b864dbd"
 
       - name: Verify protected engine SHA-256 hashes
         run: |

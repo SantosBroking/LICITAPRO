@@ -9,8 +9,16 @@
 export function getPermissions(user) {
   const role = user?.role; // Fase 1: solo 'admin' | 'empleado' existen en la base
   const isAdmin = role === 'admin';
+  const explicit = user?.permissions || {};
+  const has = key => Object.prototype.hasOwnProperty.call(explicit,key);
+  // QA-D5: NULL/ausente conserva el comportamiento por rol; un booleano
+  // explícito lo sobreescribe. Escritura implica lectura.
+  const editarEconomia = has('economics_write') ? explicit.economics_write === true : isAdmin;
+  const verEconomia = (has('economics_read') ? explicit.economics_read === true : (has('economics_write') ? editarEconomia : isAdmin)) || editarEconomia;
   return {
     isAdmin,
+    verEconomia,
+    editarEconomia,
     verFinanciero: isAdmin,
     verCotizacionCompleta: isAdmin,
     borrarProyectos: isAdmin,

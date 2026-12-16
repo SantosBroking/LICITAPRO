@@ -45,6 +45,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_up.sql
       - name: Database invariants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_003d.sql
       - name: Supply invariants
@@ -53,12 +54,15 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_005_inventory.sql
       - name: Document invariants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_006_documents.sql
+      - name: Economics permission invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_007_economics_permissions.sql
       - name: Inventory double-commitment concurrency
         run: bash sql/lp2027/test_inventory_concurrency.sh
       - name: Atomic concurrent numbering
         run: bash sql/lp2027/test_concurrency.sh
       - name: Apply reversions
         run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_down.sql
@@ -75,6 +79,7 @@ jobs:
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_up.sql
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_up.sql
           done
       - name: Backfill dry-run on synthetic legacy variants
         run: |

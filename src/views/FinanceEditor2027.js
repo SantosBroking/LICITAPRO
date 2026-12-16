@@ -1,11 +1,24 @@
 import {h} from '../lib/core.js';
 import {canWriteEconomics2027} from '../lib/financial_rules2027.js';
-import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027,acceptNonNegativeInput2027} from '../lib/finance_model2027.js';
+import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2027,makeOtherDisbursement2027,makeReturnEvent2027,makeBondEvent2027,makeIntercompanyEvent2027,validateFinance2027,acceptNonNegativeInput2027,isNegativeInputAttempt2027} from '../lib/finance_model2027.js';
 import {calcCotizacion} from '../lib/calc.js';
 
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:13,minHeight:42,padding:'8px 10px'},...props});
-// QA-02 / P-03: no se confía solo en min=0; el valor negativo o inválido se rechaza en el campo y nunca llega a finance2027.
-const num=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>{const t=e.target;if(!acceptNonNegativeInput2027(t.value,!!(t.validity&&t.validity.badInput)))return;onChange(t.value);},style:{fontSize:13,minHeight:42,padding:'8px 10px'},type:'number',step:'0.01',min:'0',...props});
+// QA-04 / UX-P03: si el usuario inicia un intento negativo, se rechaza la
+// secuencia completa hasta blur; así "-500" no puede transformarse en "500".
+const num=(value,onChange,props={})=>{
+ const {onBlur,onKeyDown,onPaste,...rest}=props;
+ const markRejected=t=>{t.dataset.lpNegativeBlocked='1';t.setCustomValidity('No se permiten importes negativos');};
+ const clearRejected=t=>{delete t.dataset.lpNegativeBlocked;t.setCustomValidity('');};
+ return h('input',{
+  value:value??'',
+  onKeyDown:e=>{if(e.key==='-'||e.key==='Subtract'){e.preventDefault();markRejected(e.currentTarget);return;}if(onKeyDown)onKeyDown(e);},
+  onPaste:e=>{const text=e.clipboardData?.getData('text')||'';if(isNegativeInputAttempt2027(text)){e.preventDefault();markRejected(e.currentTarget);return;}if(onPaste)onPaste(e);},
+  onChange:e=>{const t=e.target;if(t.dataset.lpNegativeBlocked==='1'){t.value=value??'';return;}if(!acceptNonNegativeInput2027(t.value,!!(t.validity&&t.validity.badInput))){markRejected(t);t.value=value??'';return;}clearRejected(t);onChange(t.value);},
+  onBlur:e=>{clearRejected(e.currentTarget);if(onBlur)onBlur(e);},
+  style:{fontSize:13,minHeight:42,padding:'8px 10px'},type:'number',step:'0.01',min:'0',...rest
+ });
+};
 const date=(value,onChange)=>input(value,onChange,{type:'date'});
 const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 
@@ -23,6 +36,12 @@ export default function FinanceEditor2027({project,user,onUpdate}){
  const ceiling=f.ceilingValue||{subtotal:''};
  const offer=f.offerValue||{subtotal:''};
  const contract=f.contractValue||{subtotal:'',capturedBy:'',capturedAt:'',validatedBy:'',validatedAt:''};
+ const ocRefs=(project.ordenesCompra||[]).map(oc=>({value:String(oc.id||oc.folio||''),label:oc.folio||oc.id||'OC'})).filter(x=>x.value);
+ const setFinancialClose=checked=>save({...f,
+  financialCloseConfirmed:checked,
+  financialCloseDate:checked?(f.financialCloseDate||new Date().toISOString().slice(0,10)):'',
+  financialClosedBy:checked?(f.financialClosedBy||actor):''
+ });
  const setCeiling=value=>patch('ceilingValue',value===''?null:{subtotal:value,capturedBy:actor,capturedAt:new Date().toISOString()});
  const setOffer=value=>patch('offerValue',value===''?null:{subtotal:value,capturedBy:actor,capturedAt:new Date().toISOString()});
  const setContract=(field,value)=>patch('contractValue',{...contract,[field]:value,capturedBy:contract.capturedBy||actor,capturedAt:contract.capturedAt||new Date().toISOString()});
@@ -60,6 +79,18 @@ export default function FinanceEditor2027({project,user,onUpdate}){
         : 'Falta precio de venta/oferta para proyectar la economía.'
   ),
 
+  h('div',{style:{padding:'11px 12px',border:'1px solid var(--b2)',borderRadius:7,marginBottom:16,background:'var(--bg2)'}},
+    h('label',{style:{display:'flex',gap:9,alignItems:'center',fontSize:12,fontWeight:800}},
+      h('input',{type:'checkbox',checked:f.financialCloseConfirmed===true,onChange:e=>setFinancialClose(e.target.checked)}),
+      'Confirmar cierre financiero del proyecto'
+    ),
+    h('div',{style:{fontSize:10.5,color:'var(--t2)',marginTop:5}},'Mientras no exista cierre explícito, Economía muestra resultado reconocido PARCIAL y no utilidad final ni ROIC.'),
+    f.financialCloseConfirmed&&h('div',{style:{display:'grid',gridTemplateColumns:'minmax(180px,240px) 1fr',gap:10,alignItems:'end',marginTop:10}},
+      h('label',{style:{fontSize:10,fontWeight:700}},'Fecha de cierre',date(f.financialCloseDate,v=>patch('financialCloseDate',v))),
+      h('div',{style:{fontSize:10.5,color:'var(--t2)',paddingBottom:8}},'Confirmado por: '+(f.financialClosedBy||actor))
+    )
+  ),
+
   h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:9}},
     h('div',{style:{fontSize:14,fontWeight:800}},'Cobros y pagos'),
     h('div',{style:{display:'flex',gap:6}},
@@ -70,7 +101,7 @@ export default function FinanceEditor2027({project,user,onUpdate}){
   f.cashEvents.length===0?h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:12}},'Sin eventos de caja capturados.'):
    h('div',{style:{overflowX:'auto',marginBottom:14}},
     h('table',{style:{fontSize:12,minWidth:1080}},
-      h('thead',null,h('tr',null,['Tipo','Contraparte','Subtotal estimado','Fecha estimada','Subtotal real','Fecha real','Estatus','Documento',''].map(x=>h('th',{key:x},x)))),
+      h('thead',null,h('tr',null,['Tipo','Contraparte','Subtotal estimado','Fecha estimada','Subtotal real','Fecha real','Estatus','Documento','Obligación / OC',''].map(x=>h('th',{key:x},x)))),
       h('tbody',null,f.cashEvents.map(e=>h('tr',{key:e.id},
         h('td',null,h('select',{value:e.type,onChange:x=>updateRow('cashEvents',e.id,'type',x.target.value),style:{fontSize:12,padding:'8px 12px'}},h('option',{value:'cobro'},'Cobro'),h('option',{value:'pago'},'Pago'))),
         h('td',null,input(e.counterparty,v=>updateRow('cashEvents',e.id,'counterparty',v))),
@@ -80,6 +111,11 @@ export default function FinanceEditor2027({project,user,onUpdate}){
         h('td',null,date(e.realDate,v=>updateRow('cashEvents',e.id,'realDate',v))),
         h('td',null,input(e.status,v=>updateRow('cashEvents',e.id,'status',v))),
         h('td',null,input(e.documentRef,v=>updateRow('cashEvents',e.id,'documentRef',v))),
+        h('td',null,e.type==='pago'
+          ? h('select',{value:e.obligationRef||'',onChange:x=>updateRow('cashEvents',e.id,'obligationRef',x.target.value),style:{fontSize:12,padding:'8px 10px',minWidth:135}},
+              h('option',{value:''},'— Sin vínculo —'),
+              ...ocRefs.map(o=>h('option',{key:o.value,value:o.value},o.label)))
+          : h('span',{style:{color:'var(--t3)'}},'—')),
         h('td',null,h('button',{onClick:()=>removeRow('cashEvents',e.id),style:{color:'var(--red)'}},'×'))
       )))
     )
@@ -98,9 +134,14 @@ export default function FinanceEditor2027({project,user,onUpdate}){
   )),
 
   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'20px 0'}},
-    h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}})),
-    h('label',{style:{fontSize:10,fontWeight:700}},'Fecha de asignación del inventario',date(f.inventoryAssignedDate,v=>patch('inventoryAssignedDate',v)))
+    h('label',{style:{fontSize:10,fontWeight:700}},'Inventario previo · costo histórico (subtotal s/IVA)',num(f.inventoryHistoricalCost,v=>patch('inventoryHistoricalCost',v),{style:{marginTop:5}})),
+    h('label',{style:{fontSize:10,fontWeight:700}},'Fecha de asignación del inventario',date(f.inventoryAssignedDate,v=>patch('inventoryAssignedDate',v))),
+    Number(f.inventoryHistoricalCost)>0&&ocRefs.length>0&&h('label',{style:{fontSize:11,fontWeight:700,display:'flex',gap:8,alignItems:'center',padding:'8px 10px',border:'1px solid var(--amber)',borderRadius:6}},
+      h('input',{type:'checkbox',checked:f.inventoryCostReconciled===true,onChange:e=>patch('inventoryCostReconciled',e.target.checked)}),
+      'Confirmo que este inventario no está duplicado en las OC del proyecto'
+    )
   ),
+  Number(f.inventoryHistoricalCost)>0&&h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:-12,marginBottom:18}},'El costo histórico entra al costo económico y al capital desde su fecha de asignación. No vuelvas a capturar la compra histórica como pago del proyecto.'),
 
   h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:9}},
     h('div',{style:{fontSize:14,fontWeight:800}},'Otros desembolsos reales'),

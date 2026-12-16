@@ -15,14 +15,14 @@ export function getAllowedProjectSections2027(user){
   const cot=getAllowedSubTabs('cotizacion',user);
   const op=getAllowedSubTabs('operacion',user);
   const docs=getAllowedSubTabs('docs',user);
-  const admin=getPermissions(user).isAdmin;
+  const perms=getPermissions(user);
   return PROJECT_SECTIONS_2027.filter(s=>{
     if(s.id==='general')return true;
     if(s.id==='comercial')return cot.length>0||docs.some(x=>x==='bases'||x==='preguntas');
     if(s.id==='abastecimiento')return docs.includes('documentos');
     if(s.id==='ejecucion'||s.id==='entregas')return op.includes('vehiculos');
     if(s.id==='expediente')return docs.includes('documentos');
-    if(s.id==='economia')return admin&&op.some(x=>x==='facturacion'||x==='flujo');
+    if(s.id==='economia')return perms.verEconomia;
     return false;
   });
 }

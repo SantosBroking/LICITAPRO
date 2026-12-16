@@ -8,15 +8,15 @@ import FinanceEditor2027 from './FinanceEditor2027.js';
 const labelMap={
  techo:'Techo / presupuesto (referencia)',ventaProyectada:'Precio de venta / oferta',ventaContratada:'Monto adjudicado / contratado',
  costosPresupuestados:'Costos presupuestados',costosComprometidos:'Costos comprometidos',
- costosReales:'Costos reales',margenProyectado:'Margen proyectado',
- margenActualizado:'Margen actualizado',facturacion:'Facturación',
+ costosReales:'Costos económicos reconocidos',margenProyectado:'Margen proyectado',
+ margenReconocido:'Margen reconocido a la fecha',margenFinal:'Margen final',facturacion:'Facturación',
  cobranza:'Cobranza',cuentasPorCobrar:'Cuentas por cobrar',
- cuentasPorPagar:'Cuentas por pagar',capital:'Capital',
- utilidadReal:'Utilidad real',rentabilidadCapital:'ROIC',rentabilidadCapitalAnualizada:'ROIC anualizado',flujo:'Flujo'
+ saldoPagosProgramados:'Saldo de pagos programados',cuentasPorPagar:'Cuentas por pagar',capital:'Capital expuesto actual',capitalMaximo:'Capital máximo expuesto',
+ resultadoReconocido:'Resultado reconocido a la fecha',utilidadFinal:'Utilidad final',rentabilidadCapital:'ROIC',rentabilidadCapitalAnualizada:'ROIC anualizado',flujo:'Flujo'
 };
 const layerNames={A:'A. Presupuestada',B:'B. Comprometida',C:'C. Real',D:'D. Tesorería',E:'E. Capital y financiamiento'};
 
-const ratioNames=new Set(['margenProyectado','margenActualizado','rentabilidadCapital','rentabilidadCapitalAnualizada','margen_proyectado','margen_neto_proyectado','margen_actualizado','rentabilidad_capital','rentabilidad_capital_anualizada']);
+const ratioNames=new Set(['margenProyectado','margenActualizado','rentabilidadCapital','rentabilidadCapitalAnualizada','margen_proyectado','margen_neto_proyectado','margen_actualizado','margen_final','rentabilidad_capital','rentabilidad_capital_anualizada']);
 function display(item,name){
  if(!item||item.value===null||item.value===undefined) return 'No disponible'+(item?.note?' — '+item.note:'');
  if(typeof item.value==='number') return ratioNames.has(name)?(item.value*100).toFixed(1)+'%':fmt(item.value);
@@ -57,7 +57,8 @@ export default function Economics2027({project,vehicles=[],user,onUpdate}){
   h('div',{className:'card',style:{marginBottom:14,padding:18}},
    h('div',{style:{fontSize:20,fontWeight:800}},'Economía del proyecto'),
    h('div',{style:{fontSize:12,color:'var(--amber)',fontWeight:700,marginTop:6}},econ.labels[0]),
-   h('div',{style:{fontSize:12,color:'var(--t2)',fontWeight:600,marginTop:4}},econ.labels[1])
+   h('div',{style:{fontSize:12,color:'var(--t2)',fontWeight:600,marginTop:4}},econ.labels[1]),
+   econ.labels[2]&&h('div',{style:{fontSize:12,color:'var(--amber)',fontWeight:700,marginTop:4}},econ.labels[2])
   ),
   h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:12,marginBottom:16}},
    Object.entries(executive).map(([name,item])=>h(Metric,{key:name,name,item}))

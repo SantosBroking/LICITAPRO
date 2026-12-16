@@ -26,3 +26,12 @@ test('identificadores legacy redirigen a sección sin perder permiso',()=>{
   assert.equal(legacyProjectSection2027('docs',{docsSubTab:'bases'},employee),'comercial');
   assert.equal(projectSectionTarget2027('economia',employee).operacion,'vehiculos');
 });
+
+test('QA-D5 permiso de lectura habilita sección Economía sin abrir escritura',()=>{
+ const reader={role:'empleado',permissions:{economics_read:true,economics_write:false}};
+ assert.ok(getAllowedProjectSections2027(reader).some(x=>x.id==='economia'));
+ const mau={role:'admin',permissions:{economics_read:true,economics_write:false}};
+ assert.ok(getAllowedProjectSections2027(mau).some(x=>x.id==='economia'));
+ const denied={role:'admin',permissions:{economics_read:false,economics_write:false}};
+ assert.equal(getAllowedProjectSections2027(denied).some(x=>x.id==='economia'),false);
+});

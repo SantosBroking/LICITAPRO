@@ -75,22 +75,32 @@ export function getProjectEconomics2027(project={},deps={},user={}){
 
  const provider=invoiceTotals(project,deps,'facturaAgencia'),customer=invoiceTotals(project,deps,'facturaGobierno');
  const indirect=ft.indirectCosts;
+ const inventorySubtotal=ft.inventoryHistoricalCost?.subtotal||0;
+ const inventoryIva=ft.inventoryHistoricalCost?.iva||0;
+ const inventoryConflict=inventorySubtotal>0&&ocs.length>0&&finance.inventoryCostReconciled!==true;
  const extraRealSubtotal=(ft.returns?.subtotal||0)+(ft.returnCashoutCost?.subtotal||0)+(ft.bonds?.subtotal||0)+(ft.intercompanyCost?.subtotal||0)+ft.financialCostReal;
  const extraRealIva=(ft.returns?.iva||0)+(ft.returnCashoutCost?.iva||0)+(ft.bonds?.iva||0)+(ft.intercompanyCost?.iva||0);
- const realCostSubtotal=ocTotals.subtotal+(indirect?.subtotal||0)+extraRealSubtotal;
- const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+(indirect?.iva||0)+extraRealIva,total:ocTotals.total+(indirect?.total||0)+extraRealSubtotal+extraRealIva};
+ const realCostSubtotal=ocTotals.subtotal+inventorySubtotal+(indirect?.subtotal||0)+extraRealSubtotal;
+ const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+inventoryIva+(indirect?.iva||0)+extraRealIva,total:ocTotals.total+(ft.inventoryHistoricalCost?.total||0)+(indirect?.total||0)+extraRealSubtotal+extraRealIva};
  const realIncomeSubtotal=ft.realIncomeSubtotal;
+ const resultAvailable=!inventoryConflict&&(realIncomeSubtotal>0||realCostSubtotal>0);
  const realProfitSubtotal=realIncomeSubtotal-realCostSubtotal;
- const realMargin=(realIncomeSubtotal>0)?realProfitSubtotal/realIncomeSubtotal:null;
+ const realMargin=(resultAvailable&&realIncomeSubtotal>0)?realProfitSubtotal/realIncomeSubtotal:null;
+ const financialClosed=finance.financialCloseConfirmed===true&&!!finance.financialCloseDate;
  const C={
   evidencia_costos:getDocumentEvidence(project,'factura_proveedor',deps.documents||{},user),
   evidencia_ingresos:getDocumentEvidence(project,'factura_cliente',deps.documents||{},user),
   ingreso_real:ft.realCollections&&ft.realCollections.subtotal>0
     ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',note:'Ingreso reconocido al cobro real',breakdown:ft.realCollections})
     : unavailable('project.finance2027.cashEvents','No hay cobro real con monto y fecha'),
-  costos_reales:(ocs.length||indirect?.subtotal>0)
-    ? L(realCostBreakdown.total,'ordenesCompra + project.finance2027.indirectCosts',{reliability:'alta',granularity:'proyecto',note:'OC + indirectos manuales; no equivale a pagos realizados',breakdown:realCostBreakdown})
-    : unavailable('ordenesCompra + indirectos','No hay costo real reconocido'),
+  costos_reales:inventoryConflict
+    ? unavailable('OC + inventario','Requiere confirmar que el inventario histórico no está duplicado en las OC')
+    : realCostSubtotal>0
+      ? L(realCostBreakdown.total,'ordenesCompra + inventario histórico + project.finance2027',{reliability:'alta',granularity:'proyecto',note:'OC + inventario histórico + costos reales adicionales; no equivale a pagos realizados',breakdown:realCostBreakdown})
+      : unavailable('fuentes de costo','No hay costo económico reconocido'),
+  inventario_asignado:inventorySubtotal>0
+    ? L(ft.inventoryHistoricalCost.total,'project.finance2027.inventoryHistoricalCost',{reliability:inventoryConflict?'requiere validación':'alta',granularity:'proyecto',note:inventoryConflict?'Inventario y OC coexisten: confirmar no duplicidad antes de calcular resultado':'Costo histórico reconocido económicamente y como capital desde la fecha de asignación',breakdown:ft.inventoryHistoricalCost})
+    : unavailable('project.finance2027.inventoryHistoricalCost','Sin inventario previo asignado'),
   gastos_indirectos:indirect&&indirect.subtotal>0
     ? L(indirect.total,'project.finance2027.indirectCosts',{reliability:'alta',granularity:'proyecto',note:'Asignación manual por proyecto',breakdown:indirect})
     : unavailable('project.finance2027.indirectCosts','Sin gastos indirectos asignados'),
@@ -109,12 +119,18 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   intercompany_ingreso:ft.intercompanyIncome&&ft.intercompanyIncome.subtotal>0
     ? L(ft.intercompanyIncome.total,'project.finance2027.intercompany[income]',{reliability:'alta',granularity:'proyecto',note:'Registro individual; se elimina en consolidado de grupo',breakdown:ft.intercompanyIncome})
     : unavailable('project.finance2027.intercompany','Sin ingreso intercompañía'),
-  utilidad_real:(realIncomeSubtotal>0||realCostSubtotal>0)
-    ? L(realProfitSubtotal,'cobros reales + costos reconocidos',{reliability:'media',granularity:'proyecto',note:'Ingreso real por cobro + intercompañía ingreso − OC − indirectos − retornos − facturero − fianzas − intercompañía costo − costo financiero'})
-    : unavailable('fuentes reales','Sin ingreso/costo real suficiente'),
+  utilidad_real:resultAvailable
+    ? L(realProfitSubtotal,'cobros reales + costos reconocidos',{reliability:financialClosed?'alta':'media',granularity:'proyecto',note:financialClosed?'Resultado reconocido al cierre financiero explícito':'PARCIAL — resultado reconocido a la fecha; no equivale a utilidad final'})
+    : unavailable('fuentes reales',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Sin ingreso/costo real suficiente'),
+  utilidad_final:financialClosed&&resultAvailable
+    ? L(realProfitSubtotal,'cierre financiero + cobros reales + costos reconocidos',{reliability:'alta',granularity:'proyecto',asOf:finance.financialCloseDate,note:'Utilidad final habilitada por cierre financiero explícito'})
+    : unavailable('cierre financiero','Requiere cierre financiero explícito y costos reconciliados'),
   margen_actualizado:realMargin===null
-    ? unavailable('utilidad real / ingreso real','Requiere ingreso real reconocido')
-    : L(realMargin,'utilidad real / ingreso real',{reliability:'media',granularity:'proyecto',note:'Margen real sobre ingreso reconocido; no confundir con margen proyectado'}),
+    ? unavailable('resultado reconocido / ingreso reconocido',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Requiere ingreso reconocido')
+    : L(realMargin,'resultado reconocido / ingreso reconocido',{reliability:financialClosed?'alta':'media',granularity:'proyecto',note:financialClosed?'Margen reconocido al cierre':'PARCIAL — margen reconocido a la fecha'}),
+  margen_final:financialClosed&&realMargin!==null
+    ? L(realMargin,'utilidad final / ingreso reconocido',{reliability:'alta',granularity:'proyecto',asOf:finance.financialCloseDate,note:'Margen final al cierre financiero'})
+    : unavailable('cierre financiero','Requiere cierre financiero explícito'),
   facturacion_cliente:customer.total===null?unavailable('vehicle.facturaGobierno','Factura existe sin monto estructurado completo'):L(customer.total,'vehicle.facturaGobierno.total',{reliability:'media',granularity:'vehículo',asOf:customer.latest}),
   facturacion_proveedor:provider.total===null?unavailable('vehicle.facturaAgencia','Factura existe sin monto estructurado completo'):L(provider.total,'vehicle.facturaAgencia.total',{reliability:'media',granularity:'vehículo',asOf:provider.latest}),
  };
@@ -123,6 +139,11 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  const hasRealPayment=ft.realPayments&&ft.realPayments.subtotal>0;
  const captured=v=>v!==null&&v!==undefined&&v!=='';
  const hasPaymentData=finance.cashEvents.some(e=>e.type==='pago'&&(captured(e.estimatedSubtotal)||captured(e.realSubtotal)));
+ const obligationKeys=new Set(ocs.flatMap(oc=>[oc?.id,oc?.folio].filter(Boolean).map(String)));
+ const realPaymentRows=finance.cashEvents.filter(e=>e.type==='pago'&&e.realDate&&captured(e.realSubtotal)&&Number(e.realSubtotal)>0);
+ const unlinkedRealPayments=realPaymentRows.filter(e=>!e.obligationRef||!obligationKeys.has(String(e.obligationRef)));
+ const linkedRealPaymentsSubtotal=realPaymentRows.filter(e=>e.obligationRef&&obligationKeys.has(String(e.obligationRef))).reduce((sum,e)=>sum+Math.max(0,Number(e.realSubtotal)||0),0);
+ const payableSubtotal=ocs.length&&unlinkedRealPayments.length===0?Math.max(0,ocTotals.subtotal-linkedRealPaymentsSubtotal):null;
  const D={
   cobranza_real:hasRealCollection
    ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',breakdown:ft.realCollections})
@@ -133,22 +154,34 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   cuentas_por_cobrar:ft.accountsReceivableSubtotal===null
    ? unavailable('venta contratada + cobros','Requiere venta contratada')
    : L(ft.accountsReceivableSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: venta contratada menos cobros reales'}),
-  // QA-02 / P-04: ausencia ≠ cero. Sin ningún monto de pago (estimado o real) capturado → No disponible.
-  // La definición de CxP no cambia aquí (pendiente QA-D6).
-  cuentas_por_pagar:hasPaymentData
-   ? L(ft.accountsPayableSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: pagos estimados menos pagos reales'})
-   : unavailable('project.finance2027.cashEvents[pago]','No hay pagos estimados ni reales capturados'),
+  saldo_pagos_programados:hasPaymentData
+   ? L(ft.scheduledPaymentBalanceSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Calendario de caja: pagos estimados menos pagos reales; no es CxP'})
+   : unavailable('project.finance2027.cashEvents[pago]','No hay pagos programados capturados'),
+  cuentas_por_pagar:!ocs.length
+   ? unavailable('ordenesCompra','No hay obligación reconocida por OC')
+   : unlinkedRealPayments.length>0
+     ? unavailable('ordenesCompra + pagos vinculados','Hay pagos reales sin vínculo a una OC; CxP no se infiere')
+     : L(payableSubtotal,'ordenesCompra − pagos reales vinculados',{reliability:'alta',granularity:'proyecto',note:'Base sin IVA: obligación reconocida por OC menos pagos reales vinculados a esas OC'}),
   flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
  const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);
- const roic=(ft.capitalInvestedSubtotal>0)?realProfitSubtotal/ft.capitalInvestedSubtotal:null;
- const annualizedRoic=(ft.capitalAverageSubtotal>0&&ft.capitalAverageDays>0)
-   ? (realProfitSubtotal*(365/ft.capitalAverageDays))/ft.capitalAverageSubtotal
+ const finalProfit=financialClosed&&resultAvailable?realProfitSubtotal:null;
+ const roic=(finalProfit!==null&&ft.capitalMaxExposureSubtotal>0)?finalProfit/ft.capitalMaxExposureSubtotal:null;
+ const annualizedRoic=(finalProfit!==null&&ft.capitalAverageSubtotal>0&&ft.capitalAverageDays>=30)
+   ? (finalProfit*(365/ft.capitalAverageDays))/ft.capitalAverageSubtotal
    : null;
+ const roicReason=!financialClosed?'Requiere cierre financiero explícito':inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Requiere capital máximo expuesto positivo';
+ const annualizedReason=!financialClosed?'Requiere cierre financiero explícito':inventoryConflict?'Requiere reconciliar inventario histórico contra OC':(ft.capitalAverageDays!==null&&ft.capitalAverageDays<30?'Periodo observado menor a 30 días':ft.capitalAverageReason||'Requiere capital promedio positivo');
  const E={
   capital:(finance.cashEvents.length||finance.inventoryHistoricalCost||finance.otherDisbursements.length)
-   ? L(ft.capitalInvestedSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Pagos reales − cobros reales + inventario histórico + otros desembolsos'})
+   ? L(ft.capitalExposedCurrentSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Capital expuesto actual: max(0, pagos reales − cobros reales + inventario histórico + otros desembolsos)'})
    : unavailable('project.finance2027','Sin componentes de capital capturados'),
+  posicion_neta_capital:(finance.cashEvents.length||finance.inventoryHistoricalCost||finance.otherDisbursements.length)
+   ? L(ft.capitalInvestedSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Posición neta de caja/capital; puede ser negativa al recuperar el capital y no se usa como denominador de ROIC'})
+   : unavailable('project.finance2027','Sin componentes de capital capturados'),
+  capital_maximo_expuesto:ft.capitalMaxExposureSubtotal===null
+   ? unavailable('serie temporal de capital',ft.capitalAverageReason||'No disponible')
+   : L(ft.capitalMaxExposureSubtotal,'serie temporal de capital',{reliability:'alta',granularity:'proyecto',note:'Máximo capital positivo expuesto durante el periodo observado'}),
   financiamiento:fundingPrincipal>0
    ? L(fundingPrincipal,'project.finance2027.funding',{reliability:'alta',granularity:'proyecto',note:'Principal de fuentes de fondeo capturadas; costo real separado'})
    : unavailable('project.finance2027.funding','Sin fuente de fondeo capturada'),
@@ -156,16 +189,16 @@ export function getProjectEconomics2027(project={},deps={},user={}){
    ? L(ft.financialCostReal,'project.finance2027.funding[].financialCostReal',{reliability:'alta',granularity:'proyecto',note:'Costo real capturado por fuente; no tasa genérica'})
    : unavailable('project.finance2027.funding','Sin costo financiero real capturado'),
   rentabilidad_capital:roic===null
-   ? unavailable('utilidad real / capital invertido','Requiere capital invertido positivo')
-   : L(roic,'utilidad real / capital invertido',{reliability:'media',granularity:'proyecto',note:'ROIC simple con capital invertido actual'}),
+   ? unavailable('utilidad final / capital máximo expuesto',roicReason)
+   : L(roic,'utilidad final / capital máximo expuesto',{reliability:'alta',granularity:'proyecto',note:'ROIC simple al cierre; el denominador no es el saldo final de capital'}),
   capital_promedio:ft.capitalAverageSubtotal===null
-   ? unavailable('serie temporal de capital',ft.capitalAverageReason||'No disponible')
-   : L(ft.capitalAverageSubtotal,'serie temporal de capital',{reliability:'media',granularity:'proyecto',note:'Promedio ponderado por días entre '+ft.capitalAverageStart+' y '+ft.capitalAverageEnd}),
+   ? unavailable('serie temporal de capital positivo',ft.capitalAverageReason||'No disponible')
+   : L(ft.capitalAverageSubtotal,'serie temporal de capital positivo',{reliability:'media',granularity:'proyecto',note:'Capital positivo promedio ponderado por días entre '+ft.capitalAverageStart+' y '+ft.capitalAverageEnd}),
   rentabilidad_capital_anualizada:annualizedRoic===null
-   ? unavailable('utilidad real anualizada / capital promedio',ft.capitalAverageReason||'Requiere capital promedio positivo y periodo suficiente')
-   : L(annualizedRoic,'utilidad real anualizada / capital promedio',{reliability:'media',granularity:'proyecto',note:'Periodo observado: '+ft.capitalAverageDays+' días'}),
+   ? unavailable('utilidad final anualizada / capital promedio positivo',annualizedReason)
+   : L(annualizedRoic,'utilidad final anualizada / capital promedio positivo',{reliability:'media',granularity:'proyecto',note:'Periodo observado: '+ft.capitalAverageDays+' días; mínimo 30 días'}),
  };
- return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06)','Utilidad económica ≠ flujo de efectivo']};
+ return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06 + QA-D1/D2/D4/D6)','Utilidad económica ≠ flujo de efectivo','Utilidad final y ROIC requieren cierre financiero explícito']};
 }
 
 export function economicsExecutive2027(econ){
@@ -174,9 +207,11 @@ export function economicsExecutive2027(econ){
   techo:econ.A.techo_referencia,ventaProyectada:econ.A.venta_proyectada,ventaContratada:econ.A.venta_contratada,
   costosPresupuestados:econ.A.costos_presupuestados,costosComprometidos:econ.B.total_comprometido,
   costosReales:econ.C.costos_reales,margenProyectado:econ.A.margen_proyectado,
-  utilidadReal:econ.C.utilidad_real,margenActualizado:econ.C.margen_actualizado,facturacion:econ.C.facturacion_cliente,
+  resultadoReconocido:econ.C.utilidad_real,utilidadFinal:econ.C.utilidad_final,
+  margenReconocido:econ.C.margen_actualizado,margenFinal:econ.C.margen_final,facturacion:econ.C.facturacion_cliente,
   cobranza:econ.D.cobranza_real,cuentasPorCobrar:econ.D.cuentas_por_cobrar,
-  cuentasPorPagar:econ.D.cuentas_por_pagar,capital:econ.E.capital,
+  saldoPagosProgramados:econ.D.saldo_pagos_programados,cuentasPorPagar:econ.D.cuentas_por_pagar,
+  capital:econ.E.capital,capitalMaximo:econ.E.capital_maximo_expuesto,
   rentabilidadCapital:econ.E.rentabilidad_capital,rentabilidadCapitalAnualizada:econ.E.rentabilidad_capital_anualizada,flujo:econ.D.flujo
  };
 }
