@@ -26,6 +26,15 @@ test('dry-run reconcilia proyectos y no propone escrituras',()=>{
  assert.equal(x.sourceRowsDeleted,0);
  assert.deepEqual(x.orphanProjectIds,[]);
  assert.equal(x.safeToWrite,false);
+ // LP-2027-QA-02: invariantes explícitas del dry-run.
+ assert.equal(x.cashEventsCreated,0);
+ assert.equal(x.fundingEventsCreated,0);
+ for(const s of x.snapshots){
+  assert.equal(s.createsTreasuryEvents,false);
+  assert.equal(s.createsCashEvents,false);
+  assert.equal(s.createsFundingEvents,false);
+  assert.equal(s.deletesSource,false);
+ }
 });
 
 test('dry-run detecta huérfanos duplicados y llaves no reconocidas',()=>{

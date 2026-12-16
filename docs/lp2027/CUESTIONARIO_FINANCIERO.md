@@ -39,8 +39,9 @@ Estado: **P03-06 — 21/21 DECISIONES RESPONDIDAS POR SANTIAGO Y VALIDADAS POR M
 
 10. **Fianzas.**  
     **DECISIÓN SANTIAGO: A — COSTO DEL PROYECTO.**  
-    Pendiente únicamente definir el momento de reconocimiento: completo al contratar vs prorrateado durante el proyecto.  
-    Consecuencia: se clasifica en C como costo del proyecto; no se implementa todavía el timing hasta cerrar esa subdecisión.
+    **Subdecisión cerrada — Santiago:** reconocimiento **completo al contratar/emitir la fianza; no prorratear**. Validado por Mau: **VALIDO** (`docs/lp2027/P03_06_VALIDACION_MAU.md` §10; especificación `P03_06_ESPECIFICACION_TECNICA.md` §8).  
+    Consecuencia: se clasifica en C como costo del proyecto y se reconoce completa en la fecha de emisión.  
+    Trazabilidad: el texto anterior ("pendiente únicamente definir el momento de reconocimiento… no se implementa todavía el timing") quedó obsoleto tras la validación de Mau; se actualiza en LP-2027-QA-02 (QA-D3 cerrado documentalmente). Sin cambio de fórmula.
 
 11. **Defecto F08.**  
     **DECISIÓN SANTIAGO: SÍ — CORRECCIÓN AUTORIZADA EN PREVIEW.** Se autoriza corregir `Flujo.js` para leer los campos reales `{base, valor}` y eliminar el uso indiscriminado del `×1.16` fijo, sustituyéndolo por el criterio unificado de IVA aprobado en 5–7.  
