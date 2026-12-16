@@ -85,3 +85,29 @@ Antes de cualquier escritura real:
 - autorización productiva separada de Santiago.
 
 **Este documento no autoriza migración ni integración productiva.**
+
+
+## Dry-run real contra Production — solo lectura
+
+Fecha de verificación: 2026-12-16.
+
+Consulta exclusivamente `SELECT` sobre `public.project_financials` y `public.projects`.
+
+Resultado:
+- source rows: **30**
+- linked rows: **30**
+- orphan rows: **0**
+- duplicate project_id: **0**
+- unknown legacy keys: **0**
+- snapshot más antiguo: **2026-07-15 12:52:17.484+00**
+- snapshot más reciente: **2026-12-07 15:47:55.197+00**
+
+Interpretación:
+- reconciliación estructural: **30/30**
+- ninguna fila requiere inventar vínculo;
+- ninguna fila requiere deduplicación;
+- ninguna llave cae fuera del contrato legacy conocido;
+- eventos de tesorería creados: **0**;
+- filas borradas/modificadas: **0**.
+
+Este resultado **no autoriza escritura**. Solo cierra el gate de inventario/reconciliación del dry-run.
