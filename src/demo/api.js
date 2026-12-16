@@ -28,7 +28,14 @@ function upsertDataRow(state,table,value,extra={}){
   if(idx>=0) rows[idx]=row; else rows.push(row);
   return value;
 }
-function profileUser(){ const p=getActiveDemoProfile(); return {id:p.id,name:p.name,email:p.email,role:p.role,permissions:{...(p.permissions||{})},workspaceId:'demo-workspace-lp2027'}; }
+function profileUser(){
+ const seed=getActiveDemoProfile(),state=getDemoState();
+ const p=(state.tables?.user_profiles||[]).find(x=>x.id===seed.id)||seed;
+ const permissions={...(p.permissions||{})};
+ if(p.economics_read!==null&&p.economics_read!==undefined)permissions.economics_read=p.economics_read===true;
+ if(p.economics_write!==null&&p.economics_write!==undefined)permissions.economics_write=p.economics_write===true;
+ return {id:p.id,name:p.name,email:p.email,role:p.role,permissions,workspaceId:'demo-workspace-lp2027'};
+}
 function mexicoTimestamp2027(date=new Date()){
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{
     timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit',
@@ -292,11 +299,10 @@ export async function handleDemoApiRequest(input,init={}){
       if(!target) return json({ok:false,error:'Usuario demo no encontrado'},404);
       if(typeof payload.active==='boolean') target.active=payload.active;
       if(['admin','empleado'].includes(payload.role)) target.role=payload.role;
-      target.permissions={...(target.permissions||{})};
-      if(payload.economics_read===null) delete target.permissions.economics_read;
-      else if(typeof payload.economics_read==='boolean') target.permissions.economics_read=payload.economics_read;
-      if(payload.economics_write===null) delete target.permissions.economics_write;
-      else if(typeof payload.economics_write==='boolean') target.permissions.economics_write=payload.economics_write;
+      if(payload.economics_read===null) target.economics_read=null;
+      else if(typeof payload.economics_read==='boolean') target.economics_read=payload.economics_read;
+      if(payload.economics_write===null) target.economics_write=null;
+      else if(typeof payload.economics_write==='boolean') target.economics_write=payload.economics_write;
       setDemoState(state); return json({ok:true,data:target});
     }
     return json({ok:false,error:'Acción no reconocida'},400);
