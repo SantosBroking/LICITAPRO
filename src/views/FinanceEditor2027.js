@@ -4,7 +4,7 @@ import {normalizeFinance2027,makeCashEvent2027,makeIndirectCost2027,makeFunding2
 import {calcCotizacion} from '../lib/calc.js';
 
 const input=(value,onChange,props={})=>h('input',{value:value??'',onChange:e=>onChange(e.target.value),style:{fontSize:13,minHeight:42,padding:'8px 10px'},...props});
-const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',...props});
+const num=(value,onChange,props={})=>input(value,onChange,{type:'number',step:'0.01',min:'0',...props});
 const date=(value,onChange)=>input(value,onChange,{type:'date'});
 const money=v=>Number.isFinite(Number(v))?Number(v).toLocaleString('es-MX',{style:'currency',currency:'MXN',minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 
@@ -29,7 +29,7 @@ export default function FinanceEditor2027({project,user,onUpdate}){
  return h('div',{className:'card',style:{marginBottom:14,borderLeft:'3px solid var(--blue)',padding:18}},
   h('div',{style:{fontSize:18,fontWeight:800}},'Captura financiera · Preview'),
   h('div',{style:{fontSize:12,color:'var(--t2)',margin:'3px 0 12px',fontWeight:500}},'Fechas y montos estimados se mantienen separados de los reales. Importes capturados aquí son subtotal sin IVA; Economía muestra Subtotal + IVA + Total.'),
-  !validation.ok&&h('div',{style:{fontSize:10,color:'var(--red)',padding:'8px 10px',background:'var(--red-bg)',borderRadius:6,marginBottom:10}},validation.issues.join(' · ')),
+  !validation.ok&&h('div',{style:{fontSize:12,color:'var(--red)',fontWeight:700,padding:'10px 12px',background:'var(--red-bg)',borderRadius:6,marginBottom:12}},'Revisa estos datos: '+validation.issues.join(' · ')),
 
   h('div',{style:{fontSize:14,fontWeight:800,marginBottom:4}},'Techo, oferta y adjudicación'),
   h('div',{style:{fontSize:10.5,color:'var(--t2)',marginBottom:8,fontWeight:500}},'El techo es opcional y solo sirve como referencia. La economía usa el precio de venta/oferta; el monto adjudicado/contratado se captura después del fallo o contrato.'),
