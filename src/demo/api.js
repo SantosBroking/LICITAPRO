@@ -166,8 +166,11 @@ function workspaceData(){
   const config=state.tables.config?.[0]?.data||{};
   const audit=dataRows(state,'audit_log');
   return {
-    projects:admin?projects:sanitizeProjectsForRole(projects,user),
-    vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user),
+    // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
+    // no-admin recibe sanitización explícita + removeSensitiveKeysDeep como
+    // segunda capa, igual que la composición server-side. No amplía acceso.
+    projects:admin?projects:sanitizeProjectsForRole(projects,user).map(p=>removeSensitiveKeysDeep(p,user)),
+    vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user).map(v=>removeSensitiveKeysDeep(v,user)),
     companies:admin?companies:sanitizeCompaniesForRole(companies,user),
     config:admin?config:sanitizeConfigForRole(config,user),
     auditLog:admin?audit:removeSensitiveKeysDeep(audit),

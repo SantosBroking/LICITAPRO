@@ -256,6 +256,14 @@ export function sanitizeProjectForRole(project, user) {
   // cada orden de compra individual (ver sanitizeOrdenCompraForRole);
   // mismo criterio aquí, se elimina para empleado.
   delete limpio.ocCondiciones;
+  // LP-2027-QA-02 / H-01 -- project.finance2027 (captura financiera P03-06:
+  // cobros/pagos, fondeo, retornos, fianzas, intercompañía, indirectos,
+  // oferta/contrato) es 100% financiero estratégico. Bajo el modelo efectivo
+  // actual (admin = finanzas completas; empleado = sin finanzas) se ELIMINA
+  // explícitamente para quien no tiene verCostosInternos. No se depende de
+  // removeSensitiveKeysDeep ni del patrón /financ/i (coincidencia de nombre).
+  // economics_read/economics_write NO se implementan aquí (pendiente QA-D5).
+  delete limpio.finance2027;
   return limpio;
 }
 
