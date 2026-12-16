@@ -3,6 +3,7 @@
 import {moneyBreakdownFromSubtotal,IVA_RATE_2027,returnCashoutCost2027} from './financial_rules2027.js';
 
 const n=v=>v===null||v===undefined||v===''?0:Number(v)||0;
+const nonneg=v=>Math.max(0,n(v));
 const nullable=v=>v===null||v===undefined||v===''?null:Number(v);
 const uid=prefix=>prefix+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
 
@@ -69,9 +70,9 @@ function datedCapitalAverage2027(f){
   if(e.type==='cobro'&&e.realDate)push(e.realDate,-n(e.realSubtotal));
  }
  for(const x of f.otherDisbursements) if(x.realDate)push(x.realDate,n(x.subtotal));
- if(n(f.inventoryHistoricalCost)!==0){
+ if(nonneg(f.inventoryHistoricalCost)!==0){
   if(!f.inventoryAssignedDate)return {average:null,days:null,start:null,end:null,reason:'Inventario sin fecha de asignación'};
-  push(f.inventoryAssignedDate,n(f.inventoryHistoricalCost));
+  push(f.inventoryAssignedDate,nonneg(f.inventoryHistoricalCost));
  }
  if(events.length<2)return {average:null,days:null,start:null,end:null,reason:'Se requieren al menos dos eventos fechados'};
  events.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -109,14 +110,14 @@ export function financeTotals2027(finance={}){
  const estimatedPayments=sum(f.cashEvents.filter(x=>x.type==='pago'),'estimatedSubtotal');
  const realPayments=sum(f.cashEvents.filter(x=>x.type==='pago'&&x.realDate),'realSubtotal');
  const indirectSubtotal=sum(f.indirectCosts,'subtotal');
- const inventorySubtotal=n(f.inventoryHistoricalCost);
- const otherSubtotal=sum(f.otherDisbursements,'subtotal');
- const returnSubtotal=sum(f.returnEvents.filter(x=>x.effectiveDate),'subtotal');
- const returnCashoutSubtotal=f.returnEvents.filter(x=>x.effectiveDate).reduce((s,x)=>s+returnCashoutCost2027(x.subtotal).cost,0);
- const bondSubtotal=sum(f.bondEvents.filter(x=>x.issuedDate),'subtotal');
- const intercompanyCostSubtotal=sum(f.intercompany.filter(x=>x.direction==='cost'&&x.realDate),'subtotal');
- const intercompanyIncomeSubtotal=sum(f.intercompany.filter(x=>x.direction==='income'&&x.realDate),'subtotal');
- const financialCostReal=sum(f.funding,'financialCostReal');
+ const inventorySubtotal=nonneg(f.inventoryHistoricalCost);
+ const otherSubtotal=f.otherDisbursements.reduce((s,x)=>s+nonneg(x?.subtotal),0);
+ const returnSubtotal=f.returnEvents.filter(x=>x.effectiveDate).reduce((s,x)=>s+nonneg(x?.subtotal),0);
+ const returnCashoutSubtotal=f.returnEvents.filter(x=>x.effectiveDate).reduce((s,x)=>s+returnCashoutCost2027(nonneg(x.subtotal)).cost,0);
+ const bondSubtotal=f.bondEvents.filter(x=>x.issuedDate).reduce((s,x)=>s+nonneg(x?.subtotal),0);
+ const intercompanyCostSubtotal=f.intercompany.filter(x=>x.direction==='cost'&&x.realDate).reduce((s,x)=>s+nonneg(x?.subtotal),0);
+ const intercompanyIncomeSubtotal=f.intercompany.filter(x=>x.direction==='income'&&x.realDate).reduce((s,x)=>s+nonneg(x?.subtotal),0);
+ const financialCostReal=f.funding.reduce((s,x)=>s+nonneg(x?.financialCostReal),0);
  const capitalInvestedSubtotal=realPayments-realCollections+inventorySubtotal+otherSubtotal;
  const capitalAverage=datedCapitalAverage2027(f);
  const realIncomeSubtotal=realCollections+intercompanyIncomeSubtotal;
@@ -155,21 +156,32 @@ export function financeTotals2027(finance={}){
 
 export function validateFinance2027(finance={}){
  const f=normalizeFinance2027(finance),issues=[];
+ const negative=(label,value)=>{ if(nullable(value)!==null&&Number(value)<0)issues.push(label+' no puede ser negativo'); };
+ negative('Inventario histórico',f.inventoryHistoricalCost);
  for(const e of f.cashEvents){
   if(!['cobro','pago'].includes(e.type))issues.push('Evento de caja con tipo inválido');
+  negative('Monto estimado de caja',e.estimatedSubtotal);
+  negative('Monto real de caja',e.realSubtotal);
   if(e.realSubtotal!==null&&e.realSubtotal!==''&&!e.realDate)issues.push('Monto real sin fecha real');
   if(e.realDate&&(e.realSubtotal===null||e.realSubtotal===''))issues.push('Fecha real sin monto real');
  }
  for(const x of f.funding){
+  negative('Principal de fondeo',x.principal);
+  negative('Costo financiero real',x.financialCostReal);
   if(n(x.financialCostReal)>0&&!x.fundingSource)issues.push('Costo financiero real sin fuente de fondeo');
  }
+ for(const x of f.indirectCosts)negative('Gasto indirecto',x.subtotal);
+ for(const x of f.otherDisbursements)negative('Desembolso',x.subtotal);
  for(const x of f.returnEvents){
+  negative('Retorno real',x.subtotal);
   if(n(x.subtotal)>0&&!x.effectiveDate)issues.push('Retorno real sin fecha efectiva');
  }
  for(const x of f.bondEvents){
+  negative('Fianza real',x.subtotal);
   if(n(x.subtotal)>0&&!x.issuedDate)issues.push('Fianza real sin fecha de emisión');
  }
  for(const x of f.intercompany){
+  negative('Importe intercompañía',x.subtotal);
   if(!['cost','income'].includes(x.direction))issues.push('Intercompañía con dirección inválida');
   if(n(x.subtotal)>0&&!x.realDate)issues.push('Intercompañía real sin fecha');
  }
