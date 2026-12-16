@@ -121,6 +121,8 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  const cobrado=project.status==='cobrado'||(deps.vehicles||[]).some(v=>(v.projectId||v.project_id)===project.id&&v.statusEntrega==='Cobrada');
  const hasRealCollection=ft.realCollections&&ft.realCollections.subtotal>0;
  const hasRealPayment=ft.realPayments&&ft.realPayments.subtotal>0;
+ const captured=v=>v!==null&&v!==undefined&&v!=='';
+ const hasPaymentData=finance.cashEvents.some(e=>e.type==='pago'&&(captured(e.estimatedSubtotal)||captured(e.realSubtotal)));
  const D={
   cobranza_real:hasRealCollection
    ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',breakdown:ft.realCollections})
@@ -131,7 +133,11 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   cuentas_por_cobrar:ft.accountsReceivableSubtotal===null
    ? unavailable('venta contratada + cobros','Requiere venta contratada')
    : L(ft.accountsReceivableSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: venta contratada menos cobros reales'}),
-  cuentas_por_pagar:L(ft.accountsPayableSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: pagos estimados menos pagos reales'}),
+  // QA-02 / P-04: ausencia ≠ cero. Sin ningún monto de pago (estimado o real) capturado → No disponible.
+  // La definición de CxP no cambia aquí (pendiente QA-D6).
+  cuentas_por_pagar:hasPaymentData
+   ? L(ft.accountsPayableSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Base sin IVA: pagos estimados menos pagos reales'})
+   : unavailable('project.finance2027.cashEvents[pago]','No hay pagos estimados ni reales capturados'),
   flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
  const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);
