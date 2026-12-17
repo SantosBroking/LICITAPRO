@@ -1,3 +1,4 @@
+const { validateDf001Decision, DF001_FACULTY } = require('./_lib/commercial2027.js');
 const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
 const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
@@ -5,6 +6,28 @@ const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
 // Estatus válidos -- allowlist explícita. 'cerrado' es nuevo en Fase 2G,
 // agregado al final sin quitar ni reordenar los 6 ya existentes.
 const ESTATUS_VALIDOS = ['pendiente', 'en_revision', 'aprobado', 'rechazado', 'cambios_solicitados', 'revisado', 'cerrado'];
+const DF001_DECISIONES = new Set(['aprobado','rechazado','cambios_solicitados']);
+
+function commercialRestDb(serviceKey){
+  const restHeaders={apikey:serviceKey,Authorization:`Bearer ${serviceKey}`};
+  return {
+    from(table){
+      const state={table,select:'*',filters:[]};
+      const q={
+        select(cols){state.select=cols;return q;},
+        eq(key,value){state.filters.push([key,value]);return q;},
+        async limit(n){
+          const filters=state.filters.map(([k,v])=>`${encodeURIComponent(k)}=eq.${encodeURIComponent(v)}`).join('&');
+          const url=`${SUPA_URL}/rest/v1/${state.table}?select=${encodeURIComponent(state.select)}${filters?'&'+filters:''}&limit=${n}`;
+          const r=await fetch(url,{headers:restHeaders});
+          if(!r.ok)return {data:null,error:{message:'HTTP '+r.status}};
+          return {data:await r.json(),error:null};
+        },
+      };
+      return q;
+    },
+  };
+}
 
 // Fase 2F3/2F4/2G — endpoint de ESCRITURA para el Inbox. Fusionado con
 // api/inbox-mark-seen.js desde el hotfix de límite de funciones de Vercel
@@ -32,6 +55,9 @@ const ESTATUS_VALIDOS = ['pendiente', 'en_revision', 'aprobado', 'rechazado', 'c
 //      cerrar:true para también fijar status:'cerrado' en la misma
 //      escritura atómica (evita un estado intermedio inconsistente).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');
@@ -107,9 +133,28 @@ module.exports = async function handler(req, res) {
   }
   if (!original) return res.status(404).json({ ok:false, error:'Pendiente no encontrado' });
 
+  // LP-2027-DEV-003D: los tipos DF-001 dejan de heredar el privilegio de "cualquier admin".
+  // Los tipos no DF-001 siguen exactamente por el camino legacy debajo.
+  let df001=false;
+  if (DF001_FACULTY[original.type]) {
+    const check=await validateDf001Decision({
+      profile:{...profile,active:true},item:original,db:commercialRestDb(serviceKey)
+    });
+    if(!check.ok)return res.status(check.status||403).json({ok:false,error:check.error});
+    df001=true;
+    if(!DF001_DECISIONES.has(status))return res.status(400).json({ok:false,error:'Decisión DF-001 no válida'});
+    if((status==='rechazado'||status==='cambios_solicitados')&&!String(comentario||'').trim()){
+      return res.status(400).json({ok:false,error:'La observación es obligatoria'});
+    }
+  }
+
   const historialNuevo = [
     ...(Array.isArray(original.history) ? original.history : []),
-    { accion:status, por:profile.email, fecha:new Date().toISOString(), comentario: comentario ? String(comentario).slice(0, 2000) : '' },
+    {
+      accion:status, por:profile.email, fecha:new Date().toISOString(),
+      comentario: comentario ? String(comentario).slice(0, 2000) : '',
+      ...(df001?{versionIntegrity:original.data?.versionIntegrity??null}:{}),
+    },
   ];
 
   try {

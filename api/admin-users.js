@@ -8,6 +8,9 @@ const ACCIONES_PERMITIDAS = ['list', 'update'];
 // nunca expuesta al cliente ni regresada en ninguna respuesta. Sin política
 // de UPDATE directa en user_profiles a propósito (decisión de diseño).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   // ── Sesión real ──
@@ -48,7 +51,7 @@ module.exports = async function handler(req, res) {
   if (action === 'list') {
     let r;
     try {
-      r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?select=id,email,name,role,active,created_at&order=created_at.asc`,
+      r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?select=id,email,name,role,active,economics_read,economics_write,created_at&order=created_at.asc`,
         { headers:{ apikey:serviceKey, Authorization:`Bearer ${serviceKey}` } });
     } catch(e) { return res.status(502).json({ ok:false, error:'No se pudo consultar usuarios' }); }
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo consultar usuarios' });
@@ -58,7 +61,7 @@ module.exports = async function handler(req, res) {
 
   // ── Acción: activar/desactivar, cambiar rol ──
   if (action === 'update') {
-    const { targetId, active, role } = body;
+    const { targetId, active, role, economics_read, economics_write } = body;
 
     if (!targetId) return res.status(400).json({ ok:false, error:'Falta targetId' });
     if (active !== undefined && typeof active !== 'boolean') {
@@ -67,20 +70,34 @@ module.exports = async function handler(req, res) {
     if (role !== undefined && !ROLES_PERMITIDOS.includes(role)) {
       return res.status(400).json({ ok:false, error:'Rol no permitido' });
     }
-    if (active === undefined && role === undefined) {
-      return res.status(400).json({ ok:false, error:'No hay ningún cambio que aplicar (falta active o role)' });
+    for (const [key,value] of [['economics_read',economics_read],['economics_write',economics_write]]) {
+      if (value !== undefined && value !== null && typeof value !== 'boolean') {
+        return res.status(400).json({ ok:false, error:key+' debe ser true, false o null' });
+      }
+    }
+    if (active === undefined && role === undefined && economics_read === undefined && economics_write === undefined) {
+      return res.status(400).json({ ok:false, error:'No hay ningún cambio que aplicar' });
     }
 
     // targetId debe existir
     let targetActual;
     try {
-      const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${targetId}&select=id,role,active`,
+      // QA-04A / R-03: se leen los overrides actuales para validar el estado resultante (requiere SQL 007, ver RUNBOOK §Gate 007).
+      const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${targetId}&select=id,role,active,economics_read,economics_write`,
         { headers:{ apikey:serviceKey, Authorization:`Bearer ${serviceKey}` } });
       if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo verificar el usuario objetivo' });
       const rows = await r.json();
       targetActual = rows && rows[0];
     } catch(e) { return res.status(502).json({ ok:false, error:'No se pudo verificar el usuario objetivo' }); }
     if (!targetActual) return res.status(404).json({ ok:false, error:'Usuario no encontrado' });
+
+    // QA-04A / R-03: un empleado no puede quedar con Economía (lectura o escritura).
+    let econGuard;
+    try {
+      const mod = await import('../src/lib/economics_permissions2027.js');
+      econGuard = mod.validateEconomicsOverride2027(targetActual, { role, economics_read, economics_write });
+    } catch(e) { return res.status(500).json({ ok:false, error:'No se pudo validar el permiso de Economía' }); }
+    if (!econGuard.ok) return res.status(409).json({ ok:false, error:econGuard.error });
 
     // Nunca dejar el sistema sin al menos un admin activo
     const quitaAdmin = (active === false) || (role !== undefined && role !== 'admin');
@@ -106,6 +123,8 @@ module.exports = async function handler(req, res) {
     const patch = {};
     if (active !== undefined) patch.active = active;
     if (role !== undefined) patch.role = role;
+    if (economics_read !== undefined) patch.economics_read = economics_read;
+    if (economics_write !== undefined) patch.economics_write = economics_write;
 
     let r;
     try {

@@ -9,6 +9,7 @@
 //   completado     → visto bueno final; cerrado y archivado
 
 import { uid, TODAY } from './utils.js';
+import { getSessionAuthHeaders } from './supabase.js';
 
 function ahora() { return new Date().toISOString().slice(0,16).replace('T',' '); }
 
@@ -115,7 +116,7 @@ export function btnLink(linkApp, texto) {
 export async function enviar(to, subject, html, attachments) {
   if (!to) throw new Error('Falta destinatario');
   const res = await fetch('/api/send-email', {
-    method:'POST', headers:{ 'Content-Type':'application/json' },
+    method:'POST', headers:await getSessionAuthHeaders(),
     body: JSON.stringify({ from:'LICITAPRO <santiago@brokingroup.com>', to, subject, html, attachments }),
   });
   const data = await res.json().catch(function(){return {};});

@@ -526,10 +526,11 @@
       /* Fase 3I-2b -- altura táctil mínima cómoda (~40px) en botones e
          inputs. Antes los botones pequeños inline (fontSize 11, padding
          3px) quedaban imposibles de tocar con precisión. */
-      button { padding: 10px 14px; min-height: 40px; }
-      button.tab { padding: 9px 12px; font-size: 12px; min-height: 40px; }
+      button { padding: 10px 14px; min-height: 44px; }
+      input, select { min-height: 44px; }
+      button.tab { padding: 9px 12px; font-size: 12px; min-height: 44px; }
       /* Botones pequeños dentro de filas de acciones: no bajar de 36px. */
-      td button, .oc-card button, .acciones-row button { min-height: 36px; }
+      td button, .oc-card button, .acciones-row button { min-height: 44px; }
 
       /* Tabs */
       .tab-scroll::-webkit-scrollbar { display: none; }
@@ -602,7 +603,7 @@
         padding-top: 8px; border-top: 1px solid var(--b1);
       }
       .mobile-secondary-actions button {
-        flex: 1 1 auto; min-height: 36px; font-size: 11.5px;
+        flex: 1 1 auto; min-height: 44px; font-size: 11.5px;
         background: transparent; border: 1px solid var(--b2);
         border-radius: var(--r); color: var(--t2); padding: 6px 8px;
       }

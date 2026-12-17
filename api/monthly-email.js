@@ -9,6 +9,9 @@ function mesActual() {
 }
 
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(500).json({ ok: false, error: 'RESEND_API_KEY no encontrada' });
 

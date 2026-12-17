@@ -1,0 +1,54 @@
+// LP-2027-DEV-003C — identidad específica de autorizadores DF-001.
+import { RUNTIME } from './runtime.js';
+
+export const AUTHORIZERS_DEPENDENCY_2027='autorizadores no configurados — dependencia productiva';
+
+export const AUTHORIZATION_FACULTIES_2027=Object.freeze({
+  participacion:'participacion',
+  validacion_financiera:'validacion_financiera',
+  aprobacion_oferta:'aprobacion_oferta',
+});
+
+export const PREVIEW_AUTHORIZERS_2027=Object.freeze({
+  participacion:Object.freeze(['santiago@demo.local']),
+  validacion_financiera:Object.freeze(['mau@demo.local']),
+  aprobacion_oferta:Object.freeze(['santiago@demo.local','thiago@demo.local']),
+});
+
+const TYPE_TO_FACULTY=Object.freeze({
+  autorizar_participacion:'participacion',
+  validar_oferta_financiera:'validacion_financiera',
+  aprobar_oferta:'aprobacion_oferta',
+});
+
+const norm=v=>typeof v==='string'?v.trim().toLowerCase():'';
+
+export function authorizationFacultyForType2027(type){
+  return TYPE_TO_FACULTY[type]||null;
+}
+
+export function authorizersConfigured2027(runtime=RUNTIME){
+  return runtime!=='production';
+}
+
+export function authorizerEmails2027(faculty,runtime=RUNTIME){
+  if(!authorizersConfigured2027(runtime)) return [];
+  return [...(PREVIEW_AUTHORIZERS_2027[faculty]||[])];
+}
+
+export function isRegisteredAuthorizer2027(user,faculty,runtime=RUNTIME){
+  if(!user||user.role!=='admin'||!faculty) return false;
+  const email=norm(user.email);
+  return !!email&&authorizerEmails2027(faculty,runtime).some(x=>norm(x)===email);
+}
+
+export function canAuthorizationActorDecide2027({actor,item,runtime=RUNTIME,viewAs=null}={}){
+  if(!authorizersConfigured2027(runtime)) return {ok:false,error:AUTHORIZERS_DEPENDENCY_2027};
+  if(!actor||actor.role!=='admin') return {ok:false,error:'solo admin'};
+  const faculty=authorizationFacultyForType2027(item?.type);
+  if(!faculty) return {ok:false,error:'tipo sin facultad DF-001'};
+  if(viewAs&&norm(viewAs.email||viewAs)!==norm(actor.email)) return {ok:false,error:'Ver como es solo lectura'};
+  if(!isRegisteredAuthorizer2027(actor,faculty,runtime)) return {ok:false,error:'usuario sin facultad registrada'};
+  if(norm(item?.assigned_to)!==norm(actor.email)) return {ok:false,error:'solicitud asignada a otro autorizador'};
+  return {ok:true,faculty};
+}

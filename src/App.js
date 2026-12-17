@@ -1,7 +1,7 @@
 // App.js — Estado global, navegación y CRUD
 import { h, useState, useEffect, useRef, useCallback } from './lib/core.js';
 import { DEFAULT_CONFIG } from './lib/constants.js';
-import { sb, authSb, signOut, buildAppUser, WORKSPACE_ID, dbLoadViaWorkspaceEndpoint, saveProject, deleteProject, saveVehicle, deleteVehicle, saveCompany, saveConfig, saveConfigViaEndpoint, saveCompanyViaEndpoint, saveProjectViaEndpoint, saveVehicleViaEndpoint, saveAuditLog, saveProjectFinancials, createInboxItem, listInboxItems } from './lib/supabase.js';
+import { sb, authSb, signOut, buildAppUser, WORKSPACE_ID, dbLoadViaWorkspaceEndpoint, saveProject, saveVehicle, saveCompany, saveConfig, saveConfigViaEndpoint, saveCompanyViaEndpoint, saveProjectViaEndpoint, saveVehicleViaEndpoint, saveAuditLog, saveProjectFinancials, createInboxItem, listInboxItems } from './lib/supabase.js';
 import { calcCotizacion } from './lib/calc.js'; // Fase 0C — solo se USA, calc.js no se modifica
 import { getPermissions, canView, sanitizeView, canProjectTab, sanitizeProjectTab, sanitizeSubTab } from './lib/permissions.js'; // Fase 1C — permisos centralizados
 import { sanitizeProjectsForRole, sanitizeVehiclesForRole, sanitizeProjectUpdateForRole, sanitizeVehicleUpdateForRole } from './lib/data_sanitize.js'; // Fase 2A2 — sanitización React profunda
@@ -16,6 +16,13 @@ import { ProjectsList, ProjectForm, ProjectDetail } from './views/Projects.js';
 import { Reports, Settings, AuditLogView } from './views/Admin.js';
 import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
+import { IS_DEMO } from './lib/runtime.js';
+import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
+import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
+import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
+import { archiveRecord2027, restoreRecord2027, activeRecords2027, archivedRecords2027 } from './lib/archive2027.js';
+import { buildAttention2027, filterWorkItemsBySociety } from './lib/attention2027.js';
+import { createProjectSaveQueue2027 } from './lib/project_save_queue2027.js';
 
 // Fase: se quitaron TODOS los íconos visuales de la navegación principal
 // a pedido explícito (identidad visual uniforme, solo texto) -- ningún
@@ -100,8 +107,13 @@ export default function App() {
   // navegación principal. Se refresca tras el login y cada vez que Inbox
   // marca cosas como vistas (via el prop onSeenChange que se le pasa).
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
+  const [attentionInboxItems, setAttentionInboxItems] = useState([]);
   const refreshInboxUnread = useCallback(async () => {
-    try { const { unreadCount } = await listInboxItems(); setInboxUnreadCount(unreadCount || 0); }
+    try {
+      const { items, unreadCount } = await listInboxItems();
+      setInboxUnreadCount(unreadCount || 0);
+      setAttentionInboxItems(items || []);
+    }
     catch(e) { console.error('[2F4] No se pudo actualizar el contador del inbox:', e); }
   }, []);
   const [loading,   setLoading]   = useState(true);
@@ -132,12 +144,22 @@ export default function App() {
   const [navPersistenceReady, setNavPersistenceReady] = useState(false);
   const [navReadyUserKey,     setNavReadyUserKey]     = useState(null); // para qué usuario está "listo" el guardado
   const _lastProjId    = useRef(null);
-  const _pending       = useRef(null);
-  const _timer         = useRef(null);
+  const _projectSaveQueue = useRef(null);
+  if(!_projectSaveQueue.current) _projectSaveQueue.current=createProjectSaveQueue2027({delay:800});
   const [authError, setAuthError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navItemsPermitidos = NAV_ITEMS.filter(item => canView(item.id, user));
-  const MOBILE_NAV = navItemsPermitidos.slice(0, 5); // de la lista YA filtrada, no de NAV_ITEMS crudo
+  const [societyFilter, setSocietyFilter] = useState('Global');
+  const [projectNewPreset, setProjectNewPreset] = useState(null);
+  const nav2027 = isNavigation2027Enabled(IS_DEMO, typeof localStorage !== 'undefined' ? localStorage : null);
+  const activeMainNav = nav2027 ? NAV_2027_MAIN : NAV_ITEMS;
+  const navItemsPermitidos = activeMainNav.filter(item => canView(item.id, user));
+  const MOBILE_NAV = nav2027
+    ? NAV_2027_MOBILE.filter(item => item.id === 'more' || canView(item.id, user))
+    : navItemsPermitidos.slice(0, 5); // navegación legacy intacta con el interruptor apagado
+  const adminNav2027 = nav2027 ? NAV_2027_ADMIN.filter(item => canView(item.id, user)) : [];
+  const drawerItems = nav2027
+    ? [...NAV_2027_MAIN.filter(item => ['inventory','catalog','companies'].includes(item.id)), ...adminNav2027]
+    : navItemsPermitidos;
   // Compatibilidad temporal (Fase 0B): todo usuario real sigue leyendo el
   // mismo workspace compartido. Se retira cuando exista el modelo de
   // organización/empresa (Fase 1). Ver nota en supabase.js.
@@ -145,6 +167,15 @@ export default function App() {
   window._lpGetUID = getUID;
   const isAdmin = getPermissions(user).isAdmin;
   const userName = user?.name || user?.email?.split('@')[0] || 'Usuario';
+  const activeDemoProfile = IS_DEMO ? getActiveDemoProfile() : null;
+  const changeDemoProfile = (id) => {
+    setDemoProfile(id);
+    window.location.reload();
+  };
+  const resetPreviewData = () => {
+    resetDemoData();
+    window.location.reload();
+  };
 
   const reloadData = async () => {
     try {
@@ -235,7 +266,7 @@ export default function App() {
         resolveSession(session);
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
-        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]);
+        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]); setAttentionInboxItems([]);
         // Fix Persistencia + Seguridad de Navegación — limpiar toda la
         // navegación guardada y reiniciar el control de persistencia.
         Object.keys(localStorage).filter(k => k.startsWith('licitapro_nav_')).forEach(k => localStorage.removeItem(k));
@@ -382,23 +413,27 @@ export default function App() {
     saveAuditLog(entry, u?.id).catch(()=>{});
   }, []);
 
-  const nav = useCallback((dest, id) => {
+  const nav = useCallback((dest, id, tab) => {
     if (dest === 'project_detail') {
-      if (id !== _lastProjId.current) { setProjTab('info'); _lastProjId.current = id; }
+      const safeTab = sanitizeProjectTab(tab || 'resumen', user);
+      if (id !== _lastProjId.current) { setProjTab(safeTab); _lastProjId.current = id; }
+      else if (tab) setProjTab(safeTab);
       setProjId(id); setView('project_detail'); // 'project_detail' permitido para ambos roles; el guard de pre-render valida projId
     } else if (dest === 'project_new') {
-      _lastProjId.current = null; setView('project_new');
+      _lastProjId.current = null;
+      setProjectNewPreset(id==='opportunity'?{tipoOperacion:''}:id==='tender'?{tipoOperacion:'Licitación pública'}:null);
+      setView('project_new');
     } else if (dest === 'save_vehicle') {
       handleSaveVehicle(id);
-    } else if (dest === 'delete_vehicle') {
-      handleDeleteVehicle(id);
+    } else if (dest === 'archive_vehicle') {
+      handleArchiveVehicle(id);
     } else if (dest === 'update_vehicle') {
       handleSaveVehicle(id);
     } else {
       setView(canView(dest, user) ? dest : 'dashboard'); // NUEVO: valida antes de setear
       if (dest !== 'project_detail') setProjId(null);
     }
-    // NOTA (hallazgo, no corregido aquí): handleSaveVehicle/handleDeleteVehicle
+    // NOTA (hallazgo, no corregido aquí): handleSaveVehicle/handleArchiveVehicle
     // están declarados MÁS ABAJO en este archivo (líneas ~340/345) y ellos
     // mismos son useCallback(..., [user]) — cambian de identidad cuando
     // cambia el usuario. No se agregan a las dependencias de este nav()
@@ -463,53 +498,73 @@ export default function App() {
           });
         } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
       }
-    } catch(e){ console.error('[2E3C] Error guardando proyecto vía /api/save-project:', e); }
+    } catch(e){
+      console.error('[2E3C] Error guardando proyecto vía /api/save-project:', e);
+      if(e?.status===409||e?.code==='PROJECT_VERSION_CONFLICT') alert('Conflicto de edición: este proyecto cambió desde tu última lectura. Recarga antes de volver a guardar.');
+      else alert('No se pudo guardar el proyecto: '+(e?.message||e));
+    }
   }, [user, nav, log, projects]);
 
   const upProject = useCallback((updated) => {
     const original = projects.find(x=>x.id===updated.id);
-    const paraGuardar = sanitizeProjectUpdateForRole(original, updated, user); // Fase 2A2 — mismo razonamiento de montoEstimado que handleSaveProject, arriba
+    const paraGuardar = sanitizeProjectUpdateForRole(original, updated, user); // Fase 2A2 — preserva exactamente el merge por rol existente
     setProjects(prev => prev.map(p => p.id===paraGuardar.id ? paraGuardar : p));
-    _pending.current = paraGuardar;
-    if (_timer.current) clearTimeout(_timer.current);
-    _timer.current = setTimeout(async () => {
-      const toSave = _pending.current;
-      if (!toSave) return;
-      // Fase 2E3C -- mismo razonamiento que handleSaveProject: el servidor
-      // vuelve a sanear con su propia lectura fresca, y el estado local se
-      // reconcilia con su respuesta autoritativa.
-      try {
-        const guardado = await saveProjectViaEndpoint(toSave);
-        setProjects(prev => prev.map(p => p.id===guardado.id ? guardado : p));
+    // LP-2027-DEV-003D: debounce/serialización POR proyecto. Una edición de
+    // p1 nunca cancela ni retrasa la de p2; si p1 cambia durante una escritura,
+    // la siguiente edición hereda el updated_at autoritativo de la primera.
+    _projectSaveQueue.current.enqueue(paraGuardar,{
+      save:saveProjectViaEndpoint,
+      onSaved:async guardado=>{
+        setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));
         await maybeSaveFinancials(guardado);
-      } catch(e){ console.error('[2E3C] Error guardando proyecto (debounced) vía /api/save-project:', e); }
-    }, 800);
+      },
+      onConflict:error=>{
+        console.error('[LP2027] Conflicto guardando proyecto:',error);
+        alert('Conflicto de edición: este proyecto cambió desde tu última lectura. Recarga antes de volver a guardar.');
+      },
+      onError:error=>{
+        console.error('[2E3C] Error guardando proyecto (cola por proyecto) vía /api/save-project:',error);
+        alert('No se pudo guardar el proyecto: '+(error?.message||error));
+      }
+    });
   }, [user, projects]);
 
-  const handleDeleteProject = useCallback(async (id) => {
-    const p = projects.find(x=>x.id===id);
-    // CANCELAR cualquier guardado pendiente para este proyecto antes de borrarlo
-    if (_timer.current) { clearTimeout(_timer.current); _timer.current = null; }
-    if (_pending.current?.id === id) { _pending.current = null; }
-    setProjects(prev=>prev.filter(x=>x.id!==id));
-    setVehicles(prev=>prev.filter(v=>v.projectId!==id));
+  const handleArchiveProject = useCallback(async (id, reason='') => {
+    const original=projects.find(x=>x.id===id);
+    if(!original) return;
+    let archived;
+    try { archived=archiveRecord2027(original,user,reason); }
+    catch(e){ alert(e.message); return; }
+    _projectSaveQueue.current?.cancel(id);
+    setProjects(prev=>prev.map(x=>x.id===id?archived:x));
     try {
-      await deleteProject(id, getUID());
-      log(user,'eliminó','proyecto',id,p?.name||'');
+      const guardado=await saveProjectViaEndpoint(archived);
+      setProjects(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'archivó','proyecto',id,original.name||'');
     } catch(e) {
-      console.error('Error al eliminar proyecto:', e);
-      try {
-        // Fase 2E2B (corrección) -- el fallback de recarga tras un error de
-        // delete también debe usar el endpoint sanitizado, no dbLoad
-        // crudo. Esto NO cambia la lógica de delete en sí, solo cómo se
-        // recarga el estado después de un fallo.
-        const d = await dbLoadViaWorkspaceEndpoint();
-        setProjects(d.projects || []);
-        setVehicles(d.vehicles || []);
-      } catch(_) {}
-      alert('Error al eliminar: ' + e.message);
+      console.error('Error al archivar proyecto:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setProjects(d.projects||[]); setVehicles(d.vehicles||[]); } catch(_e) {}
+      alert('Error al archivar: '+e.message);
     }
-  }, [projects, user, log]);
+  }, [projects,user,log]);
+
+  const handleRestoreProject = useCallback(async (id) => {
+    const original=projects.find(x=>x.id===id);
+    if(!original) return;
+    let restored;
+    try { restored=restoreRecord2027(original,user); }
+    catch(e){ alert(e.message); return; }
+    setProjects(prev=>prev.map(x=>x.id===id?restored:x));
+    try {
+      const guardado=await saveProjectViaEndpoint(restored);
+      setProjects(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'restauró','proyecto',id,original.name||'');
+    } catch(e) {
+      console.error('Error al restaurar proyecto:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setProjects(d.projects||[]); } catch(_e) {}
+      alert('Error al restaurar: '+e.message);
+    }
+  }, [projects,user,log]);
 
   const handleSaveVehicle = useCallback(async (v) => {
     const original = vehicles.find(x=>x.id===v.id);
@@ -523,10 +578,39 @@ export default function App() {
     } catch(e){ console.error('[3F-1] Error guardando vehículo vía /api/save-project (entity:vehicle):', e); }
   }, [user, vehicles]);
 
-  const handleDeleteVehicle = useCallback(async (id) => {
-    setVehicles(prev=>prev.filter(v=>v.id!==id));
-    try { await deleteVehicle(id); } catch(e){ console.error(e); }
-  }, [user]);
+  const handleArchiveVehicle = useCallback(async (id, reason='') => {
+    const original=vehicles.find(x=>x.id===id);
+    if(!original) return;
+    let archived;
+    try { archived=archiveRecord2027(original,user,reason); }
+    catch(e){ alert(e.message); return; }
+    setVehicles(prev=>prev.map(x=>x.id===id?archived:x));
+    try {
+      const guardado=await saveVehicleViaEndpoint(archived);
+      setVehicles(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'archivó','vehículo',id,original.vin||'');
+    } catch(e) {
+      console.error('Error al archivar vehículo:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setVehicles(d.vehicles||[]); } catch(_e) {}
+    }
+  }, [vehicles,user,log]);
+
+  const handleRestoreVehicle = useCallback(async (id) => {
+    const original=vehicles.find(x=>x.id===id);
+    if(!original) return;
+    let restored;
+    try { restored=restoreRecord2027(original,user); }
+    catch(e){ alert(e.message); return; }
+    setVehicles(prev=>prev.map(x=>x.id===id?restored:x));
+    try {
+      const guardado=await saveVehicleViaEndpoint(restored);
+      setVehicles(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'restauró','vehículo',id,original.vin||'');
+    } catch(e) {
+      console.error('Error al restaurar vehículo:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setVehicles(d.vehicles||[]); } catch(_e) {}
+    }
+  }, [vehicles,user,log]);
 
   const handleSaveConfig = useCallback(async (cfg) => {
     // Fase 2E3A -- config ahora se guarda vía endpoint server-side, con
@@ -574,37 +658,81 @@ export default function App() {
   // exista o no un botón que efectivamente use el dato financiero — el
   // objetivo es que no aparezca en props inspeccionables (React DevTools),
   // no solo que no se use en el render.
-  const visibleProjects = sanitizeProjectsForRole(projects, user);
-  const visibleVehicles = sanitizeVehiclesForRole(vehicles, user);
-  const currentProject = projects.find(p=>p.id===effectiveProjId);
+  const activeProjects = activeRecords2027(projects);
+  const activeVehicles = activeRecords2027(vehicles);
+  const archivedProjects = isAdmin ? archivedRecords2027(projects) : [];
+  const archivedVehicles = isAdmin ? archivedRecords2027(vehicles) : [];
+  const visibleProjects = sanitizeProjectsForRole(activeProjects, user);
+  const visibleVehicles = sanitizeVehiclesForRole(activeVehicles, user);
+  const roleProjects = isAdmin ? activeProjects : visibleProjects;
+  const roleVehicles = isAdmin ? activeVehicles : visibleVehicles;
+  const listProjects = nav2027 ? filterProjectsBySociety(roleProjects, societyFilter) : roleProjects;
+  const listVehicles = nav2027 ? filterVehiclesBySociety(roleVehicles, roleProjects, societyFilter) : roleVehicles;
+  const attentionProfiles = IS_DEMO ? DEMO_PROFILES : [user].filter(Boolean);
+  const attention2027 = nav2027
+    ? buildAttention2027({ projects:roleProjects, companies, inboxItems:attentionInboxItems, profiles:attentionProfiles, user })
+    : null;
+  const mobileWorkCount = attention2027
+    ? filterWorkItemsBySociety(attention2027.work?.items||[], societyFilter).length
+    : 0;
+  const currentProject = activeProjects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
-    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?vehicles:visibleVehicles, companies, config, projects: isAdmin?projects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ const ex=companies.find(x=>x.id===c.id||x.rfc===c.rfc); setCompanies(ex?companies.map(x=>(x.id===c.id||x.rfc===c.rfc)?{...x,...c}:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, onUpdate:upProject, onSave:handleSaveProject, onDelete:handleDeleteProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val) })
+    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ const ex=companies.find(x=>x.id===c.id||x.rfc===c.rfc); setCompanies(ex?companies.map(x=>(x.id===c.id||x.rfc===c.rfc)?{...x,...c}:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
-    dashboard:      h(Dashboard,     { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, companies, onNav:nav, onUpdate:upProject }),
-    projects:       h(ProjectsList,  { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
-    project_new:    h(ProjectForm,   { companies, config, user, projects: isAdmin?projects:visibleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
+    dashboard:      nav2027
+      ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
+      : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
+    work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
+    commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, archivedProjects, archivedVehicles, onRestoreProject:handleRestoreProject, onRestoreVehicle:handleRestoreVehicle, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
+    project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
-    companies:      h(Companies,     { companies, setCompanies, projects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
+    companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
-    firmas:         h(FirmasView,    { projects: isAdmin?projects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
-    reports:        h(Reports,       { projects, vehicles, companies, audit }),
+    firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
+    reports:        h(Reports,       { projects:activeProjects, vehicles:activeVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
     audit:          h(AuditLogView,  { audit }),
-    inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?projects:visibleProjects, onSeenChange:refreshInboxUnread }),
-  })[effectiveView] || h(Dashboard, { projects: isAdmin?projects:visibleProjects, vehicles: isAdmin?vehicles:visibleVehicles, companies, onNav:nav, onUpdate:upProject });
+    inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, onSeenChange:refreshInboxUnread }),
+  })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 
-  return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)' } },
+  return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)', paddingTop:IS_DEMO?42:0 } },
+
+    IS_DEMO && h('div', { style:{
+      position:'fixed', top:0, left:0, right:0, minHeight:42, zIndex:500,
+      display:'flex', alignItems:'center', justifyContent:'space-between', gap:12,
+      padding:'6px 14px', background:'#fff7ed', borderBottom:'1px solid #fdba74',
+      color:'#9a3412', fontSize:12, fontWeight:600, flexWrap:'wrap'
+    } },
+      h('div', null, 'PREVIEW AISLADO — DATOS FICTICIOS — SIN CONEXIÓN A PRODUCCIÓN'),
+      h('div', { style:{ display:'flex', alignItems:'center', gap:8, fontWeight:400 } },
+        h('label', { style:{ display:'flex', alignItems:'center', gap:6, whiteSpace:'nowrap' } },
+          'Perfil',
+          h('select', { value:activeDemoProfile?.id||'', onChange:e=>changeDemoProfile(e.target.value), style:{ width:'auto', minWidth:130, padding:'4px 8px', fontSize:12 } },
+            DEMO_PROFILES.map(p=>h('option',{ key:p.id, value:p.id }, p.name+' — '+(p.role==='admin'?'Admin':'Empleado')))
+          )
+        ),
+        h('button', { onClick:resetPreviewData, style:{ padding:'4px 9px', fontSize:12 } }, 'Reiniciar datos')
+      )
+    ),
 
     // Sidebar desktop
-    h('aside', { className:'sidebar' },
+    h('aside', { className:'sidebar', style:IS_DEMO?{top:42}:undefined },
       h('div', { className:'sidebar-logo' },
         h('div', { className:'sidebar-brand' }, 'LICITAPRO'),
         h('div', { className:'sidebar-name' }, 'LicitaPro'),
         h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
+      ),
+      nav2027 && h('div',{style:{padding:'0 12px 10px'}},
+        h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
+        h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+          SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
+        )
       ),
       h('nav', { style:{ flex:1, padding:'10px 8px', overflowY:'auto' } },
         navItemsPermitidos.map(item => {
@@ -614,14 +742,22 @@ export default function App() {
           );
         })
       ),
-      h('div', { className:'sidebar-footer' },
+      nav2027 ? h('details',{className:'sidebar-footer'},
+        h('summary',{style:{cursor:'pointer',fontSize:12,fontWeight:600,marginBottom:8}},userName),
+        adminNav2027.length>0 && h('div',{style:{padding:'4px 0 8px'}},
+          h('div',{style:{fontSize:10,color:'var(--t3)',marginBottom:4}},'ADMINISTRACIÓN'),
+          adminNav2027.map(item=>h('button',{key:item.id,onClick:()=>nav(item.id),style:{fontSize:12,padding:'6px 8px',width:'100%',textAlign:'left',marginBottom:2}},item.label))
+        ),
+        h('div',{className:'sidebar-email'},user.email),
+        IS_DEMO ? h('div',{style:{fontSize:11,color:'var(--t3)'}},'Perfil demo — usa el selector superior') : h('button',{onClick:()=>signOut(),style:{fontSize:12,padding:'6px 12px',width:'100%',color:'var(--t2)',textAlign:'left'}},'Cerrar sesión')
+      ) : h('div', { className:'sidebar-footer' },
         h('div', { className:'sidebar-email' }, user.email),
-        h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
+        IS_DEMO ? h('div', { style:{ fontSize:11, color:'var(--t3)' } }, 'Perfil demo — usa el selector superior') : h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
       ),
     ),
 
     // Header móvil
-    h('div', { className:'mobile-header' },
+    h('div', { className:'mobile-header', style:IS_DEMO?{top:42}:undefined },
       h('button', { onClick:()=>setMobileMenuOpen(true), style:{ border:'none', background:'transparent', fontSize:22, cursor:'pointer', padding:'4px 6px' } }, '☰'),
       h('div', { className:'mobile-header-title' }, 'LicitaPro'),
       h('button', { className:'bp', onClick:()=>nav('project_new'), style:{ fontSize:12, padding:'6px 12px' } }, '+ Nuevo'),
@@ -636,7 +772,13 @@ export default function App() {
           h('div', { className:'sidebar-name' }, 'LicitaPro'),
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
         ),
-        navItemsPermitidos.map(item => {
+        nav2027 && h('div',{style:{marginBottom:14}},
+          h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
+          h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+            SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
+          )
+        ),
+        drawerItems.map(item => {
           const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
           return h('button', { key:item.id, onClick:()=>{ nav(item.id); setMobileMenuOpen(false); }, className:'nav-item' + (active?' active':''), style:{ marginBottom:2, display:'flex', alignItems:'center', justifyContent:'space-between' } },
             h('span', null, item.icon && h('span', { className:'nav-icon' }, item.icon), item.label),
@@ -644,7 +786,7 @@ export default function App() {
         }),
         h('div', { style:{ marginTop:20, paddingTop:16, borderTop:'1px solid var(--b1)' } },
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:8 } }, user.email),
-          h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
+          IS_DEMO ? h('div', { style:{ fontSize:11, color:'var(--t3)' } }, 'Perfil demo — usa el selector superior') : h('button', { onClick:()=>signOut(), style:{ fontSize:12, padding:'6px 12px', width:'100%', color:'var(--t2)', textAlign:'left' } }, 'Cerrar sesión'),
         ),
       ),
     ),
@@ -653,10 +795,11 @@ export default function App() {
     h('div', { className:'mobile-nav' },
       h('div', { className:'mobile-nav-inner' },
         MOBILE_NAV.map(item => {
-          const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
-          return h('button', { key:item.id, onClick:()=>nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
+          const active = item.id==='more' ? mobileMenuOpen : (effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project')));
+          return h('button', { key:item.id, onClick:()=>item.id==='more'?setMobileMenuOpen(true):nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
             item.icon && h('span', { className:'nav-dot' }, item.icon),
             item.label,
+            nav2027 && item.id==='work' && mobileWorkCount>0 && h('span',{style:{position:'absolute',top:2,right:6,minWidth:16,height:16,borderRadius:8,background:'var(--red)',color:'#fff',fontSize:9,lineHeight:'16px',textAlign:'center',padding:'0 3px'}},String(Math.min(mobileWorkCount,99))),
           );
         })
       ),

@@ -1,4 +1,4 @@
-import { printCotizacionCliente, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
+import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
 import { CATALOG_IMAGES } from '../lib/catalog_images.js'; // Fase 3E-0.1 — foto de equipo en OC
 import { nuevoDocFlujo, avisarAprobacion, avisarAsignacionProyecto, avisarCambioEstatus } from '../lib/firmas.js';
@@ -17,13 +17,31 @@ import { getPermissions, canProjectTab, getAllowedSubTabs } from '../lib/permiss
 // sanitizeProjectForRole (ver data_sanitize.js) y se usa tal cual, nunca se
 // recalcula dos veces.
 import { computeDocumentHealth } from '../lib/document_health.js';
-import { sb, createInboxItem, listInboxItems } from '../lib/supabase.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
+import { PROJECT_GROUPS as GRUPOS } from '../lib/project_groups.js';
+import {
+  inboxFirmaDeOC as inboxFirmaDeOCBase, ocAprobada as ocAprobadaBase, enFlujoOC as enFlujoOCBase,
+  ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
+  estadoFirmaOC as estadoFirmaOCBase, estadoExpedienteOC as estadoExpedienteOCBase, ocEsPendiente as ocEsPendienteBase,
+} from '../lib/oc_estado.js';
+import { sb, createInboxItem, listInboxItems, authorizationAction2027, getSessionAuthHeaders } from '../lib/supabase.js';
+import { authorizationRuleForProject2027, participationAuthorizationState2027, isAuthorizationInbox2027 } from '../lib/authorization_workflow2027.js';
+import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from '../lib/authorizers2027.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
 import CotizacionTab from './Cotizacion.js';
 import CotizacionOperativa from './CotizacionOperativa.js'; // Fase 2A4
 import BasesPreparacion from './Bases.js';
 import { VehiclesTab, VehicleDetail, BillingTab, DocsTab } from './Vehicles.js';
 import Flujo from './Flujo.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
+import ProjectMain2027 from './ProjectMain2027.js';
+import { ProjectSectionNav2027, DeliveryGroups2027, ProjectInventoryContext2027 } from './ProjectSections2027.js';
+import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
+import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
+import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
+import Dossier2027 from './Dossier2027.js';
+import Economics2027 from './Economics2027.js';
+import {quoteVersions2027,canUseQuoteVersions2027} from '../lib/quote_versions2027.js';
+import {verifyFrozenVersion2027} from '../lib/quote_version_model2027.js';
+import QuoteEmissionPreflight2027 from './QuoteEmissionPreflight2027.js';
 
 // Fase 2A6 -- Navegación Esencial v1: de 10 a 4 tabs principales. El
 // contenido de 'operacion' se agrega en un commit posterior de esta misma
@@ -34,13 +52,7 @@ import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
 // agrupa Documentos + Bases + Preguntas como sub-pestañas internas.
 const PROJ_TABS = [{id:'resumen',l:'Resumen'},{id:'cotizacion',l:'Cotización'},{id:'operacion',l:'Operación'},{id:'docs',l:'Expediente'}];
 
-const GRUPOS = {
-  proyecciones: ['prospecto','analisis','preparacion','aclaraciones','presentada','evaluacion'],
-  nuestros:     ['ganada','contrato','entrega','facturado','cobrado'],
-  cerradas:     ['perdida','cancelada'],
-};
-
-export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
+export function ProjectsList({ projects, vehicles, archivedProjects=[], archivedVehicles=[], onRestoreProject, onRestoreVehicle, onNav, onUpdate, user }) {
   const [view, setView]     = useState('table');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -56,6 +68,7 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   // este toggle, igual que ya existía la sección "Cerradas" pero ahora
   // arranca oculta.
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const miNombre = user?.name || '';
 
   // Orden por etapa del pipeline (ganados primero, luego avanzados, prospectos al final)
@@ -102,10 +115,39 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   const sumaVisible = visible.reduce((s,p)=>s+(p.montoEstimado||0),0);
   const sumaGanados = projects.filter(p=>GRUPOS.nuestros.includes(p.status)).reduce((s,p)=>s+(p.montoEstimado||0),0);
 
+  const archivedCount=archivedProjects.length+archivedVehicles.length;
+  if(showArchived&&getPermissions(user).isAdmin) return h('div',null,
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,gap:8}},
+      h('div',{className:'page-title'},'Archivados ('+archivedCount+')'),
+      h('button',{onClick:()=>setShowArchived(false)},'← Proyectos activos')
+    ),
+    h('div',{className:'card',style:{marginBottom:12}},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:8}},'Proyectos archivados'),
+      archivedProjects.length
+        ? archivedProjects.map(p=>h('div',{key:p.id,style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',padding:'8px 0',borderTop:'1px solid var(--b2)'}},
+            h('div',null,h('strong',null,p.name||p.id),h('div',{style:{fontSize:10,color:'var(--t3)'}},'Archivado '+(p.archivedAt||'')+(p.archivedBy?' · '+p.archivedBy:''))),
+            h('button',{className:'bp',onClick:()=>onRestoreProject?.(p.id)},'Restaurar')
+          ))
+        : h('div',{style:{fontSize:11,color:'var(--t3)'}},'Sin proyectos archivados.')
+    ),
+    h('div',{className:'card'},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:8}},'Vehículos archivados'),
+      archivedVehicles.length
+        ? archivedVehicles.map(v=>h('div',{key:v.id,style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',padding:'8px 0',borderTop:'1px solid var(--b2)'}},
+            h('div',null,h('strong',null,v.vin||v.id),h('div',{style:{fontSize:10,color:'var(--t3)'}},[v.marca,v.modelo,v.archivedAt].filter(Boolean).join(' · '))),
+            h('button',{className:'bp',onClick:()=>onRestoreVehicle?.(v.id)},'Restaurar')
+          ))
+        : h('div',{style:{fontSize:11,color:'var(--t3)'}},'Sin vehículos archivados.')
+    )
+  );
+
   if(projects.length===0) return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', marginBottom:20 } },
       h('div', { className:'page-title' }, 'Proyectos'),
-      h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto'),
+      h('div',{style:{display:'flex',gap:8}},
+        getPermissions(user).isAdmin&&archivedCount>0&&h('button',{onClick:()=>setShowArchived(true)},'Archivados ('+archivedCount+')'),
+        h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto')
+      ),
     ),
     h(EmptyState, { icon:'◈', title:'Sin proyectos', description:'Crea tu primer proyecto de licitación.', actionLabel:'+ Crear primer proyecto', onAction:()=>onNav('project_new') }),
   );
@@ -113,7 +155,10 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 } },
       h('div', { className:'page-title' }, 'Proyectos (',projects.length,')'),
-      h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto'),
+      h('div',{style:{display:'flex',gap:8}},
+        getPermissions(user).isAdmin&&h('button',{onClick:()=>setShowArchived(true)},'Archivados ('+archivedCount+')'),
+        h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto')
+      ),
     ),
     h('div', { style:{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap' } },
       [['proyecciones','📈 Proyecciones'],['nuestros','✅ Ya nuestros'],['cerradas','Cerradas'],['todos','Todos']].map(g=>
@@ -289,9 +334,10 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   );
 }
 
-export function ProjectForm({ project, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
+export function ProjectForm({ project, initialValues, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
   const isE = !!project;
-  const [p, sP] = useState(project || { id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' });
+  const baseNew={ id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' };
+  const [p, sP] = useState(project || {...baseNew,...(initialValues||{})});
   const set = (k,v) => sP(prev=>({...prev,[k]:v}));
   const [basesMsg, setBasesMsg] = useState('');
   // ── Fase 1C: directorio de usuarios activos (user_profiles), reemplaza config.equipo ──
@@ -449,7 +495,7 @@ export function ProjectForm({ project, companies, config, onSave, onCancel, user
         // criterio que TIPOS_PROCEDIMIENTO/TIPOS_PRODUCTO (Inp no soporta
         // labels separadas del value, así que se usa el string legible
         // directamente como valor almacenado).
-        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'Licitación pública', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),
+        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),
         h(Inp, { label:'Nivel de gobierno', value:p.nivelGobierno, onChange:v=>set('nivelGobierno',v), options:[...DEPENDENCIAS_COMUNES,...(config?.customStatuses||[])] }),
         h(Inp, { label:'Dependencia (nombre)', value:p.dependencia, onChange:v=>set('dependencia',v), placeholder:'Dirección de Desarrollo Urbano…' }),
         h(Inp, { label:'Municipio / Ciudad', value:p.municipio||'', onChange:v=>set('municipio',v), placeholder:'Tultitlán, Tlalnepantla…' }),
@@ -532,10 +578,14 @@ export function ProjectForm({ project, companies, config, onSave, onCancel, user
   );
 }
 
-export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onDelete, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab }) {
+export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onArchive, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
+  const [showQuoteEmission,setShowQuoteEmission]=useState(false);
+  const [projectQuoteFreezeNote,setProjectQuoteFreezeNote]=useState('');
+  const [projectQuoteFreezeBusy,setProjectQuoteFreezeBusy]=useState(false);
+  const [projectQuoteVersionRefresh,setProjectQuoteVersionRefresh]=useState(0);
   // Fase 3I-1b -- aviso de "Exportar expediente". El botón existe desde
   // ahora en el Centro de Control (no es un botón muerto: siempre lleva a
   // Expediente), pero la exportación real (ZIP/paquete bancario) queda
@@ -548,7 +598,25 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // recargar la página, igual que ya pasaba con projTab/activeTab.
   const [selVehicle, setSelVehicle] = useState(null);
   const tab    = activeTab || 'info';
-  const setTab = useCallback(t=>{ if(setActiveTab)setActiveTab(t); },[setActiveTab]);
+  const [projectSection2027,setProjectSection2027] = useState(()=>{
+    const legacy=legacyProjectSection2027(activeTab||'resumen',{operacionSubTab,docsSubTab},user);
+    if(!navigation2027||legacy!=='general'||typeof localStorage==='undefined') return legacy;
+    const saved=localStorage.getItem(projectSectionPreferenceKey2027(project.id));
+    return saved||legacy;
+  });
+  const setTab = useCallback(t=>{
+    if(setActiveTab)setActiveTab(t);
+    if(navigation2027)setProjectSection2027(legacyProjectSection2027(t,{operacionSubTab,docsSubTab},user));
+  },[setActiveTab,navigation2027,operacionSubTab,docsSubTab,user]);
+  const selectProjectSection2027 = useCallback(section=>{
+    const target=projectSectionTarget2027(section,user);
+    setProjectSection2027(section);
+    if(navigation2027&&typeof localStorage!=='undefined') localStorage.setItem(projectSectionPreferenceKey2027(project.id),section);
+    if(setActiveTab)setActiveTab(target.tab);
+    if(target.cotizacion&&setCotSubTab)setCotSubTab(target.cotizacion);
+    if(target.operacion&&setOperacionSubTab)setOperacionSubTab(target.operacion);
+    if(target.docs&&setDocsSubTab)setDocsSubTab(target.docs);
+  },[user,setActiveTab,setCotSubTab,setOperacionSubTab,setDocsSubTab]);
   // ── Fase 1C: directorio de usuarios activos (user_profiles), reemplaza config.equipo ──
   const [usuariosActivosDetalle, setUsuariosActivosDetalle] = useState([]);
   useEffect(() => {
@@ -567,6 +635,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // type/source/ocId -- nunca se piden ni se muestran datos financieros
   // aquí, es la misma respuesta ya sanitizada de siempre.
   const [inboxFirmasOC, setInboxFirmasOC] = useState([]);
+  const [inboxAutorizaciones, setInboxAutorizaciones] = useState([]);
+  const [inboxProyecto2027, setInboxProyecto2027] = useState([]);
   useEffect(() => {
     let cancel = false;
     listInboxItems()
@@ -576,6 +646,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           i.type==='firma_documento' && i.data && i.data.source==='orden_compra' && i.project_id===project.id
         );
         setInboxFirmasOC(propias);
+        setInboxProyecto2027((items||[]).filter(i=>i.project_id===project.id));
+        setInboxAutorizaciones((items||[]).filter(i=>i.project_id===project.id&&isAuthorizationInbox2027(i)));
       })
       .catch(e => console.error('[ProjectDetail] No se pudo consultar firmas de OC en Inbox:', e));
     return () => { cancel = true; };
@@ -587,55 +659,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // ningún cambio de lógica -- byte por byte la misma implementación --
   // para que las cards de resumen y la pestaña Operación usen la MISMA
   // fuente de verdad, en vez de duplicar la regla en dos lugares.
-  const inboxFirmaDeOC = oc => inboxFirmasOC.find(i =>
-    (i.data && i.data.ocId === oc.id) || (i.data && !i.data.ocId && i.data.documentoFolio === oc.folio)
-  );
-  const ocAprobada = oc => {
-    if ((project.firmas||[]).some(f => f.ocId===oc.id && (f.estatus==='en_firma' || f.estatus==='en_visto' || f.estatus==='completado'))) return true;
-    const item = inboxFirmaDeOC(oc);
-    if (!item) return false;
-    if (['aprobado', 'cerrado'].includes(item.status)) return true;
-    if (item.data && ['firmado', 'visto_final'].includes(item.data.firmaStatus)) return true;
-    return false;
-  };
-  const enFlujo = oc => {
-    const legacy = (project.firmas||[]).find(f => f.ocId===oc.id && f.estatus!=='completado');
-    if (legacy) return legacy;
-    const item = inboxFirmaDeOC(oc);
-    if (!item) return undefined;
-    if (['pendiente', 'en_revision', 'cambios_solicitados'].includes(item.status)) return item;
-    if (item.data && item.data.firmaStatus === 'pendiente_firma') return item;
-    return undefined;
-  };
-
-  // ── Fase 3I-2 -- Estados operativos de OC ────────────────────────────
-  // Criterio de negocio nuevo: NO todas las OC requieren firma. Algunas se
-  // emiten, se mandan al proveedor y solo quedan como soporte documental.
-  //
-  // Modelo NO DESTRUCTIVO: se agregan dos campos OPCIONALES a cada OC
-  // (`requiereFirma` y `estadoOperativo`). Las OC legacy no los tienen, y
-  // todo se DERIVA de los datos que ya existen -- ninguna OC existente se
-  // migra, se reescribe ni se rompe.
-  //
-  // `requiereFirma` ausente => true (comportamiento histórico: hasta hoy
-  // toda OC se trataba como si fuera a firma). Solo se marca false cuando
-  // el usuario lo elige explícitamente.
-  const ocRequiereFirma = oc => oc.requiereFirma !== false;
-
-  // Estado operativo efectivo. Si la OC tiene `estadoOperativo` guardado,
-  // manda ese -- EXCEPTO cuando la realidad de la firma lo supera (una OC
-  // marcada 'emitida' que ya volvió firmada debe leerse como 'firmada').
-  // Si no lo tiene (legacy), se deriva por completo.
-  const estadoOperativoOC = oc => {
-    if (oc.estadoOperativo === 'cancelada') return 'cancelada';
-    if (ocAprobada(oc)) return 'firmada';
-    if (enFlujo(oc)) return 'en_firma';
-    if (oc.estadoOperativo) return oc.estadoOperativo;
-    // Legacy / sin estado guardado: si no requiere firma, es soporte
-    // documental ya emitido; si sí la requiere, está emitida esperando
-    // que alguien la mande a firma.
-    return 'emitida';
-  };
+  const ocContext = { projectFirmas:project.firmas||[], inboxItems:inboxFirmasOC };
+  const inboxFirmaDeOC = oc => inboxFirmaDeOCBase(oc,inboxFirmasOC);
+  const ocAprobada = oc => ocAprobadaBase(oc,ocContext);
+  const enFlujo = oc => enFlujoOCBase(oc,ocContext);
+  const ocRequiereFirma = oc => ocRequiereFirmaBase(oc);
+  const estadoOperativoOC = oc => estadoOperativoOCBase(oc,ocContext);
   const ESTADO_OP_LABEL = {
     borrador: 'Borrador',
     emitida: 'Emitida',
@@ -646,35 +675,26 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     cancelada: 'Cancelada',
   };
   // Etiqueta de FIRMA -- independiente del estado operativo.
-  const estadoFirmaOC = oc => {
-    if (estadoOperativoOC(oc) === 'cancelada') return '—';
-    if (!ocRequiereFirma(oc)) return 'No requerida';
-    if (ocAprobada(oc)) return 'Firmada';
-    if (enFlujo(oc)) return 'Pendiente';
-    return 'Sin enviar';
-  };
-  // Etiqueta de EXPEDIENTE -- una OC cuenta como "en expediente" cuando ya
-  // volvió firmada (soporte con firma) o cuando se archivó explícitamente.
-  const estadoExpedienteOC = oc => {
-    const e = estadoOperativoOC(oc);
-    if (e === 'archivada_expediente' || e === 'firmada') return 'En expediente';
-    if (e === 'cancelada') return '—';
-    return 'Pendiente';
-  };
-  // ¿Cuenta como PENDIENTE de atención? Una OC marcada explícitamente como
-  // "solo expediente" y ya archivada NO es pendiente -- ese es justamente
-  // el punto del criterio nuevo.
-  const ocEsPendiente = oc => {
-    const e = estadoOperativoOC(oc);
-    if (['firmada', 'archivada_expediente', 'cancelada'].includes(e)) return false;
-    if (e === 'en_firma') return false; // ya está en curso, se cuenta aparte
-    return true;
-  };
+  const estadoFirmaOC = oc => estadoFirmaOCBase(oc,ocContext);
+  const estadoExpedienteOC = oc => estadoExpedienteOCBase(oc,ocContext);
+  const ocEsPendiente = oc => ocEsPendienteBase(oc,ocContext);
   // Cambiar el estado operativo de una OC: ver setEstadoOC más abajo
   // (se declara después de updProject, del que depende).
   // Fase 0C: solo admin ve costos/utilidad/márgenes (pestaña Cotización) y
   // puede borrar proyectos definitivamente.
   const isAdmin = getPermissions(user).isAdmin;
+  const authRule2027=authorizationRuleForProject2027(project);
+  const participation2027=participationAuthorizationState2027(project.id,inboxAutorizaciones);
+  const authConfigured2027=authorizersConfigured2027();
+  const participationLabels2027={no_solicitada:'No solicitada',pendiente:'Pendiente',autorizada:'Autorizada',devuelta:'Devuelta',rechazada:'Rechazada'};
+  const requestParticipation2027=async()=>{
+    if(!isAdmin||!authRule2027.applies||!authConfigured2027)return;
+    try{
+      await authorizationAction2027('request_participation',{projectId:project.id});
+      const {items}=await listInboxItems();
+      setInboxAutorizaciones((items||[]).filter(i=>i.project_id===project.id&&isAuthorizationInbox2027(i)));
+    }catch(e){alert(e?.message||String(e));}
+  };
   const updProject = useCallback(updated=>onUpdate(updated),[onUpdate]);
   // Fase 3I-2 -- cambiar el estado operativo de una OC. Declarado AQUÍ (no
   // junto a los demás helpers de estado) porque depende de updProject.
@@ -692,6 +712,58 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   };
   const cotRef = useRef(project.cotizacion||{});
   cotRef.current = project.cotizacion || {};
+  void projectQuoteVersionRefresh;
+  const projectQuoteVersionsEnabled=canUseQuoteVersions2027(user);
+  const projectQuoteVersions=(projectQuoteVersionsEnabled&&cotRef.current?.quoteUid)
+    ? (quoteVersions2027.list(user,cotRef.current.quoteUid).data||[])
+    : [];
+  const confirmQuoteEmission=async emission=>{
+    const current=cotRef.current||project.cotizacion||{};
+    const nextCot={...current,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
+    cotRef.current=nextCot;
+    updProject({...project,cotizacion:nextCot});
+    setShowQuoteEmission(false);
+    const cc=calcCotizacion(nextCot);
+    const emissionProject={
+      ...project,
+      dependencia:nextCot.dependenciaCotizacion||project.dependencia,
+      nivelGobierno:nextCot.nivelGobiernoCotizacion||project.nivelGobierno,
+      municipio:nextCot.municipio||project.municipio,
+      cotizacion:nextCot,
+    };
+    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:company});
+  };
+  const freezeProjectQuote=async()=>{
+    if(!projectQuoteVersionsEnabled||projectQuoteFreezeBusy)return;
+    setProjectQuoteFreezeBusy(true);
+    try{
+      const current=cotRef.current||project.cotizacion||{};
+      const result=await quoteVersions2027.freeze(user,{
+        cot:current,note:projectQuoteFreezeNote,config,companyObj:company,
+        buildPdf:async({cot:frozenCot,calc})=>buildCotizacionClienteHTML({
+          project:{
+            ...project,
+            dependencia:frozenCot.dependenciaCotizacion||project.dependencia,
+            nivelGobierno:frozenCot.nivelGobiernoCotizacion||project.nivelGobierno,
+            municipio:frozenCot.municipio||project.municipio,
+            cotizacion:frozenCot
+          },
+          cot:frozenCot,calc,config,companyObj:company
+        })
+      });
+      if(!result.ok){alert(result.error);return;}
+      cotRef.current=result.draftCot;
+      updProject({...project,cotizacion:result.draftCot});
+      setProjectQuoteFreezeNote('');
+      setProjectQuoteVersionRefresh(x=>x+1);
+    }catch(e){alert('No se pudo congelar la versión: '+(e?.message||e));}
+    finally{setProjectQuoteFreezeBusy(false);}
+  };
+  const openProjectFrozenVersion=version=>{
+    const check=verifyFrozenVersion2027(version);
+    if(!check.ok){alert(check.alert||'La versión congelada no pasó verificación de integridad.');return;}
+    openPrint(version.snapshot?.pdfClienteHtml||'',('Cotizacion '+((version.snapshot?.cot?.folio)||project.name||'')+' '+version.label).trim());
+  };
   const pVehicles  = vehicles.filter(v=>v.projectId===project.id);
   const alerts = [];
   [['Aclaraciones',project.fechaAclaraciones],['Propuesta',project.fechaPropuesta],['Fallo',project.fechaFallo],['Contrato',project.fechaContrato]]
@@ -722,17 +794,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const ccHayCotizacion = ccNumPartidas>0 || ccNumEquipo>0 || ccNumServicios>0;
   const ccNumDocs = (project.docs||[]).length;
 
-  // Pendientes -- mensajes derivados de datos existentes, nunca de reglas
-  // nuevas. Cada uno corresponde a algo que el usuario realmente puede
-  // resolver dentro de la app tal como está hoy.
-  const ccPendientes = [];
-  if (!project.dependencia)  ccPendientes.push({ t:'Sin cliente / dependencia asignada.', nivel:'aviso' });
-  if (!project.company)      ccPendientes.push({ t:'Sin empresa operadora asignada.', nivel:'aviso' });
-  if (!project.responsable)  ccPendientes.push({ t:'Sin responsable asignado.', nivel:'aviso' });
-  if (!ccHayCotizacion)      ccPendientes.push({ t:'Aún no hay partidas, equipo ni servicios capturados en la cotización.', nivel:'aviso' });
-  if (ccHayCotizacion && ccOCs.length===0) ccPendientes.push({ t:'Hay cotización capturada pero todavía no se genera ninguna orden de compra.', nivel:'aviso' });
-  if (ccOCsSinEnviar.length>0) ccPendientes.push({ t:ccOCsSinEnviar.length+' orden(es) de compra sin cerrar: envíalas a firma o márcalas en expediente.', nivel:'aviso' });
-  if (ccOCsEnFirma.length>0)   ccPendientes.push({ t:ccOCsEnFirma.length+' orden(es) de compra esperando firma.', nivel:'info' });
+  // DEV-004: extracción literal probada de ccPendientes; Projects.js consume la misma salida.
+  const ccPendientes = buildCcPendientes2027(project,{ocContext});
 
   const addNote = () => {    if (!note.trim()) return;
     updProject({...project,notes:[...(project.notes||[]),{id:uid('note'),text:note.trim(),author:user?.name||'Usuario',date:NOW()}]});
@@ -790,11 +853,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     vehicle:vehicles.find(v=>v.id===selVehicle), project, company,
     onNav:(view,id)=>{ if(view==='project_detail'){setSelVehicle(null);setTab('vehiculos');}else onNav(view,id); },
     onUpdate:v=>onNav('update_vehicle',v),
-    onDelete:id=>{ onNav('delete_vehicle',id); setSelVehicle(null); setTab('vehiculos'); },
+    onArchive:id=>{ onNav('archive_vehicle',id); setSelVehicle(null); setTab('vehiculos'); },
     user, logFn,
   });
 
   return h('div', null,
+    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
     // Breadcrumb
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
       h('span', { onClick:()=>onNav('projects'), style:{ fontSize:12, color:'var(--blue)', cursor:'pointer' } }, 'Proyectos'),
@@ -849,7 +913,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           };
           await onSave(copia, true);
         }}, '⧉ Duplicar'),
-        isAdmin && h('button', { onClick:()=>setShowDelete(true), style:{ color:'#E24B4A' } }, 'Eliminar'),
+        isAdmin && h('button', { onClick:()=>setShowDelete(true), style:{ color:'#B7791F' } }, 'Archivar'),
       ),
     ),
     // Fase 3I-1 -- Centro de Control: 4 cards de resumen que reemplazan
@@ -927,6 +991,19 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             ),
       );
     })(),
+    isAdmin&&h('div',{className:'card',style:{marginBottom:16,fontSize:11,lineHeight:1.5}},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:5}},'Autorización comercial DF-001'),
+      !authRule2027.applies
+        ? h('div',{style:{color:'var(--t2)'}},authRule2027.message)
+        : h('div',null,
+            h('div',null,'Participación · Santiago: '+(participationLabels2027[participation2027.state]||participation2027.state)),
+            !authConfigured2027&&h('div',{style:{color:'var(--t3)',marginTop:5}},AUTHORIZERS_DEPENDENCY_2027),
+            authConfigured2027&&['no_solicitada','devuelta','rechazada'].includes(participation2027.state)&&
+              h('button',{className:'bp',onClick:requestParticipation2027,style:{minHeight:44,marginTop:8}},'Solicitar autorización de participación'),
+            participation2027.state==='pendiente'&&h('div',{style:{color:'var(--amber)',fontWeight:700,marginTop:5}},'Pendiente de Santiago'),
+            participation2027.state==='autorizada'&&h('div',{style:{color:'var(--green)',fontWeight:700,marginTop:5}},'Participación autorizada. Las autorizaciones de oferta se solicitan sobre una versión congelada.')
+          )
+    ),
     h('div', { className:'acciones-row', style:{ display:'flex', gap:8, marginBottom:20, flexWrap:'wrap' } },
       h('button', { onClick:()=>setTab('cotizacion') }, 'Ir a Cotización'),
       h('button', { onClick:()=>setTab('operacion') }, 'Ir a Operación'),
@@ -938,9 +1015,32 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // Tabs — filtradas con canProjectTab(t.id, user) desde permissions.js.
     // La lista de pestañas admin-only (cotizacion, facturacion, flujo) vive
     // ahí, no aquí — evita duplicar esa lista en dos archivos.
-    h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
-      PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
+    navigation2027
+      ? h(ProjectSectionNav2027,{user,active:projectSection2027,onSelect:selectProjectSection2027})
+      : h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
+          PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
+        ),
+    navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{
+      project,vehicles:pVehicles,inboxItems:inboxProyecto2027,onSection:selectProjectSection2027,user
+    }),
+    navigation2027 && ['ejecucion','entregas'].includes(projectSection2027) && h(ProjectInventoryContext2027,{
+      project,vehicles:pVehicles,mode:projectSection2027
+    }),
+    navigation2027 && projectSection2027==='comercial' && h('div',{style:{display:'flex',gap:6,overflowX:'auto',marginBottom:14}},
+      commercialTools2027(user).map(tool=>h('button',{
+        key:tool,
+        className:(tool==='cotizacion'&&tab==='cotizacion')||(tab==='docs'&&docsSubTab===tool)?'bp':'',
+        onClick:()=>{
+          setProjectSection2027('comercial');
+          if(tool==='cotizacion'){ if(setActiveTab)setActiveTab('cotizacion'); }
+          else { if(setActiveTab)setActiveTab('docs'); if(setDocsSubTab)setDocsSubTab(tool); }
+        },
+        style:{minHeight:44,whiteSpace:'nowrap'}
+      },({cotizacion:'Cotización',bases:'Bases',preguntas:'Preguntas'})[tool]||tool))
     ),
+    navigation2027 && projectSection2027==='abastecimiento' && h(ProjectSupplyContext2027,{project,vehicles,user}),
+    navigation2027 && projectSection2027==='expediente' && h(Dossier2027,{project,companies,user}),
+    navigation2027 && projectSection2027==='economia' && h(Economics2027,{project,vehicles:pVehicles,user,onUpdate:updProject}),
     // Info
     // Fase 2A6: Resumen fusiona lo que antes eran 3 tabs separados
     // (Información + Borrador + Actividad) -- mismo contenido, sin
@@ -1031,8 +1131,10 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // completo (mismo patrón que Cotización desde Fase 2A4). Ninguno de
     // los 3 componentes (VehiclesTab, BillingTab, Flujo) cambió su lógica
     // interna -- solo se re-envuelven aquí.
-    tab==='operacion' && (() => {
-      const opSubTabsPermitidas = getAllowedSubTabs('operacion', user);
+    tab==='operacion' && (!(navigation2027&&projectSection2027==='economia') || (getPermissions(user).isAdmin&&getPermissions(user).editarEconomia)) && (() => {
+      let opSubTabsPermitidas = getAllowedSubTabs('operacion', user);
+      if(navigation2027&&['ejecucion','entregas'].includes(projectSection2027)) opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='vehiculos');
+      if(navigation2027&&projectSection2027==='economia') opSubTabsPermitidas=opSubTabsPermitidas.filter(x=>x==='facturacion'||x==='flujo');
       const opSubTab = (opSubTabsPermitidas.includes(operacionSubTab) ? operacionSubTab : opSubTabsPermitidas[0]) || 'vehiculos';
       const OP_LABELS = { vehiculos:'Vehículos', facturacion:'Facturación', flujo:'Flujo de Pagos' };
       return h('div', null,
@@ -1043,7 +1145,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             style:{ fontSize:12, padding:'7px 14px', borderRadius:'var(--r) var(--r) 0 0', border:'none', borderBottom: opSubTab===st?'2px solid var(--blue)':'2px solid transparent', background:'transparent', color: opSubTab===st?'var(--blue)':'var(--t2)', fontWeight: opSubTab===st?600:400, cursor:'pointer', flexShrink:0, whiteSpace:'nowrap' },
           }, OP_LABELS[st] || st)),
         ),
-        opSubTab==='vehiculos' && h(VehiclesTab, { project, vehicles:pVehicles, onSave:v=>onNav('save_vehicle',v), onDelete:id=>onNav('delete_vehicle',id), onNav:(view,id)=>{ if(view==='vehicle_detail')setSelVehicle(id); else onNav(view,id); }, user, logFn }),
+        navigation2027&&projectSection2027==='entregas'&&opSubTab==='vehiculos'&&h(DeliveryGroups2027,{vehicles:pVehicles,onOpen:setSelVehicle}),
+        opSubTab==='vehiculos' && h(VehiclesTab, { project, vehicles:pVehicles, onSave:v=>onNav('save_vehicle',v), onArchive:id=>onNav('archive_vehicle',id), onNav:(view,id)=>{ if(view==='vehicle_detail')setSelVehicle(id); else onNav(view,id); }, user, logFn }),
         opSubTab==='facturacion' && h(BillingTab, { project, vehicles:pVehicles, onNav:(view,id)=>{ if(view==='vehicle_detail'){ setSelVehicle(id); } else { onNav(view,id); } } }),
         opSubTab==='flujo' && h(Flujo, { project, onUpdate:updProject }),
       );
@@ -1057,10 +1160,33 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     tab==='cotizacion' && isAdmin && h('div', null,
       h('div', { style:{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap', paddingBottom:14, borderBottom:'.5px solid var(--b3)' } },
         h('div', { style:{ fontSize:11, color:'var(--t2)', alignSelf:'center', marginRight:4 } }, 'Exportar PDF:'),
-        h('button', { onClick:async ()=>{ const c=cotRef.current; const cc=calcCotizacion(c); await printCotizacionCliente({project,cot:c,calc:cc,config:window._lpConfig,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--blue)44', color:'var(--blue)', background:'#3b6cf408' } }, '📄 Cotización cliente'),
+        h('button', { onClick:()=>setShowQuoteEmission(true), style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--blue)44', color:'var(--blue)', background:'#3b6cf408' } }, '📄 Cotización cliente'),
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenRetornos({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--amber)44', color:'var(--amber)', background:'#d9770608' } }, '📋 Resumen retornos'),
         h('button', { onClick:()=>{ const c=project.cotizacion||{}; const cc=calcCotizacion(c); printResumenInterno({project,cot:c,calc:cc,companyObj:company}); }, style:{ fontSize:11, padding:'5px 12px', border:'.5px solid var(--t3)44', color:'var(--t2)' } }, '🔒 Corrida financiera interna'),
         h('button', { onClick:()=>setShowOC(true), style:{ fontSize:11, padding:'5px 12px', border:'.5px solid #1D9E7544', color:'#1D9E75', background:'#1D9E7508' } }, '🛒 Orden de compra'),
+      ),
+      projectQuoteVersionsEnabled&&h('div',{className:'card',style:{marginBottom:14}},
+        h('div',{style:{display:'flex',justifyContent:'space-between',gap:10,alignItems:'flex-start',flexWrap:'wrap'}},
+          h('div',null,
+            h('div',{style:{fontSize:13,fontWeight:700}},'Versiones congeladas'),
+            h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Cada versión conserva su cotización, cálculo y PDF. Editar el borrador después no modifica versiones anteriores.')
+          ),
+          h('div',{style:{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}},
+            h('input',{value:projectQuoteFreezeNote,onChange:e=>setProjectQuoteFreezeNote(e.target.value),placeholder:'Nota de versión (opcional)',style:{fontSize:11,minWidth:210}}),
+            h('button',{className:'bp',disabled:projectQuoteFreezeBusy,onClick:freezeProjectQuote,style:{minHeight:40}},
+              projectQuoteFreezeBusy?'Congelando…':'Congelar nueva versión')
+          )
+        ),
+        projectQuoteVersions.length===0
+          ? h('div',{style:{fontSize:11,color:'var(--t3)',marginTop:10}},'Aún no hay versiones congeladas.')
+          : h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}},
+              projectQuoteVersions.map(v=>{
+                const ok=verifyFrozenVersion2027(v).ok;
+                return h('button',{key:v.number,onClick:()=>openProjectFrozenVersion(v),style:{minHeight:40,fontSize:11}},
+                  v.label+' · '+(ok?'✓ íntegra':'⚠ revisar')+(v.note?' · '+v.note:'')
+                );
+              })
+            )
       ),
       h(CotizacionTab, { project, onUpdate:(updated)=>{ cotRef.current=updated.cotizacion||{}; updProject(updated); }, activeTab:cotSubTab, setActiveTab:setCotSubTab, config, onSaveConfig, user }),
     ),
@@ -1074,7 +1200,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     // bloques (BasesPreparacion, OC+DocsTab, Preguntas) cambió su lógica
     // interna -- solo se re-envuelven aquí, reubicados sin reprogramar nada.
     tab==='docs' && (() => {
-      const expSubTabsPermitidas = getAllowedSubTabs('docs', user);
+      let expSubTabsPermitidas = getAllowedSubTabs('docs', user);
+      if(navigation2027&&projectSection2027==='comercial') expSubTabsPermitidas=expSubTabsPermitidas.filter(x=>x==='bases'||x==='preguntas');
+      if(navigation2027&&['abastecimiento','expediente'].includes(projectSection2027)) expSubTabsPermitidas=expSubTabsPermitidas.filter(x=>x==='documentos');
       const expSubTab = (expSubTabsPermitidas.includes(docsSubTab) ? docsSubTab : expSubTabsPermitidas[0]) || 'documentos';
       const EXP_LABELS = { documentos:'Documentos', bases:'Bases', preguntas:'Preguntas' };
       return h('div', null,
@@ -1091,7 +1219,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         // Documentos -- OC generadas + DocsTab, sin cambios.
         expSubTab==='documentos' && h('div', null,
       // Órdenes de Compra generadas
-      (project.ordenesCompra||[]).length > 0 && (() => {
+      ((!navigation2027&&(project.ordenesCompra||[]).length>0)||(navigation2027&&projectSection2027==='abastecimiento')) && (() => {
         const esJefeDetalle = getPermissions(user).isAdmin;
         // Fase 3D-B1.1 -- ambos "mundos" reconocidos: legacy
         // (project.firmas[], sin tocar, sigue funcionando exactamente
@@ -1313,7 +1441,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           ),
         );
       })(),
-      h(DocsTab, { project, vehicles:pVehicles, companies, config, onSaveCompany, onUpdate:updProject, user, logFn }),
+      (!navigation2027||projectSection2027==='expediente') && h(DocsTab, { project, vehicles:pVehicles, companies, config, onSaveCompany, onUpdate:updProject, user, logFn }),
         ),
         // Preguntas -- bloque sin cambios, antes vivía en su propio tab
         // principal ('preguntas'), ahora reubicado como sub-pestaña.
@@ -1364,7 +1492,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       ),
     ),
     // Modal eliminar
-    showDelete && h(DeleteConfirmModal, { title:'¿Eliminar proyecto?', message:'Vas a eliminar el proyecto "'+project.name+'".\n\nSe eliminarán también todos los vehículos asociados.', warning:'Esta acción no se puede deshacer.', confirmLabel:'Sí, eliminar proyecto', onConfirm:()=>{ onDelete(project.id); setShowDelete(false); onNav('projects'); }, onCancel:()=>setShowDelete(false) }),
+    showDelete && h(DeleteConfirmModal, { title:'¿Archivar proyecto?', message:'Vas a archivar el proyecto "'+project.name+'".\n\nLos vehículos asociados NO se modifican. Podrás restaurarlo desde Proyectos → Archivados.', warning:'Archivo lógico reversible; no se borra ningún registro.', confirmLabel:'Sí, archivar proyecto', onConfirm:()=>{ onArchive(project.id); setShowDelete(false); onNav('projects'); }, onCancel:()=>setShowDelete(false) }),
   );
 }
 
@@ -1467,7 +1595,7 @@ function BorradorTab(props){
     if(!dest.length){ setMsg('⚠ Pon al menos un correo válido del equipo'); return; }
     setSending(true); setMsg('');
     try{
-      var r=await fetch('/api/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:'LICITAPRO <santiago@brokingroup.com>',to:dest,subject:'Borrador de proyecto — '+(project.name||''),html:html})});
+      var r=await fetch('/api/send-email',{method:'POST',headers:await getSessionAuthHeaders(),body:JSON.stringify({from:'LICITAPRO <santiago@brokingroup.com>',to:dest,subject:'Borrador de proyecto — '+(project.name||''),html:html})});
       var d=await r.json().catch(function(){return {};});
       if(!r.ok||!d.ok) throw new Error((d&&d.resend&&d.resend.message)||(d&&d.error)||('HTTP '+r.status));
       setMsg('✅ Borrador enviado a: '+dest.join(', '));

@@ -1,0 +1,117 @@
+name: LP 2027 isolated preview CI
+
+on:
+  push:
+    branches: [lp2027/dev-001, lp2027/dev-003d, lp2027/dev-004]
+  pull_request:
+    branches: [main, lp2027/dev-001]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Existing deterministic tests
+        run: node --test src/lib/*.test.js
+
+      - name: Demo isolation tests
+        run: node --test src/demo/*.test.js
+
+      - name: Parse browser entrypoints
+        run: |
+          node --check src/App.js
+          node --check src/ui2027.js
+          node --check src/lib/navigation2027.js
+          node --check src/lib/attention2027.js
+          node --check src/lib/date_alerts.js
+          node --check src/lib/oc_estado.js
+          node --check src/lib/project_groups.js
+          node --check src/lib/dashboard_metrics.js
+          node --check src/lib/commercial2027.js
+          node --check src/lib/quote_store2027.js
+          node --check src/lib/integrity2027.js
+          node --check src/lib/quote_version_model2027.js
+          node --check src/lib/quote_versions2027.js
+          node --check src/lib/authorizers2027.js
+          node --check src/lib/authorization_workflow2027.js
+          node --check src/lib/contracts2027.js
+          node --check src/lib/commercial_persistence2027.js
+          node --check src/lib/project_save_queue2027.js
+          node --check src/lib/quote_store_supabase2027.js
+          node --check src/lib/quote_versions_supabase2027.js
+          node --check src/lib/authorization_supabase2027.js
+          node --check api/_lib/commercial2027.js
+          node --check src/lib/project_sections2027.js
+          node --check src/lib/project_overview2027.js
+          node --check src/views/ProjectMain2027.js
+          node --check src/views/ProjectSections2027.js
+          node --check src/demo/fixtures_commercial2027.js
+          node --check src/demo/fixtures_projects2027.js
+          node --check src/views/QuoteWorkspace2027.js
+          node --check src/views/AuthorizationDecision2027.js
+          node --check src/demo/client.js
+          node --check src/demo/fixtures.js
+          node --check src/demo/api.js
+          node --check src/lib/pdf_export.js
+          node --check src/lib/docs_contracts2027.js
+          node --check src/lib/doc_sources2027.js
+          node --check src/lib/doc_requirements2027.js
+          node --check src/lib/dossier2027.js
+          node --check src/lib/economics_contracts2027.js
+          node --check src/lib/financial_sources2027.js
+          node --check src/lib/economics2027.js
+          node --check src/views/Dossier2027.js
+          node --check src/views/CorporateDocs2027.js
+          node --check src/views/Economics2027.js
+          node --check src/views/FinanceEditor2027.js
+          node --check src/views/Admin.js
+          node --check src/lib/supabase.js
+          node --check api/admin-users.js
+          node --check api/get-workspace-data.js
+          node --check api/_lib/documents2027.js
+
+      - name: Verify all 10 serverless endpoints fail closed outside production
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const expected = [
+            'admin-users.js','ai-proxy.js','get-workspace-data.js','inbox-create.js','inbox-list.js',
+            'inbox-update.js','monthly-email.js','save-company.js','save-project.js','send-email.js'
+          ];
+          const actual = fs.readdirSync('api').filter(x => x.endsWith('.js')).sort();
+          if (JSON.stringify(actual) !== JSON.stringify([...expected].sort())) {
+            throw new Error('El conjunto de funciones api/ cambió: ' + actual.join(', '));
+          }
+          const guard = "if (process.env.VERCEL_ENV !== 'production')";
+          const response = "return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });";
+          for (const file of expected) {
+            const src = fs.readFileSync('api/' + file,'utf8');
+            const handler = src.indexOf('module.exports = async function handler(req, res) {');
+            const guardAt = src.indexOf(guard, handler);
+            const secretAt = src.indexOf('process.env.', handler);
+            if (handler < 0 || guardAt < 0 || !src.includes(response)) throw new Error('Guard faltante: '+file);
+            if (secretAt >= 0 && guardAt > secretAt) throw new Error('Guard posterior a lectura de secreto: '+file);
+          }
+          NODE
+
+      - name: Verify DEV-003A preserved role/PDF baseline blobs
+        run: |
+          test "$(git hash-object src/views/CotizacionOperativa.js)" = "06de5f2d28798108e740301dac134bf6acc9fa15"
+          test "$(git hash-object src/lib/data_sanitize.js)" = "ac4c44cbcaeda6453c9469b1abad8f2559cf9958"
+          test "$(git hash-object src/lib/permissions.js)" = "351dfda09e7b15a2abdcaf66cb598daf9b864dbd"
+
+      - name: Verify protected engine SHA-256 hashes
+        run: |
+          echo "edc4e64a6ff2eb2b0a4a4b52c10855ff9920a8cd2a89d72bbf1ce2c267c7d4e6  src/lib/calc.js" | sha256sum -c -
+          echo "bd7fe783f70fc3f436f4bb4e073588b09f0c166fa55dbd47bb9c3903b5133883  src/lib/commercial_breakdown.js" | sha256sum -c -
