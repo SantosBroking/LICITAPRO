@@ -56,6 +56,8 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_006_documents.sql
       - name: Economics permission invariants
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_007_economics_permissions.sql
+      - name: Gate 007 preflight passes with 007 applied (QA-04A R-01)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/verify_007_preflight.sql
       - name: Inventory double-commitment concurrency
         run: bash sql/lp2027/test_inventory_concurrency.sh
       - name: Atomic concurrent numbering
@@ -70,6 +72,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_down.sql
+      - name: Gate 007 preflight fails on reverted schema (QA-04A R-01)
+        run: |
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/verify_007_preflight.sql; then
+            echo "verify_007_preflight.sql debió fallar sin la 007"; exit 1
+          fi
       - name: Reapply and prove idempotence
         run: |
           for n in 1 2; do
