@@ -147,7 +147,7 @@ test('economía avanzada calcula utilidad real margen y ROIC con reglas aprobada
  assert.equal(e.E.capital_maximo_expuesto.value,2150);
  assert.equal(e.E.rentabilidad_capital.value,82/2150);
  assert.equal(e.E.rentabilidad_capital_anualizada.value,null);
- assert.match(e.E.rentabilidad_capital_anualizada.note,/menor a 30 días/);
+ assert.match(e.E.rentabilidad_capital_anualizada.note,/Periodo mínimo para anualización pendiente de validación Santiago \+ Mau/);
  assert.match(e.C.intercompany_costo.note,/elimina en consolidado/);
 });
 

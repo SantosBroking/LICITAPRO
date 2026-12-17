@@ -51,10 +51,13 @@ test('QA-D4 ROIC usa capital máximo y promedio positivo',()=>{
  assert.equal(e.E.capital_maximo_expuesto.value,800);
  assert.equal(e.E.rentabilidad_capital.value,0.25);
  assert.equal(e.E.capital_promedio.value,800);
- assert.equal(e.E.rentabilidad_capital_anualizada.value,200*(365/40)/800);
+ // QA-04A / QA-D4b: anualizado pendiente de decisión; se conserva la base.
+ assert.equal(e.E.rentabilidad_capital_anualizada.value,null);
+ assert.match(e.E.rentabilidad_capital_anualizada.note,/pendiente de validación Santiago \+ Mau/);
+ assert.deepEqual(e.E.rentabilidad_capital_anualizada.basis,{capitalAverageSubtotal:800,capitalAverageDays:40,finalProfitAvailable:true});
 });
 
-test('QA-D4 ROIC anualizado no se muestra con menos de 30 días',()=>{
+test('QA-D4b ROIC anualizado de periodo corto tampoco se muestra (sin umbral aprobado)',()=>{
  const e=econ({id:'short',ordenesCompra:[{id:'oc1',partidas:[{cantidad:1,precioUnit:800}]}],finance2027:{
   financialCloseConfirmed:true,financialCloseDate:'2027-01-11',
   cashEvents:[
@@ -64,7 +67,7 @@ test('QA-D4 ROIC anualizado no se muestra con menos de 30 días',()=>{
  }});
  assert.equal(e.E.rentabilidad_capital.value,0.25);
  assert.equal(e.E.rentabilidad_capital_anualizada.value,null);
- assert.match(e.E.rentabilidad_capital_anualizada.note,/menor a 30 días/);
+ assert.match(e.E.rentabilidad_capital_anualizada.note,/Periodo mínimo para anualización pendiente de validación Santiago \+ Mau/);
 });
 
 test('QA-D6 CxP nace de OC menos pagos reales vinculados',()=>{

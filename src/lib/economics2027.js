@@ -167,11 +167,13 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);
  const finalProfit=financialClosed&&resultAvailable?realProfitSubtotal:null;
  const roic=(finalProfit!==null&&ft.capitalMaxExposureSubtotal>0)?finalProfit/ft.capitalMaxExposureSubtotal:null;
- const annualizedRoic=(finalProfit!==null&&ft.capitalAverageSubtotal>0&&ft.capitalAverageDays>=30)
-   ? (finalProfit*(365/ft.capitalAverageDays))/ft.capitalAverageSubtotal
-   : null;
+ // QA-04A / QA-D4b: el periodo mínimo para anualizar NO está aprobado por Santiago + Mau.
+ // Mientras siga pendiente, el ROIC anualizado no se muestra calculado. Se conserva la
+ // base (capital promedio positivo y días observados) sin introducir ningún umbral.
+ const ANNUALIZATION_PENDING_REASON_2027='Periodo mínimo para anualización pendiente de validación Santiago + Mau';
+ const annualizedRoic=null;
  const roicReason=!financialClosed?'Requiere cierre financiero explícito':inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Requiere capital máximo expuesto positivo';
- const annualizedReason=!financialClosed?'Requiere cierre financiero explícito':inventoryConflict?'Requiere reconciliar inventario histórico contra OC':(ft.capitalAverageDays!==null&&ft.capitalAverageDays<30?'Periodo observado menor a 30 días':ft.capitalAverageReason||'Requiere capital promedio positivo');
+ const annualizedReason=ANNUALIZATION_PENDING_REASON_2027;
  const E={
   capital:(finance.cashEvents.length||finance.inventoryHistoricalCost||finance.otherDisbursements.length)
    ? L(ft.capitalExposedCurrentSubtotal,'project.finance2027',{reliability:'media',granularity:'proyecto',note:'Capital expuesto actual: max(0, pagos reales − cobros reales + inventario histórico + otros desembolsos)'})
@@ -194,9 +196,9 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   capital_promedio:ft.capitalAverageSubtotal===null
    ? unavailable('serie temporal de capital positivo',ft.capitalAverageReason||'No disponible')
    : L(ft.capitalAverageSubtotal,'serie temporal de capital positivo',{reliability:'media',granularity:'proyecto',note:'Capital positivo promedio ponderado por días entre '+ft.capitalAverageStart+' y '+ft.capitalAverageEnd}),
-  rentabilidad_capital_anualizada:annualizedRoic===null
-   ? unavailable('utilidad final anualizada / capital promedio positivo',annualizedReason)
-   : L(annualizedRoic,'utilidad final anualizada / capital promedio positivo',{reliability:'media',granularity:'proyecto',note:'Periodo observado: '+ft.capitalAverageDays+' días; mínimo 30 días'}),
+  rentabilidad_capital_anualizada:{...unavailable('utilidad final anualizada / capital promedio positivo',annualizedReason),
+   // Base conservada para cuando exista la decisión QA-D4b (sin umbral numérico).
+   basis:{capitalAverageSubtotal:ft.capitalAverageSubtotal??null,capitalAverageDays:ft.capitalAverageDays??null,finalProfitAvailable:finalProfit!==null}},
  };
  return {A,B,C,D,E,labels:['Modelo económico validado Santiago + Mau (P03-06 + QA-D1/D2/D4/D6)','Utilidad económica ≠ flujo de efectivo','Utilidad final y ROIC requieren cierre financiero explícito']};
 }
