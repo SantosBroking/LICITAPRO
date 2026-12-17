@@ -1,5 +1,5 @@
 -- LP-2027-QA-04 / QA-D5
--- PROPUESTA בלבד: no aplicar remotamente sin autorización productiva.
+-- PROPUESTA únicamente: no aplicar remotamente sin autorización productiva.
 -- NULL conserva el acceso por rol; boolean explícito lo sobreescribe.
 alter table public.user_profiles
   add column if not exists economics_read boolean,
