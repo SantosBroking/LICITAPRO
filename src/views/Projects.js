@@ -23,7 +23,7 @@ import {
   ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
   estadoFirmaOC as estadoFirmaOCBase, estadoExpedienteOC as estadoExpedienteOCBase, ocEsPendiente as ocEsPendienteBase,
 } from '../lib/oc_estado.js';
-import { sb, createInboxItem, listInboxItems, authorizationAction2027 } from '../lib/supabase.js';
+import { sb, createInboxItem, listInboxItems, authorizationAction2027, getSessionAuthHeaders } from '../lib/supabase.js';
 import { authorizationRuleForProject2027, participationAuthorizationState2027, isAuthorizationInbox2027 } from '../lib/authorization_workflow2027.js';
 import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from '../lib/authorizers2027.js'; // Fase 1C — directorio de usuarios activos; Fase 3D-B1 — creación de firma_documento; Fase 3D-B1.1 — reconocer firmas de OC en Inbox
 import CotizacionTab from './Cotizacion.js';
@@ -1595,7 +1595,7 @@ function BorradorTab(props){
     if(!dest.length){ setMsg('⚠ Pon al menos un correo válido del equipo'); return; }
     setSending(true); setMsg('');
     try{
-      var r=await fetch('/api/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:'LICITAPRO <santiago@brokingroup.com>',to:dest,subject:'Borrador de proyecto — '+(project.name||''),html:html})});
+      var r=await fetch('/api/send-email',{method:'POST',headers:await getSessionAuthHeaders(),body:JSON.stringify({from:'LICITAPRO <santiago@brokingroup.com>',to:dest,subject:'Borrador de proyecto — '+(project.name||''),html:html})});
       var d=await r.json().catch(function(){return {};});
       if(!r.ok||!d.ok) throw new Error((d&&d.resend&&d.resend.message)||(d&&d.error)||('HTTP '+r.status));
       setMsg('✅ Borrador enviado a: '+dest.join(', '));

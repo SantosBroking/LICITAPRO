@@ -213,6 +213,15 @@ export async function saveConfigViaEndpoint(config) {
   return json.config;
 }
 
+// REL-01 — cabecera de sesión para endpoints de usuario como send-email.
+export async function getSessionAuthHeaders(){
+  const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+  if (sessionError) throw new Error('No se pudo obtener la sesión real: ' + sessionError.message);
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error('No hay sesión activa de Supabase Auth.');
+  return { Authorization: `Bearer ${token}`, 'Content-Type':'application/json' };
+}
+
 // Fase 2E3B-C-D — mismo patrón exacto que saveConfigViaEndpoint, extraído
 // aquí para no repetir la lógica de sesión/POST/validación 3 veces. Sin
 // fallback silencioso: cualquier fallo se lanza tal cual.
