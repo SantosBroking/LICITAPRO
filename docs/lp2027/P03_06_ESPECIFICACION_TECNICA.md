@@ -305,7 +305,7 @@ Antes de cualquier integración productiva:
 15. intercompañía individual se conserva y consolidado se elimina;
 16. fechas estimadas no se confunden con reales;
 17. empleado sin permiso no recibe Economía estratégica;
-18. Mau con economics_read puede leer sin escribir;
+18. Mau con economics_read puede leer sin escribir la captura financiera (QA-D5a). *Nota QA-04A:* con Mau como `admin`, esto no es frontera de seguridad; la autoridad sobre permisos financieros queda en QA-D5b;
 19. migración project_financials pasa dry-run y reconciliación;
 20. Production, main y persistencia productiva intactos durante Preview.
 
