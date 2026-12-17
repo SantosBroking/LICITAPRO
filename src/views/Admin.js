@@ -421,6 +421,8 @@ export function Settings({ config, user, onSave }) {
       getPermissions(user).isAdmin && h('div', { className:'card', style:{ marginBottom:16, borderLeft:'3px solid #3B6CF4' } },
         h('div', { style:{ fontSize:14, fontWeight:600, marginBottom:4 } }, '👥 Usuarios'),
         h('div', { style:{ fontSize:12, color:'var(--t2)', marginBottom:16 } }, 'Activa, desactiva o cambia el rol de las cuentas reales. El alta de una cuenta nueva se hace por ahora directo en Supabase (contacta a soporte técnico).'),
+        // QA-04A / R-02 (QA-D5a/D5b): el override de Economía en un Admin solo limita la edición de la captura financiera; no es frontera de seguridad.
+        h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:12 } }, 'Economía: a usuarios Empleado no se les puede otorgar acceso. En usuarios Admin, «Lectura (captura no editable)» solo impide editar la captura financiera; un Admin conserva la gestión de usuarios, por lo que no es una garantía de seguridad (autoridad sobre permisos financieros pendiente: QA-D5b).'),
         usuariosError && h('div', { style:{ marginBottom:12, padding:'10px 14px', background:'#FCEBEB', color:'#791F1F', borderRadius:'var(--r)', fontSize:12 } }, usuariosError),
         usuariosLoading && h('div', { style:{ fontSize:12, color:'var(--t2)' } }, 'Cargando usuarios...'),
         !usuariosLoading && usuarios && usuarios.length>0 && h('div', { style:{ marginBottom:8 } },
@@ -437,8 +439,9 @@ export function Settings({ config, user, onSave }) {
               h('select', { value:modoEconomiaUsuario(u), onChange:e=>cambiarEconomiaUsuario(u,e.target.value), title:'Permiso explícito de Economía; Por rol conserva el comportamiento estándar', style:{ fontSize:12, padding:'4px 8px', borderRadius:6, border:'1px solid var(--b2)', background:'var(--bg1)' } },
                 h('option',{value:'rol'},'Economía · Por rol'),
                 h('option',{value:'none'},'Economía · Sin acceso'),
-                h('option',{value:'read'},'Economía · Solo lectura'),
-                h('option',{value:'write'},'Economía · Lectura + escritura'),
+                // QA-04A / R-03: a un Empleado no se le puede otorgar Economía (guard también server-side).
+                h('option',{value:'read',disabled:u.role==='empleado'},'Economía · Lectura (captura no editable)'+(u.role==='empleado'?' — no disponible para Empleado':'')),
+                h('option',{value:'write',disabled:u.role==='empleado'},'Economía · Lectura + escritura'+(u.role==='empleado'?' — no disponible para Empleado':'')),
               ),
               h('button', { onClick:()=>toggleActivoUsuario(u), style:{ fontSize:11, color:u.active?'var(--red)':'#085041', background:'transparent', border:'none', cursor:'pointer' } }, u.active?'Desactivar':'Activar'),
             ),
