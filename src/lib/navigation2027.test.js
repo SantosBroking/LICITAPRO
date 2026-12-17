@@ -41,13 +41,17 @@ test('selector de sociedad usa solo campos existentes y ambiguos quedan solo Glo
     {id:'c',company:'BROKING',empresaLicitante:'SATHRI'},
     {id:'d',company:'OTRA',empresaLicitante:''},
     {id:'e'},
+    {id:'f',company:'BROKING AND BRANDS GROUP',empresaLicitante:''},
+    {id:'g',company:'BROKING AND BRANDS GROUP S.A. DE C.V.',empresaLicitante:'BROKING'},
   ];
   assert.equal(projectSociety(ps[0]),'BROKING');
   assert.equal(projectSociety(ps[1]),'SATHRI');
+  assert.equal(projectSociety(ps[5]),'BROKING');
+  assert.equal(projectSociety(ps[6]),'BROKING');
   assert.equal(projectSociety(ps[2]),null);
   assert.equal(projectSociety(ps[3]),null);
-  assert.deepEqual(filterProjectsBySociety(ps,'BROKING').map(p=>p.id),['a']);
-  assert.equal(filterProjectsBySociety(ps,'Global').length,5);
+  assert.deepEqual(filterProjectsBySociety(ps,'BROKING').map(p=>p.id),['a','f','g']);
+  assert.equal(filterProjectsBySociety(ps,'Global').length,7);
   assert.deepEqual(filterProjectsBySociety(ps,'Sin clasificar').map(p=>p.id),['c','d','e']);
   assert.deepEqual(SOCIETY_OPTIONS,['Global','BROKING','SATHRI','Sin clasificar']);
   const vs=[{id:'v1',projectId:'a'},{id:'v2',projectId:'b'},{id:'v3',projectId:'d'}];

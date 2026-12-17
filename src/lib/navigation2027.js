@@ -30,13 +30,20 @@ export function isNavigation2027Enabled(isDemo, storage) {
   return true;
 }
 
+function normalizeSociety2027(value){
+  const v=typeof value==='string'?value.trim().toUpperCase():'';
+  if(v==='SATHRI') return 'SATHRI';
+  if(v==='BROKING'||v.startsWith('BROKING AND BRANDS GROUP')) return 'BROKING';
+  return null;
+}
+
 export function projectSociety(project) {
   const raw=[project?.company,project?.empresaLicitante]
     .map(v=>typeof v==='string'?v.trim().toUpperCase():'')
     .filter(Boolean);
-  const recognized=raw.filter(v=>v==='BROKING'||v==='SATHRI');
+  const recognized=raw.map(normalizeSociety2027).filter(Boolean);
   if (!recognized.length) return null;
-  if (raw.some(v=>v!=='BROKING'&&v!=='SATHRI')) return null;
+  if (raw.some(v=>normalizeSociety2027(v)===null)) return null;
   return new Set(recognized).size===1 ? recognized[0] : null;
 }
 
