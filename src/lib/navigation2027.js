@@ -26,9 +26,8 @@ export const NAV_2027_MOBILE = Object.freeze([
 export const SOCIETY_OPTIONS = Object.freeze(['Global','BROKING','SATHRI','Sin clasificar']);
 
 export function isNavigation2027Enabled(isDemo, storage) {
-  if (isDemo) return true;
-  try { return storage?.getItem('lp_nav') === '2027'; }
-  catch(e) { return false; }
+  // REL-01 / D-1: Etapa 1 publica la navegación 2027.
+  return true;
 }
 
 export function projectSociety(project) {

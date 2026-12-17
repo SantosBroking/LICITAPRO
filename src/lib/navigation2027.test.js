@@ -14,10 +14,10 @@ test('mapa 2027 contiene 7 módulos principales y administración separada',()=>
   assert.deepEqual(NAV_2027_MOBILE.map(x=>x.label),['Inicio','Trabajo','Comercial','Proyectos','Más']);
 });
 
-test('interruptor: demo 2027 por defecto, production conserva navegación actual salvo flag',()=>{
+test('REL-01 / D-1: navegación 2027 queda activa en demo y production',()=>{
   const off={getItem:()=>null}, on={getItem:k=>k==='lp_nav'?'2027':null};
   assert.equal(isNavigation2027Enabled(true,off),true);
-  assert.equal(isNavigation2027Enabled(false,off),false);
+  assert.equal(isNavigation2027Enabled(false,off),true);
   assert.equal(isNavigation2027Enabled(false,on),true);
 });
 

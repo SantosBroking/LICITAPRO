@@ -3,6 +3,8 @@ import {h,useMemo,useState} from '../lib/core.js';
 import {buildProjectDossier2027} from '../lib/dossier2027.js';
 import {docsFixtureData2027} from '../demo/fixtures_docs2027.js';
 import CorporateDocs2027 from './CorporateDocs2027.js';
+import {RUNTIME} from '../lib/runtime.js';
+import {stage1SurfaceState2027,STAGE1_LATER_MESSAGE} from '../lib/release_stage1_2027.js';
 
 const stateLabel=s=>({
  requerido:'Requerido',localizado:'Localizado',pendiente_revision:'Pendiente revisión',
@@ -16,6 +18,7 @@ export default function Dossier2027({project,companies=[],user}){
  const [requirements,setRequirements]=useState(demo?fixture.requirements:[]);
  const dossier=buildProjectDossier2027(projected,{requirements},user);
  const canWrite=user?.role==='admin';
+ const linksDeferred=stage1SurfaceState2027('document_links_new',RUNTIME).deferred;
  const transition=(id,estado)=>{
    if(!canWrite)return;
    setRequirements(rows=>rows.map(r=>r.id===id?{...r,estado,changedBy:user.email||user.name||'admin',changedAt:new Date().toISOString(),
@@ -25,6 +28,7 @@ export default function Dossier2027({project,companies=[],user}){
  return h('div',null,
   h('div',{className:'card',style:{marginBottom:12}},
    h('div',{style:{fontSize:15,fontWeight:700}},'Expediente · capa de control'),
+   linksDeferred&&h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4}},'Vínculos y requisitos nuevos: '+STAGE1_LATER_MESSAGE+'. Los documentos ya existentes siguen disponibles.'),
    h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:4}},'No es una segunda base documental. Los documentos se referencian; no se copian.'),
    h('div',{className:'grid-4',style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8,marginTop:10}},
     h('div',null,h('strong',null,dossier.missing.length),h('div',{style:{fontSize:10,color:'var(--t2)'}},'Qué falta / revisar')),

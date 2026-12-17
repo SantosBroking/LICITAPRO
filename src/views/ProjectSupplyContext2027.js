@@ -1,4 +1,6 @@
 import {h,useState} from '../lib/core.js';
+import {RUNTIME} from '../lib/runtime.js';
+import {stage1SurfaceState2027,STAGE1_LATER_MESSAGE} from '../lib/release_stage1_2027.js';
 import {getProjectSupplyState,SUPPLY_DATA_UNAVAILABLE} from '../lib/supply_contracts2027.js';
 import {
  loadInventoryPreview2027,activeCommitmentForVehicle2027,effectiveProjectId2027,
@@ -22,6 +24,13 @@ export default function ProjectSupplyContext2027({project,vehicles=[],user}){
    return !active&&!associated;
  });
  const selected=available.find(v=>v.id===vehicleId);
+ const productionDeferred=stage1SurfaceState2027('supply_new',RUNTIME).deferred;
+ if(productionDeferred){
+   return h('div',{className:'card',style:{marginBottom:12}},
+     h('div',{style:{fontSize:13,fontWeight:700}},'Abastecimiento · '+STAGE1_LATER_MESSAGE),
+     h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:4}},'La herramienta legacy de OC permanece disponible; la nueva capa de recepciones, reservas y asignaciones se activa en Etapa 2.')
+   );
+ }
  const assign=()=>{
    try{
      const next=assignVehiclePreview2027(inventoryState,selected,project,user);

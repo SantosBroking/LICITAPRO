@@ -26,6 +26,8 @@ import { Badge } from './ui/primitives.js';
 import InventoryCenter2027 from './views/InventoryCenter2027.js';
 import SupplyCenter2027 from './views/SupplyCenter2027.js';
 import { supplyFixtureData2027 } from './demo/fixtures_supply2027.js';
+import { RUNTIME } from './lib/runtime.js';
+import { stage1SurfaceState2027, STAGE1_LATER_MESSAGE } from './lib/release_stage1_2027.js';
 
 const LENSES=['Dirección','Finanzas','Comercial','Operación'];
 const AWARDED_STATUSES=new Set(['ganada','contrato','entrega','facturado']);
@@ -450,7 +452,7 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
             isAdmin&&h('div',{style:{fontSize:10,color:'var(--t2)',marginTop:3}},'Participación DF-001: '+labels[part.state])
           ),
           mayRequest&&h('button',{className:'bp',onClick:()=>requestParticipation(p),style:{minHeight:44,alignSelf:'center'}},'Solicitar autorización de participación'),
-          isAdmin&&!authConfigured&&h('div',{style:{fontSize:10,color:'var(--t3)',alignSelf:'center',maxWidth:260}},AUTHORIZERS_DEPENDENCY_2027)
+          isAdmin&&!authConfigured&&h('div',{style:{fontSize:10,color:'var(--t3)',alignSelf:'center',maxWidth:260}},STAGE1_LATER_MESSAGE+' · '+AUTHORIZERS_DEPENDENCY_2027)
         );
       }):h('div',{style:{padding:18,color:'var(--t3)'}},'Nada pendiente')
     ),
@@ -472,6 +474,7 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
   );
 }
 export function Inventory2027({ vehicles, projects, onNav, user }) {
+  const productionDeferred=stage1SurfaceState2027('inventory_new',RUNTIME).deferred;
   const inventoryTabs=['Existencias','Movimientos','Compras','Recepciones'];
   const [tab,setTab]=usePersistentTab2027('inventory',user,inventoryTabs,'Existencias');
   const supplySeed=supplyFixtureData2027();
@@ -506,6 +509,15 @@ export function Inventory2027({ vehicles, projects, onNav, user }) {
     return next;
   });
   const inventoryTab=tab==='Existencias'||tab==='Movimientos';
+  if(productionDeferred){
+    return h('div',null,
+      h('div',{className:'page-title'},'Inventario y abastecimiento'),
+      h('div',{className:'card',style:{padding:18,marginTop:12}},
+        h('div',{style:{fontSize:14,fontWeight:700}},STAGE1_LATER_MESSAGE),
+        h('div',{style:{fontSize:11,color:'var(--t2)',marginTop:5}},'La persistencia productiva de abastecimiento, recepciones, reservas y movimientos se activa módulo por módulo en la Etapa 2.')
+      )
+    );
+  }
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
       h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — OC = compromiso; recepción = ingreso físico; inventario = existencias. Persistencia productiva OFF.'))
