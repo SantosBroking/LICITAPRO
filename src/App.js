@@ -1,7 +1,7 @@
 // App.js — Estado global, navegación y CRUD
 import { h, useState, useEffect, useRef, useCallback } from './lib/core.js';
 import { DEFAULT_CONFIG } from './lib/constants.js';
-import { sb, authSb, signOut, buildAppUser, WORKSPACE_ID, dbLoadViaWorkspaceEndpoint, saveProject, deleteProject, saveVehicle, deleteVehicle, saveCompany, saveConfig, saveConfigViaEndpoint, saveCompanyViaEndpoint, saveProjectViaEndpoint, saveVehicleViaEndpoint, saveAuditLog, saveProjectFinancials, createInboxItem, listInboxItems } from './lib/supabase.js';
+import { sb, authSb, signOut, buildAppUser, WORKSPACE_ID, dbLoadViaWorkspaceEndpoint, saveProject, saveVehicle, saveCompany, saveConfig, saveConfigViaEndpoint, saveCompanyViaEndpoint, saveProjectViaEndpoint, saveVehicleViaEndpoint, saveAuditLog, saveProjectFinancials, createInboxItem, listInboxItems } from './lib/supabase.js';
 import { calcCotizacion } from './lib/calc.js'; // Fase 0C — solo se USA, calc.js no se modifica
 import { getPermissions, canView, sanitizeView, canProjectTab, sanitizeProjectTab, sanitizeSubTab } from './lib/permissions.js'; // Fase 1C — permisos centralizados
 import { sanitizeProjectsForRole, sanitizeVehiclesForRole, sanitizeProjectUpdateForRole, sanitizeVehicleUpdateForRole } from './lib/data_sanitize.js'; // Fase 2A2 — sanitización React profunda
@@ -20,6 +20,7 @@ import { IS_DEMO } from './lib/runtime.js';
 import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
+import { archiveRecord2027, restoreRecord2027, activeRecords2027, archivedRecords2027 } from './lib/archive2027.js';
 import { buildAttention2027, filterWorkItemsBySociety } from './lib/attention2027.js';
 import { createProjectSaveQueue2027 } from './lib/project_save_queue2027.js';
 
@@ -424,15 +425,15 @@ export default function App() {
       setView('project_new');
     } else if (dest === 'save_vehicle') {
       handleSaveVehicle(id);
-    } else if (dest === 'delete_vehicle') {
-      handleDeleteVehicle(id);
+    } else if (dest === 'archive_vehicle') {
+      handleArchiveVehicle(id);
     } else if (dest === 'update_vehicle') {
       handleSaveVehicle(id);
     } else {
       setView(canView(dest, user) ? dest : 'dashboard'); // NUEVO: valida antes de setear
       if (dest !== 'project_detail') setProjId(null);
     }
-    // NOTA (hallazgo, no corregido aquí): handleSaveVehicle/handleDeleteVehicle
+    // NOTA (hallazgo, no corregido aquí): handleSaveVehicle/handleArchiveVehicle
     // están declarados MÁS ABAJO en este archivo (líneas ~340/345) y ellos
     // mismos son useCallback(..., [user]) — cambian de identidad cuando
     // cambia el usuario. No se agregan a las dependencias de este nav()
@@ -528,29 +529,42 @@ export default function App() {
     });
   }, [user, projects]);
 
-  const handleDeleteProject = useCallback(async (id) => {
-    const p = projects.find(x=>x.id===id);
-    // CANCELAR solo la cola de ESTE proyecto; las demás continúan.
+  const handleArchiveProject = useCallback(async (id, reason='') => {
+    const original=projects.find(x=>x.id===id);
+    if(!original) return;
+    let archived;
+    try { archived=archiveRecord2027(original,user,reason); }
+    catch(e){ alert(e.message); return; }
     _projectSaveQueue.current?.cancel(id);
-    setProjects(prev=>prev.filter(x=>x.id!==id));
-    setVehicles(prev=>prev.filter(v=>v.projectId!==id));
+    setProjects(prev=>prev.map(x=>x.id===id?archived:x));
     try {
-      await deleteProject(id, getUID());
-      log(user,'eliminó','proyecto',id,p?.name||'');
+      const guardado=await saveProjectViaEndpoint(archived);
+      setProjects(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'archivó','proyecto',id,original.name||'');
     } catch(e) {
-      console.error('Error al eliminar proyecto:', e);
-      try {
-        // Fase 2E2B (corrección) -- el fallback de recarga tras un error de
-        // delete también debe usar el endpoint sanitizado, no dbLoad
-        // crudo. Esto NO cambia la lógica de delete en sí, solo cómo se
-        // recarga el estado después de un fallo.
-        const d = await dbLoadViaWorkspaceEndpoint();
-        setProjects(d.projects || []);
-        setVehicles(d.vehicles || []);
-      } catch(_) {}
-      alert('Error al eliminar: ' + e.message);
+      console.error('Error al archivar proyecto:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setProjects(d.projects||[]); setVehicles(d.vehicles||[]); } catch(_e) {}
+      alert('Error al archivar: '+e.message);
     }
-  }, [projects, user, log]);
+  }, [projects,user,log]);
+
+  const handleRestoreProject = useCallback(async (id) => {
+    const original=projects.find(x=>x.id===id);
+    if(!original) return;
+    let restored;
+    try { restored=restoreRecord2027(original,user); }
+    catch(e){ alert(e.message); return; }
+    setProjects(prev=>prev.map(x=>x.id===id?restored:x));
+    try {
+      const guardado=await saveProjectViaEndpoint(restored);
+      setProjects(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'restauró','proyecto',id,original.name||'');
+    } catch(e) {
+      console.error('Error al restaurar proyecto:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setProjects(d.projects||[]); } catch(_e) {}
+      alert('Error al restaurar: '+e.message);
+    }
+  }, [projects,user,log]);
 
   const handleSaveVehicle = useCallback(async (v) => {
     const original = vehicles.find(x=>x.id===v.id);
@@ -564,10 +578,39 @@ export default function App() {
     } catch(e){ console.error('[3F-1] Error guardando vehículo vía /api/save-project (entity:vehicle):', e); }
   }, [user, vehicles]);
 
-  const handleDeleteVehicle = useCallback(async (id) => {
-    setVehicles(prev=>prev.filter(v=>v.id!==id));
-    try { await deleteVehicle(id); } catch(e){ console.error(e); }
-  }, [user]);
+  const handleArchiveVehicle = useCallback(async (id, reason='') => {
+    const original=vehicles.find(x=>x.id===id);
+    if(!original) return;
+    let archived;
+    try { archived=archiveRecord2027(original,user,reason); }
+    catch(e){ alert(e.message); return; }
+    setVehicles(prev=>prev.map(x=>x.id===id?archived:x));
+    try {
+      const guardado=await saveVehicleViaEndpoint(archived);
+      setVehicles(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'archivó','vehículo',id,original.vin||'');
+    } catch(e) {
+      console.error('Error al archivar vehículo:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setVehicles(d.vehicles||[]); } catch(_e) {}
+    }
+  }, [vehicles,user,log]);
+
+  const handleRestoreVehicle = useCallback(async (id) => {
+    const original=vehicles.find(x=>x.id===id);
+    if(!original) return;
+    let restored;
+    try { restored=restoreRecord2027(original,user); }
+    catch(e){ alert(e.message); return; }
+    setVehicles(prev=>prev.map(x=>x.id===id?restored:x));
+    try {
+      const guardado=await saveVehicleViaEndpoint(restored);
+      setVehicles(prev=>prev.map(x=>x.id===id?guardado:x));
+      log(user,'restauró','vehículo',id,original.vin||'');
+    } catch(e) {
+      console.error('Error al restaurar vehículo:',e);
+      try { const d=await dbLoadViaWorkspaceEndpoint(); setVehicles(d.vehicles||[]); } catch(_e) {}
+    }
+  }, [vehicles,user,log]);
 
   const handleSaveConfig = useCallback(async (cfg) => {
     // Fase 2E3A -- config ahora se guarda vía endpoint server-side, con
@@ -615,10 +658,14 @@ export default function App() {
   // exista o no un botón que efectivamente use el dato financiero — el
   // objetivo es que no aparezca en props inspeccionables (React DevTools),
   // no solo que no se use en el render.
-  const visibleProjects = sanitizeProjectsForRole(projects, user);
-  const visibleVehicles = sanitizeVehiclesForRole(vehicles, user);
-  const roleProjects = isAdmin ? projects : visibleProjects;
-  const roleVehicles = isAdmin ? vehicles : visibleVehicles;
+  const activeProjects = activeRecords2027(projects);
+  const activeVehicles = activeRecords2027(vehicles);
+  const archivedProjects = isAdmin ? archivedRecords2027(projects) : [];
+  const archivedVehicles = isAdmin ? archivedRecords2027(vehicles) : [];
+  const visibleProjects = sanitizeProjectsForRole(activeProjects, user);
+  const visibleVehicles = sanitizeVehiclesForRole(activeVehicles, user);
+  const roleProjects = isAdmin ? activeProjects : visibleProjects;
+  const roleVehicles = isAdmin ? activeVehicles : visibleVehicles;
   const listProjects = nav2027 ? filterProjectsBySociety(roleProjects, societyFilter) : roleProjects;
   const listVehicles = nav2027 ? filterVehiclesBySociety(roleVehicles, roleProjects, societyFilter) : roleVehicles;
   const attentionProfiles = IS_DEMO ? DEMO_PROFILES : [user].filter(Boolean);
@@ -628,10 +675,10 @@ export default function App() {
   const mobileWorkCount = attention2027
     ? filterWorkItemsBySociety(attention2027.work?.items||[], societyFilter).length
     : 0;
-  const currentProject = projects.find(p=>p.id===effectiveProjId);
+  const currentProject = activeProjects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
-    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?vehicles:visibleVehicles, companies, config, projects: isAdmin?projects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ const ex=companies.find(x=>x.id===c.id||x.rfc===c.rfc); setCompanies(ex?companies.map(x=>(x.id===c.id||x.rfc===c.rfc)?{...x,...c}:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, onUpdate:upProject, onSave:handleSaveProject, onDelete:handleDeleteProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
+    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ const ex=companies.find(x=>x.id===c.id||x.rfc===c.rfc); setCompanies(ex?companies.map(x=>(x.id===c.id||x.rfc===c.rfc)?{...x,...c}:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
@@ -640,17 +687,17 @@ export default function App() {
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
     work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
     commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
-    projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
+    projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, archivedProjects, archivedVehicles, onRestoreProject:handleRestoreProject, onRestoreVehicle:handleRestoreVehicle, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
     project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
-    companies:      h(Companies,     { companies, setCompanies, projects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
+    companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
-    firmas:         h(FirmasView,    { projects: isAdmin?projects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
-    reports:        h(Reports,       { projects, vehicles, companies, audit }),
+    firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
+    reports:        h(Reports,       { projects:activeProjects, vehicles:activeVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
     audit:          h(AuditLogView,  { audit }),
-    inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?projects:visibleProjects, onSeenChange:refreshInboxUnread }),
+    inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, onSeenChange:refreshInboxUnread }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 

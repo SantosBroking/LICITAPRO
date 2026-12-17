@@ -45,7 +45,7 @@ module.exports = async function handler(req, res) {
 
   let profile;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${authUser.id}&select=email,role,active`,
+    const r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${authUser.id}&select=email,name,role,active`,
       { headers:{ apikey:SUPA_ANON_KEY, Authorization:`Bearer ${token}` } });
     if (!r.ok) return res.status(403).json({ ok:false, error:'No se pudo verificar el perfil' });
     const rows = await r.json();
@@ -60,7 +60,7 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
-  const appUser = { role: profile.role };
+  const appUser = { role: profile.role, email: profile.email || authUser.email || '', name: profile.name || '' };
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) { body = null; } }
@@ -113,7 +113,27 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
     return res.status(502).json({ ok:false, error:'No se pudo leer el proyecto actual' });
   }
 
+  const originalArchived=originalProject?.archived===true;
+  const requestedArchived=incomingClean.archived===true;
+  const archiveChanged=originalProject ? originalArchived!==requestedArchived : requestedArchived;
+  if(archiveChanged&&appUser.role!=='admin'){
+    return res.status(403).json({ok:false,error:'Solo un admin puede archivar o restaurar proyectos'});
+  }
+
   let nuevoProject = sanitizeProjectUpdateForRole(originalProject, incomingClean, appUser);
+  if(archiveChanged){
+    if(requestedArchived){
+      nuevoProject.archived=true;
+      nuevoProject.archivedAt=new Date().toISOString();
+      nuevoProject.archivedBy=appUser.email||appUser.name||'admin';
+      if(!String(nuevoProject.archivedReason||'').trim()) delete nuevoProject.archivedReason;
+    }else{
+      delete nuevoProject.archived;
+      delete nuevoProject.archivedAt;
+      delete nuevoProject.archivedBy;
+      delete nuevoProject.archivedReason;
+    }
+  }
 
   // Desglose comercial: defensa backend adicional. Aunque la UI solo permite
   // editarlo a admin y data_sanitize preserva el valor original para empleado,
@@ -211,7 +231,27 @@ async function handleSaveVehicle(res, appUser, serviceKey, incomingVehicle) {
     return res.status(502).json({ ok:false, error:'No se pudo leer el vehículo actual' });
   }
 
+  const originalArchived=originalVehicle?.archived===true;
+  const requestedArchived=incomingVehicle.archived===true;
+  const archiveChanged=originalVehicle ? originalArchived!==requestedArchived : requestedArchived;
+  if(archiveChanged&&appUser.role!=='admin'){
+    return res.status(403).json({ok:false,error:'Solo un admin puede archivar o restaurar vehículos'});
+  }
+
   const nuevoVehicle = sanitizeVehicleUpdateForRole(originalVehicle, incomingVehicle, appUser);
+  if(archiveChanged){
+    if(requestedArchived){
+      nuevoVehicle.archived=true;
+      nuevoVehicle.archivedAt=new Date().toISOString();
+      nuevoVehicle.archivedBy=appUser.email||appUser.name||'admin';
+      if(!String(nuevoVehicle.archivedReason||'').trim()) delete nuevoVehicle.archivedReason;
+    }else{
+      delete nuevoVehicle.archived;
+      delete nuevoVehicle.archivedAt;
+      delete nuevoVehicle.archivedBy;
+      delete nuevoVehicle.archivedReason;
+    }
+  }
 
   try {
     const r = await fetch(`${SUPA_URL}/rest/v1/vehicles?on_conflict=id`, {

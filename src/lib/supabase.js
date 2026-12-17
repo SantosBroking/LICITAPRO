@@ -151,37 +151,12 @@ export async function saveProject(project, userId) {
   if (error) throw error;
 }
 
-export async function deleteProject(id, userId) {
-  // Intentar borrar con y sin user_id para cubrir ambos casos
-  let deleted = false;
-  if (userId) {
-    const { error, count } = await sb.from('projects').delete({ count:'exact' }).eq('id', id).eq('user_id', userId);
-    if (error) throw error;
-    if (count > 0) deleted = true;
-  }
-  if (!deleted) {
-    const { error, count } = await sb.from('projects').delete({ count:'exact' }).eq('id', id);
-    if (error) throw error;
-    if (count === 0) {
-      // El delete no borró nada — intentar con upsert marcando como eliminado
-      // y luego forzar borrado por data->id
-      const { error: e2 } = await sb.from('projects').delete().filter('data->>id', 'eq', id);
-      if (e2) throw e2;
-    }
-  }
-  try { await sb.from('vehicles').delete().eq('project_id', id); } catch(e) {}
-}
-
 export async function saveVehicle(vehicle, userId) {
   if (!vehicle.id || !userId) return;
   const { error } = await sb.from('vehicles').upsert({
     id: vehicle.id, user_id: userId, project_id: vehicle.projectId, data: vehicle, updated_at: new Date().toISOString()
   });
   if (error) throw error;
-}
-
-export async function deleteVehicle(id) {
-  await sb.from('vehicles').delete().eq('id', id);
 }
 
 export async function saveCompany(company, userId) {

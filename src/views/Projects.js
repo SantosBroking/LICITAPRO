@@ -52,7 +52,7 @@ import QuoteEmissionPreflight2027 from './QuoteEmissionPreflight2027.js';
 // agrupa Documentos + Bases + Preguntas como sub-pestañas internas.
 const PROJ_TABS = [{id:'resumen',l:'Resumen'},{id:'cotizacion',l:'Cotización'},{id:'operacion',l:'Operación'},{id:'docs',l:'Expediente'}];
 
-export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
+export function ProjectsList({ projects, vehicles, archivedProjects=[], archivedVehicles=[], onRestoreProject, onRestoreVehicle, onNav, onUpdate, user }) {
   const [view, setView]     = useState('table');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -68,6 +68,7 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   // este toggle, igual que ya existía la sección "Cerradas" pero ahora
   // arranca oculta.
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const miNombre = user?.name || '';
 
   // Orden por etapa del pipeline (ganados primero, luego avanzados, prospectos al final)
@@ -114,10 +115,39 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   const sumaVisible = visible.reduce((s,p)=>s+(p.montoEstimado||0),0);
   const sumaGanados = projects.filter(p=>GRUPOS.nuestros.includes(p.status)).reduce((s,p)=>s+(p.montoEstimado||0),0);
 
+  const archivedCount=archivedProjects.length+archivedVehicles.length;
+  if(showArchived&&getPermissions(user).isAdmin) return h('div',null,
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16,gap:8}},
+      h('div',{className:'page-title'},'Archivados ('+archivedCount+')'),
+      h('button',{onClick:()=>setShowArchived(false)},'← Proyectos activos')
+    ),
+    h('div',{className:'card',style:{marginBottom:12}},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:8}},'Proyectos archivados'),
+      archivedProjects.length
+        ? archivedProjects.map(p=>h('div',{key:p.id,style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',padding:'8px 0',borderTop:'1px solid var(--b2)'}},
+            h('div',null,h('strong',null,p.name||p.id),h('div',{style:{fontSize:10,color:'var(--t3)'}},'Archivado '+(p.archivedAt||'')+(p.archivedBy?' · '+p.archivedBy:''))),
+            h('button',{className:'bp',onClick:()=>onRestoreProject?.(p.id)},'Restaurar')
+          ))
+        : h('div',{style:{fontSize:11,color:'var(--t3)'}},'Sin proyectos archivados.')
+    ),
+    h('div',{className:'card'},
+      h('div',{style:{fontSize:13,fontWeight:700,marginBottom:8}},'Vehículos archivados'),
+      archivedVehicles.length
+        ? archivedVehicles.map(v=>h('div',{key:v.id,style:{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center',padding:'8px 0',borderTop:'1px solid var(--b2)'}},
+            h('div',null,h('strong',null,v.vin||v.id),h('div',{style:{fontSize:10,color:'var(--t3)'}},[v.marca,v.modelo,v.archivedAt].filter(Boolean).join(' · '))),
+            h('button',{className:'bp',onClick:()=>onRestoreVehicle?.(v.id)},'Restaurar')
+          ))
+        : h('div',{style:{fontSize:11,color:'var(--t3)'}},'Sin vehículos archivados.')
+    )
+  );
+
   if(projects.length===0) return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', marginBottom:20 } },
       h('div', { className:'page-title' }, 'Proyectos'),
-      h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto'),
+      h('div',{style:{display:'flex',gap:8}},
+        getPermissions(user).isAdmin&&archivedCount>0&&h('button',{onClick:()=>setShowArchived(true)},'Archivados ('+archivedCount+')'),
+        h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto')
+      ),
     ),
     h(EmptyState, { icon:'◈', title:'Sin proyectos', description:'Crea tu primer proyecto de licitación.', actionLabel:'+ Crear primer proyecto', onAction:()=>onNav('project_new') }),
   );
@@ -125,7 +155,10 @@ export function ProjectsList({ projects, vehicles, onNav, onUpdate, user }) {
   return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 } },
       h('div', { className:'page-title' }, 'Proyectos (',projects.length,')'),
-      h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto'),
+      h('div',{style:{display:'flex',gap:8}},
+        getPermissions(user).isAdmin&&h('button',{onClick:()=>setShowArchived(true)},'Archivados ('+archivedCount+')'),
+        h('button', { className:'bp', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto')
+      ),
     ),
     h('div', { style:{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap' } },
       [['proyecciones','📈 Proyecciones'],['nuestros','✅ Ya nuestros'],['cerradas','Cerradas'],['todos','Todos']].map(g=>
@@ -545,7 +578,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
   );
 }
 
-export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onDelete, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
+export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onArchive, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
@@ -820,7 +853,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     vehicle:vehicles.find(v=>v.id===selVehicle), project, company,
     onNav:(view,id)=>{ if(view==='project_detail'){setSelVehicle(null);setTab('vehiculos');}else onNav(view,id); },
     onUpdate:v=>onNav('update_vehicle',v),
-    onDelete:id=>{ onNav('delete_vehicle',id); setSelVehicle(null); setTab('vehiculos'); },
+    onArchive:id=>{ onNav('archive_vehicle',id); setSelVehicle(null); setTab('vehiculos'); },
     user, logFn,
   });
 
@@ -880,7 +913,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           };
           await onSave(copia, true);
         }}, '⧉ Duplicar'),
-        isAdmin && h('button', { onClick:()=>setShowDelete(true), style:{ color:'#E24B4A' } }, 'Eliminar'),
+        isAdmin && h('button', { onClick:()=>setShowDelete(true), style:{ color:'#B7791F' } }, 'Archivar'),
       ),
     ),
     // Fase 3I-1 -- Centro de Control: 4 cards de resumen que reemplazan
@@ -1113,7 +1146,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           }, OP_LABELS[st] || st)),
         ),
         navigation2027&&projectSection2027==='entregas'&&opSubTab==='vehiculos'&&h(DeliveryGroups2027,{vehicles:pVehicles,onOpen:setSelVehicle}),
-        opSubTab==='vehiculos' && h(VehiclesTab, { project, vehicles:pVehicles, onSave:v=>onNav('save_vehicle',v), onDelete:id=>onNav('delete_vehicle',id), onNav:(view,id)=>{ if(view==='vehicle_detail')setSelVehicle(id); else onNav(view,id); }, user, logFn }),
+        opSubTab==='vehiculos' && h(VehiclesTab, { project, vehicles:pVehicles, onSave:v=>onNav('save_vehicle',v), onArchive:id=>onNav('archive_vehicle',id), onNav:(view,id)=>{ if(view==='vehicle_detail')setSelVehicle(id); else onNav(view,id); }, user, logFn }),
         opSubTab==='facturacion' && h(BillingTab, { project, vehicles:pVehicles, onNav:(view,id)=>{ if(view==='vehicle_detail'){ setSelVehicle(id); } else { onNav(view,id); } } }),
         opSubTab==='flujo' && h(Flujo, { project, onUpdate:updProject }),
       );
@@ -1459,7 +1492,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       ),
     ),
     // Modal eliminar
-    showDelete && h(DeleteConfirmModal, { title:'¿Eliminar proyecto?', message:'Vas a eliminar el proyecto "'+project.name+'".\n\nSe eliminarán también todos los vehículos asociados.', warning:'Esta acción no se puede deshacer.', confirmLabel:'Sí, eliminar proyecto', onConfirm:()=>{ onDelete(project.id); setShowDelete(false); onNav('projects'); }, onCancel:()=>setShowDelete(false) }),
+    showDelete && h(DeleteConfirmModal, { title:'¿Archivar proyecto?', message:'Vas a archivar el proyecto "'+project.name+'".\n\nLos vehículos asociados NO se modifican. Podrás restaurarlo desde Proyectos → Archivados.', warning:'Archivo lógico reversible; no se borra ningún registro.', confirmLabel:'Sí, archivar proyecto', onConfirm:()=>{ onArchive(project.id); setShowDelete(false); onNav('projects'); }, onCancel:()=>setShowDelete(false) }),
   );
 }
 
