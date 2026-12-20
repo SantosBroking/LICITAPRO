@@ -31,6 +31,7 @@ jobs:
       - name: Cloudflare REL-01B compatibility
         run: |
           node scripts/cloudflare_build.mjs
+          node scripts/cloudflare_operational_fixture_bench.mjs
           npx --yes wrangler@4.176.0 pages functions build --project-directory . --outdir /tmp/cf-pages-build
           npx --yes wrangler@4.176.0 deploy --dry-run --config cloudflare/wrangler.cron.jsonc --outdir /tmp/cf-cron-build
 
