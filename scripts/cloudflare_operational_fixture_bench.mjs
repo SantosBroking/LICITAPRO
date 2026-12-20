@@ -1,4 +1,6 @@
 import {onRequest} from '../functions/api/[[path]].js';
+import cronWorker from '../cloudflare/cron-worker.js';
+let resendCalls=0;
 const profile={id:'user-fixture',email:'admin@fixture.invalid',name:'Admin Fixture',role:'admin',active:true,economics_read:null,economics_write:null,created_at:'2026-01-01T00:00:00Z'};
 const project={id:'project-fixture',name:'Proyecto Ficticio',status:'prospecto',company:'Empresa Ficticia',sociedad:'BROKING'};
 const vehicle={id:'vehicle-fixture',marca:'Marca Ficticia',modelo:'Modelo Ficticio'};
@@ -17,7 +19,7 @@ globalThis.fetch=async(input,init={})=>{
  if(u.includes('/rest/v1/inbox_items'))return m==='POST'?json([inbox],201):json([inbox]);
  if(u.includes('/rest/v1/ai_logs'))return json([]);
  if(u.includes('api.anthropic.com'))return json({id:'msg_fixture',content:[{type:'text',text:'Respuesta ficticia'}],usage:{input_tokens:12,output_tokens:8}});
- if(u.includes('api.resend.com'))return json({id:'email_fixture'});
+ if(u.includes('api.resend.com')){resendCalls++;return json({id:'email_fixture'});}
  return json({});
 };
 const specs={
@@ -49,3 +51,9 @@ for(const [route,s] of Object.entries(specs)){
  if(bad!==0) throw new Error(route+': ejecución no-200 en benchmark aislado');
  if(row.p95>=10) throw new Error(route+': p95 CPU >= 10 ms');
 }
+resendCalls=0;
+let waited=null;
+const cronResult=await cronWorker.scheduled({}, {LP_DEPLOY_ENV:'production',RESEND_API_KEY:'resend-fixture'}, {waitUntil(p){waited=p;}});
+if(waited) await waited;
+console.log(JSON.stringify({cron:'monthly-email',status:cronResult.status,simulatedSendCalls:resendCalls,realEmailSent:false}));
+if(cronResult.status!==200||resendCalls!==1) throw new Error('Cron aislado no produjo exactamente un envío simulado');
