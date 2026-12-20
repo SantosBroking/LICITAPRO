@@ -28,6 +28,12 @@ jobs:
       - name: Demo isolation tests
         run: node --test src/demo/*.test.js
 
+      - name: Cloudflare REL-01B compatibility
+        run: |
+          node scripts/cloudflare_build.mjs
+          npx --yes wrangler@4.176.0 pages functions build --project-directory . --outdir /tmp/cf-pages-build
+          npx --yes wrangler@4.176.0 deploy --dry-run --config cloudflare/wrangler.cron.jsonc --outdir /tmp/cf-cron-build
+
       - name: Parse browser entrypoints
         run: |
           node --check src/App.js
