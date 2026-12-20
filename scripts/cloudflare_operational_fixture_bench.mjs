@@ -1,4 +1,4 @@
-import {onRequest} from './licitapro-rel01/functions/api/[[path]].js';
+import {onRequest} from '../functions/api/[[path]].js';
 const profile={id:'user-fixture',email:'admin@fixture.invalid',name:'Admin Fixture',role:'admin',active:true,economics_read:null,economics_write:null,created_at:'2026-01-01T00:00:00Z'};
 const project={id:'project-fixture',name:'Proyecto Ficticio',status:'prospecto',company:'Empresa Ficticia',sociedad:'BROKING'};
 const vehicle={id:'vehicle-fixture',marca:'Marca Ficticia',modelo:'Modelo Ficticio'};
@@ -44,5 +44,8 @@ for(const [route,s] of Object.entries(specs)){
   if(r.status!==200)bad++;
   try{await r.text()}catch{}
  }
- console.log(JSON.stringify({route,runs:100,bad,p50:+pct(vals,.50).toFixed(3),p95:+pct(vals,.95).toFixed(3),max:+Math.max(...vals).toFixed(3)}));
+ const row={route,runs:100,bad,p50:+pct(vals,.50).toFixed(3),p95:+pct(vals,.95).toFixed(3),max:+Math.max(...vals).toFixed(3)};
+ console.log(JSON.stringify(row));
+ if(bad!==0) throw new Error(route+': ejecución no-200 en benchmark aislado');
+ if(row.p95>=10) throw new Error(route+': p95 CPU >= 10 ms');
 }
