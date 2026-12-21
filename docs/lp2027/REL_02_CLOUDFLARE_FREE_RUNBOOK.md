@@ -1,3 +1,5 @@
+> **SUPERSEDED — NO USAR PARA PUBLICACIÓN.** La ruta vigente es `REL_02_VERCEL_RUNBOOK.md`. Este archivo se conserva solo como evidencia histórica de REL-01B.
+
 # LP-2027 — REL-02 / RUNBOOK CLOUDFLARE FREE
 
 Estado: PREPARADO. Este documento NO autoriza publicación, merge, migración ni cambios productivos.
