@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveRuntime,canonicalDemoRedirectUrl,DEMO_CANONICAL_HOST } from './runtime.js';
 
-test('resolveRuntime solo permite production en el hostname canónico', () => {
+test('resolveRuntime distingue production, preview de datos existentes y demo', () => {
   assert.equal(resolveRuntime('licitapro-beta.vercel.app'),'production');
+  assert.equal(resolveRuntime(DEMO_CANONICAL_HOST),'preview-existing');
   for (const host of ['', 'localhost', '127.0.0.1', 'licitapro-git-demo-broking1.vercel.app', 'licitapro-beta.vercel.app.evil.test', 'www.licitapro-beta.vercel.app']) {
     assert.equal(resolveRuntime(host),'demo',host);
   }
