@@ -2,7 +2,9 @@
 export const DEMO_CANONICAL_HOST='licitapro-git-lp2027-dev-001-broking1.vercel.app';
 
 export function resolveRuntime(hostname) {
-  return hostname === 'licitapro-beta.vercel.app' ? 'production' : 'demo';
+  if (hostname === 'licitapro-beta.vercel.app') return 'production';
+  if (hostname === DEMO_CANONICAL_HOST) return 'preview-existing';
+  return 'demo';
 }
 
 export function canonicalDemoRedirectUrl({hostname='',pathname='/',search='',hash=''}={}){
@@ -21,6 +23,7 @@ const hostname = typeof window !== 'undefined' && window.location
 export const RUNTIME = resolveRuntime(hostname);
 export const IS_PRODUCTION = RUNTIME === 'production';
 export const IS_DEMO = RUNTIME === 'demo';
+export const IS_PREVIEW_EXISTING = RUNTIME === 'preview-existing';
 
 if(typeof window!=='undefined'&&window.location){
   const target=canonicalDemoRedirectUrl(window.location);
