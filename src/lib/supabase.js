@@ -248,7 +248,7 @@ export async function saveConfig(config, userId) {
 // tal cual, nunca cae a saveConfig() en silencio.
 // Fase 3F-2 — api/save-config.js se fusionó dentro de api/save-company.js
 // (consolidación de límite de funciones Vercel Hobby). Mismo endpoint,
-// mismo manejo de sesión/erroresde siempre -- solo cambia la URL y el
+// mismo manejo de sesión/errores de siempre -- solo cambia la URL y el
 // body ahora va envuelto con {entity, payload}.
 export async function saveConfigViaEndpoint(config) {
   const { data: sessionData, error: sessionError } = await sb.auth.getSession();
