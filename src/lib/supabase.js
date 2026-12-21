@@ -1,5 +1,4 @@
-[stdout cut: the last 4000 of 4030 bytes]
-ra datos y Auth real (Fase 0B)
+// supabase.js — Supabase para datos y Auth real (Fase 0B)
 import { createClient } from '@supabase/supabase-js';
 import { IS_PRODUCTION, IS_DEMO, IS_PREVIEW_EXISTING } from './runtime.js';
 import { createDemoClient, resetDemoData, setDemoState } from '../demo/client.js';
@@ -74,8 +73,7 @@ export async function buildAppUser(authUser) {
     .maybeSingle();
   if (error) throw new Error('No se pudo cargar tu perfil. Intenta de nuevo.');
   if (!profile) throw new Error('No existe un perfil para este usuario. Contacta al administrador.');
-  if (!profile.active) throw[stdout cut: the last 4000 of 4002 bytes]
-ew Error('Tu cuenta está desactivada. Contacta al administrador.');
+  if (!profile.active) throw new Error('Tu cuenta está desactivada. Contacta al administrador.');
   const permissions = {};
   if (profile.economics_read !== null && profile.economics_read !== undefined) permissions.economics_read = profile.economics_read === true;
   if (profile.economics_write !== null && profile.economics_write !== undefined) permissions.economics_write = profile.economics_write === true;
@@ -250,7 +248,7 @@ export async function saveConfig(config, userId) {
 // tal cual, nunca cae a saveConfig() en silencio.
 // Fase 3F-2 — api/save-config.js se fusionó dentro de api/save-company.js
 // (consolidación de límite de funciones Vercel Hobby). Mismo endpoint,
-// mismo manejo de sesión/errores de siempre -- solo cambia la URL y el
+// mismo manejo de sesión/erroresde siempre -- solo cambia la URL y el
 // body ahora va envuelto con {entity, payload}.
 export async function saveConfigViaEndpoint(config) {
   const { data: sessionData, error: sessionError } = await sb.auth.getSession();
@@ -393,8 +391,7 @@ export async function listInboxItems() {
   }
   let json;
   try { json = await res.json(); } catch (e) { throw new Error('Respuesta de /api/inbox-list no es JSON válido: ' + e.message); }
-  if (!json.ok) throw[stdout cut: the last 4000 of 4004 bytes]
-Error('/api/inbox-list respondió ok:false -- ' + (json.error || 'sin detalle'));
+  if (!json.ok) throw new Error('/api/inbox-list respondió ok:false -- ' + (json.error || 'sin detalle'));
   // Fase 2F4 -- ahora regresa { items, unreadCount } en vez de solo el
   // arreglo. Todo llamador debe desestructurar (Inbox.js, App.js).
   return { items: json.items || [], unreadCount: json.unreadCount || 0 };
