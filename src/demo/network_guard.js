@@ -1,5 +1,4 @@
-[stdout cut: the last 4000 of 4064 bytes]
-.
+// LP-2027-DEV-001 — bloqueo explícito de red en runtime demo.
 import { handleDemoApiRequest } from './api.js';
 
 const EXTERNAL_ALLOWLIST=new Set(['esm.sh','cdn.jsdelivr.net']);
@@ -80,7 +79,7 @@ export function installPreviewExistingNetworkGuard(){
           throw new Error('[PREVIEW DATOS EXISTENTES] XHR /api bloqueado; usa fetch simulado');
         }
         if(BLOCKED_EXPLICIT.has(parsed.hostname) || parsed.hostname.endsWith('.googleapis.com')) {
-          throw new Error('[PREVIEW DATOS EXISTENTES] Servicio externo bloqueado: '+parsed.hostname);
+          throw newError('[PREVIEW DATOS EXISTENTES] Servicio externo bloqueado: '+parsed.hostname);
         }
         return super.open(method,url,...rest);
       }
