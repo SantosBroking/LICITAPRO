@@ -79,7 +79,7 @@ export function installPreviewExistingNetworkGuard(){
           throw new Error('[PREVIEW DATOS EXISTENTES] XHR /api bloqueado; usa fetch simulado');
         }
         if(BLOCKED_EXPLICIT.has(parsed.hostname) || parsed.hostname.endsWith('.googleapis.com')) {
-          throw newError('[PREVIEW DATOS EXISTENTES] Servicio externo bloqueado: '+parsed.hostname);
+          throw new Error('[PREVIEW DATOS EXISTENTES] Servicio externo bloqueado: '+parsed.hostname);
         }
         return super.open(method,url,...rest);
       }
