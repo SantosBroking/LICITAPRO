@@ -1,5 +1,5 @@
 const names=['admin-users','ai-proxy','get-workspace-data','inbox-create','inbox-list','inbox-update','monthly-email','save-company','save-project','send-email'];
-const handlers={};for(const n of names)handlers[n]=(await import('./licitapro-rel01/api/'+n+'.js')).default;
+const handlers={};for(const n of names)handlers[n]=(await import('../api/'+n+'.js')).default;
 const profile={id:'u-fixture',email:'admin@fixture.invalid',name:'Admin Fixture',role:'admin',active:true,economics_read:null,economics_write:null,created_at:'2026-01-01T00:00:00Z'};
 const project={id:'p-fixture',name:'Proyecto Ficticio',status:'prospecto'};const company={id:'c-fixture',name:'Empresa Ficticia'};
 let resendCalls=0;
