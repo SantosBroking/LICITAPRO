@@ -66,9 +66,10 @@ export async function signOut() {
 // Lanza error si no hay perfil o si el usuario está desactivado (active=false).
 export async function buildAppUser(authUser) {
   const profileClient = IS_PREVIEW_EXISTING ? realClient : sb;
-  const { data: profile, error } = await profileClient
-    .from('user_profiles')
-    .select('name, email, role, active, economics_read, economics_write')
+  const profileQuery = IS_PREVIEW_EXISTING
+    ? profileClient.from('user_profiles').select('name, email, role, active')
+    : profileClient.from('user_profiles').select('name, email, role, active, economics_read, economics_write');
+  const { data: profile, error } = await profileQuery
     .eq('id', authUser.id)
     .maybeSingle();
   if (error) throw new Error('No se pudo cargar tu perfil. Intenta de nuevo.');
@@ -146,8 +147,8 @@ async function loadExistingPreviewData(appUser) {
     realClient.from('companies').select('*').eq('user_id', uid),
     realClient.from('config').select('*').eq('user_id', uid).maybeSingle(),
     realClient.from('audit_log').select('*').eq('user_id', uid).order('created_at', { ascending:false }).limit(200),
-    realClient.from('project_financials').select('*').eq('user_id', uid),
-    realClient.from('user_profiles').select('id,email,name,role,active,economics_read,economics_write,created_at').eq('active', true),
+    realClient.from('project_financials').select('*'),
+    realClient.from('user_profiles').select('id,email,name,role,active,created_at').eq('active', true),
     realClient.from('inbox_items').select('*').eq('user_id', uid).order('created_at', { ascending:false }),
   ]);
 
