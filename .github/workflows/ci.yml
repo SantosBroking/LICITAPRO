@@ -28,7 +28,10 @@ jobs:
       - name: Demo isolation tests
         run: node --test src/demo/*.test.js
 
-      - name: Cloudflare REL-01B compatibility
+      - name: Vercel operational fixture benchmark
+        run: node scripts/vercel_operational_fixture_bench.mjs
+
+      - name: Cloudflare REL-01B compatibility (historical fallback)
         run: |
           node scripts/cloudflare_build.mjs
           node scripts/cloudflare_operational_fixture_bench.mjs
