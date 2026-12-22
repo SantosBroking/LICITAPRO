@@ -11,6 +11,7 @@ import {
   offerAuthorizationState2027, isCurrentAuthorizationItem2027, presentationRecorded2027
 } from '../lib/authorization_workflow2027.js';
 import { verifyFrozenVersion2027 } from '../lib/quote_version_model2027.js';
+import { validateUserMutationV2 } from '../lib/user_policy_v2.js';
 import { validateEconomicsOverride2027 } from '../lib/economics_permissions2027.js';
 
 function json(body,status=200){
@@ -305,6 +306,8 @@ export async function handleDemoApiRequest(input,init={}){
        economics_write:(payload.economics_write===null||typeof payload.economics_write==='boolean')?payload.economics_write:undefined,
       });
       if(!econGuard.ok) return json({ok:false,error:econGuard.error},409);
+      const policyGuard=validateUserMutationV2({actorId:user.id,target,changes:payload,profiles:state.tables.user_profiles||[]});
+      if(!policyGuard.ok) return json({ok:false,error:policyGuard.error},409);
       if(typeof payload.active==='boolean') target.active=payload.active;
       if(['admin','empleado'].includes(payload.role)) target.role=payload.role;
       if(payload.economics_read===null) target.economics_read=null;
