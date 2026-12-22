@@ -104,7 +104,7 @@ function exportarExcel(vehicles, project, user) {
   dlFile('data:text/csv;charset=utf-8,'+encodeURIComponent(csv), nombre);
 }
 
-export function VehiclesTab({ project, vehicles, onSave, onDelete, onNav, user, logFn }) {
+export function VehiclesTab({ project, vehicles, onSave, onArchive, onNav, user, logFn }) {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing]   = useState(null);
   if (showForm || editing)
@@ -170,7 +170,7 @@ export function VehiclesTab({ project, vehicles, onSave, onDelete, onNav, user, 
                   h('td', { style:{ padding:'10px 6px' } },
                     h('div', { style:{ display:'flex', gap:6 } },
                       h('button', { onClick:e=>{ e.stopPropagation(); setEditing(v); }, style:{ fontSize:11, padding:'3px 8px' } }, 'Editar'),
-                      h('button', { onClick:e=>{ e.stopPropagation(); if(confirm('¿Eliminar este vehículo'+(v.vin?' ('+v.vin+')':'')+'? Esta acción no se puede deshacer.')){ onDelete(v.id); if(logFn)logFn(user,'eliminó','vehículo',v.id,v.vin||''); } }, style:{ fontSize:11, padding:'3px 8px', color:'var(--red)', border:'.5px solid #E24B4A55', background:'transparent' } }, 'Borrar'),
+                      h('button', { onClick:e=>{ e.stopPropagation(); if(confirm('¿Archivar este vehículo'+(v.vin?' ('+v.vin+')':'')+'? Podrás restaurarlo desde Proyectos → Archivados.')){ onArchive(v.id); if(logFn)logFn(user,'archivó','vehículo',v.id,v.vin||''); } }, style:{ fontSize:11, padding:'3px 8px', color:'var(--red)', border:'.5px solid #E24B4A55', background:'transparent' } }, 'Archivar'),
                     ),
                   ),
                 );
@@ -400,7 +400,7 @@ export function FacturaCard({ title, subtitle, color, data, onSave }) {
 }
 
 // ── VehicleDetail ─────────────────────────────────────────────
-export function VehicleDetail({ vehicle, project, company, onNav, onUpdate, onDelete, user, logFn }) {
+export function VehicleDetail({ vehicle, project, company, onNav, onUpdate, onArchive, user, logFn }) {
   const [tab, setTab] = useState('info');
   if (!vehicle) return h('div', { className:'empty' }, h('h3', null, 'Vehículo no encontrado'));
   const puedeCostos = getPermissions(user).verCostosProveedor;
@@ -427,7 +427,7 @@ export function VehicleDetail({ vehicle, project, company, onNav, onUpdate, onDe
         h('div', { style:{ fontSize:20, fontWeight:500, marginBottom:4 } }, vehicle.marca,' ',vehicle.modelo,' ',vehicle.version||''),
         h('div', { style:{ fontSize:13, color:'var(--t2)' } }, 'VIN: ', h('span', { style:{ fontFamily:'monospace', color:'var(--t1)' } }, vehicle.vin||'sin asignar'), ' · Año ',vehicle.ano||'—',' · ',vehicle.color||'—'),
       ),
-      h(ConfirmAction, { label:'Eliminar', dangerous:true, onConfirm:()=>{ onDelete(vehicle.id); if(logFn)logFn(user,'eliminó','vehículo',vehicle.id,vehicle.vin||''); onNav('project_detail',project.id); } }),
+      h(ConfirmAction, { label:'Archivar', dangerous:false, onConfirm:()=>{ onArchive(vehicle.id); if(logFn)logFn(user,'archivó','vehículo',vehicle.id,vehicle.vin||''); onNav('project_detail',project.id); } }),
     ),
     h('div', { className:'grid-4', style:{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 } },
       puedeCostos && h(Metric, { label:'Precio total', value:fmt(vehicle.precioTotal), sub:'Unit: '+fmt(vehicle.precioUnitario)+' + IVA '+fmt(vehicle.iva) }),

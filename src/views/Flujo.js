@@ -2,6 +2,7 @@
 import { h, useState, useMemo, useEffect } from '../lib/core.js';
 import { fmt } from '../lib/utils.js';
 import { calcCotizacion } from '../lib/calc.js';
+import { flowSpecialCosts2027 } from '../lib/financial_rules2027.js';
 
 // Bloques de equipo (los de vehículo se generan dinámicamente por partida)
 const BLOQUES_EQUIPO = [
@@ -42,8 +43,13 @@ function costosDesdeCotz(cot = {}) {
     });
     c[bid] = (c[bid]||0) + totalCIVA;
   });
-  c['10'] = (retornos||[]).reduce((s,r) => s+(r.monto||0)*1.16, 0);
-  c['11'] = (fianzas||[]).reduce((s,f) => s+(f.monto||0)*1.16, 0);
+  // P03-06 / F08: retornos y fianzas se resuelven con calcCotizacion,
+  // que usa los campos reales {base, valor}, unidades y llevaIVA.
+  // Se elimina la lectura del campo inexistente "monto" y el ×1.16 fijo.
+  const calc = calcCotizacion(cot);
+  const special = flowSpecialCosts2027(cot, calc);
+  c['10'] = special.returnsTotal;
+  c['11'] = special.bondsTotal;
   return c;
 }
 

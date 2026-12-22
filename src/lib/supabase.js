@@ -1,5 +1,10 @@
 // supabase.js — Supabase para datos y Auth real (Fase 0B)
 import { createClient } from '@supabase/supabase-js';
+import { IS_PRODUCTION, IS_DEMO, IS_PREVIEW_EXISTING } from './runtime.js';
+import { createDemoClient, resetDemoData, setDemoState } from '../demo/client.js';
+import { installDemoNetworkGuard, installPreviewExistingNetworkGuard } from '../demo/network_guard.js';
+import { handleDemoApiRequest } from '../demo/api.js';
+import { AUTHORIZERS_DEPENDENCY_2027 } from './authorizers2027.js';
 
 const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
@@ -7,10 +12,35 @@ const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsI
 // Cliente Supabase — Auth real habilitado (persistencia de sesión + refresco de token).
 // persistSession/autoRefreshToken en true es indispensable para que el login
 // real de Supabase Auth mantenga la sesión entre recargas de página.
-export const sb = createClient(SUPA_URL, SUPA_KEY, {
+const needsRealAuth = IS_PRODUCTION || IS_PREVIEW_EXISTING;
+const realClient = needsRealAuth ? createClient(SUPA_URL, SUPA_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
-});
-window.__sb = sb; // diagnóstico
+}) : null;
+const demoClient = !IS_PRODUCTION ? createDemoClient() : null;
+
+const previewReadonlyStorage = IS_PREVIEW_EXISTING ? {
+  from(bucket) {
+    const realBucket = realClient.storage.from(bucket);
+    return {
+      createSignedUrl: (...args) => realBucket.createSignedUrl(...args),
+      download: (...args) => realBucket.download(...args),
+      upload: async () => ({ data:null, error:{ message:'Preview con datos existentes: carga bloqueada; no se escribe en Storage productivo.' } }),
+      remove: async () => ({ data:null, error:{ message:'Preview con datos existentes: eliminación bloqueada; no se escribe en Storage productivo.' } }),
+    };
+  }
+} : null;
+
+export const sb = IS_PRODUCTION
+  ? realClient
+  : IS_PREVIEW_EXISTING
+    ? { from:demoClient.from, auth:realClient.auth, storage:previewReadonlyStorage }
+    : demoClient;
+
+if (typeof window !== 'undefined') {
+  window.__sb = sb; // diagnóstico
+  if (IS_DEMO) installDemoNetworkGuard();
+  if (IS_PREVIEW_EXISTING) installPreviewExistingNetworkGuard();
+}
 
 // ── Compatibilidad temporal con el modelo de datos actual (Fase 0B) ────
 // Todo usuario autenticado real sigue leyendo/escribiendo bajo este mismo
@@ -35,20 +65,26 @@ export async function signOut() {
 // a partir del usuario real de Supabase Auth + su perfil en user_profiles.
 // Lanza error si no hay perfil o si el usuario está desactivado (active=false).
 export async function buildAppUser(authUser) {
-  const { data: profile, error } = await sb
-    .from('user_profiles')
-    .select('name, email, role, active')
+  const profileClient = IS_PREVIEW_EXISTING ? realClient : sb;
+  const profileQuery = IS_PREVIEW_EXISTING
+    ? profileClient.from('user_profiles').select('name, email, role, active')
+    : profileClient.from('user_profiles').select('name, email, role, active, economics_read, economics_write');
+  const { data: profile, error } = await profileQuery
     .eq('id', authUser.id)
     .maybeSingle();
   if (error) throw new Error('No se pudo cargar tu perfil. Intenta de nuevo.');
   if (!profile) throw new Error('No existe un perfil para este usuario. Contacta al administrador.');
   if (!profile.active) throw new Error('Tu cuenta está desactivada. Contacta al administrador.');
+  const permissions = {};
+  if (profile.economics_read !== null && profile.economics_read !== undefined) permissions.economics_read = profile.economics_read === true;
+  if (profile.economics_write !== null && profile.economics_write !== undefined) permissions.economics_write = profile.economics_write === true;
   return {
     id: authUser.id,
     workspaceId: WORKSPACE_ID, // compatibilidad temporal — ver nota arriba
     name: profile.name,
     email: profile.email || authUser.email,
     role: profile.role, // 'admin' | 'empleado'
+    permissions,
   };
 }
 
@@ -98,7 +134,50 @@ export async function dbLoad(userId) {
 // LANZA el error tal cual (con mensaje claro) -- el llamador decide qué
 // hacer, pero nunca debe recurrir a dbLoad() en silencio, porque eso
 // ocultaría un fallo real del endpoint durante esta prueba controlada.
-export async function dbLoadViaWorkspaceEndpoint() {
+async function loadExistingPreviewData(appUser) {
+  if (!IS_PREVIEW_EXISTING) throw new Error('loadExistingPreviewData solo aplica al Preview de datos existentes.');
+  if (!appUser || appUser.role !== 'admin') {
+    throw new Error('El Preview con datos existentes está habilitado solo para administradores; los datos productivos permanecen protegidos por RLS.');
+  }
+
+  const uid = WORKSPACE_ID;
+  const [projectsQ,vehiclesQ,companiesQ,configQ,auditQ,financialsQ,profilesQ,inboxQ] = await Promise.all([
+    realClient.from('projects').select('*').eq('user_id', uid),
+    realClient.from('vehicles').select('*').eq('user_id', uid),
+    realClient.from('companies').select('*').eq('user_id', uid),
+    realClient.from('config').select('*').eq('user_id', uid).maybeSingle(),
+    realClient.from('audit_log').select('*').eq('user_id', uid).order('created_at', { ascending:false }).limit(200),
+    realClient.from('project_financials').select('*'),
+    realClient.from('user_profiles').select('id,email,name,role,active,created_at').eq('active', true),
+    realClient.from('inbox_items').select('*').eq('user_id', uid).order('created_at', { ascending:false }),
+  ]);
+
+  const core=[['projects',projectsQ],['vehicles',vehiclesQ],['companies',companiesQ],['config',configQ],['audit_log',auditQ],['project_financials',financialsQ],['user_profiles',profilesQ],['inbox_items',inboxQ]];
+  const failed=core.find(([,q])=>q?.error);
+  if(failed) throw new Error('No se pudieron cargar datos existentes ('+failed[0]+'): '+failed[1].error.message);
+
+  const state=resetDemoData();
+  state.meta={...(state.meta||{}),source:'existing-preview',importedAt:new Date().toISOString()};
+  state.tables={...(state.tables||{}),
+    projects:projectsQ.data||[],vehicles:vehiclesQ.data||[],companies:companiesQ.data||[],
+    config:configQ.data?[configQ.data]:[],audit_log:auditQ.data||[],
+    project_financials:financialsQ.data||[],user_profiles:profilesQ.data||[],inbox_items:inboxQ.data||[],
+    quotes_standalone:[],quote_versions:[]
+  };
+  setDemoState(state);
+
+  const dedup=arr=>{const seen=new Set();return (arr||[]).filter(x=>{const id=x?.id;if(!id||seen.has(id))return false;seen.add(id);return true;});};
+  return {
+    projects:dedup((projectsQ.data||[]).map(r=>({...(r.data||{}),__serverUpdatedAt:r.updated_at||null}))),
+    vehicles:dedup((vehiclesQ.data||[]).map(r=>r.data)),
+    companies:dedup((companiesQ.data||[]).map(r=>r.data)),
+    config:configQ.data?.data||null,
+    audit:(auditQ.data||[]).map(r=>r.data),
+  };
+}
+
+export async function dbLoadViaWorkspaceEndpoint(appUser) {
+  if (IS_PREVIEW_EXISTING) return loadExistingPreviewData(appUser);
   const { data: sessionData, error: sessionError } = await sb.auth.getSession();
   if (sessionError) throw new Error('No se pudo obtener la sesión real: ' + sessionError.message);
   const token = sessionData?.session?.access_token;
@@ -139,37 +218,12 @@ export async function saveProject(project, userId) {
   if (error) throw error;
 }
 
-export async function deleteProject(id, userId) {
-  // Intentar borrar con y sin user_id para cubrir ambos casos
-  let deleted = false;
-  if (userId) {
-    const { error, count } = await sb.from('projects').delete({ count:'exact' }).eq('id', id).eq('user_id', userId);
-    if (error) throw error;
-    if (count > 0) deleted = true;
-  }
-  if (!deleted) {
-    const { error, count } = await sb.from('projects').delete({ count:'exact' }).eq('id', id);
-    if (error) throw error;
-    if (count === 0) {
-      // El delete no borró nada — intentar con upsert marcando como eliminado
-      // y luego forzar borrado por data->id
-      const { error: e2 } = await sb.from('projects').delete().filter('data->>id', 'eq', id);
-      if (e2) throw e2;
-    }
-  }
-  try { await sb.from('vehicles').delete().eq('project_id', id); } catch(e) {}
-}
-
 export async function saveVehicle(vehicle, userId) {
   if (!vehicle.id || !userId) return;
   const { error } = await sb.from('vehicles').upsert({
     id: vehicle.id, user_id: userId, project_id: vehicle.projectId, data: vehicle, updated_at: new Date().toISOString()
   });
   if (error) throw error;
-}
-
-export async function deleteVehicle(id) {
-  await sb.from('vehicles').delete().eq('id', id);
 }
 
 export async function saveCompany(company, userId) {
@@ -226,10 +280,26 @@ export async function saveConfigViaEndpoint(config) {
   return json.config;
 }
 
+// REL-01 — cabecera de sesión para endpoints de usuario como send-email.
+export async function getSessionAuthHeaders(){
+  const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+  if (sessionError) throw new Error('No se pudo obtener la sesión real: ' + sessionError.message);
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error('No hay sesión activa de Supabase Auth.');
+  return { Authorization: `Bearer ${token}`, 'Content-Type':'application/json' };
+}
+
 // Fase 2E3B-C-D — mismo patrón exacto que saveConfigViaEndpoint, extraído
 // aquí para no repetir la lógica de sesión/POST/validación 3 veces. Sin
 // fallback silencioso: cualquier fallo se lanza tal cual.
 async function postJsonWithSession(path, body) {
+  if (IS_PREVIEW_EXISTING) {
+    const res=await handleDemoApiRequest(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const json=await res.json();
+    if(!res.ok||!json.ok){const err=new Error((json&&json.error)||('Preview local respondió HTTP '+res.status));err.status=res.status;throw err;}
+    return json;
+  }
+
   const { data: sessionData, error: sessionError } = await sb.auth.getSession();
   if (sessionError) throw new Error('No se pudo obtener la sesión real: ' + sessionError.message);
   const token = sessionData?.session?.access_token;
@@ -248,7 +318,9 @@ async function postJsonWithSession(path, body) {
   if (!res.ok) {
     let detalle = '';
     try { const errBody = await res.json(); detalle = errBody?.error || ''; } catch(_e) {}
-    throw new Error(`${path} respondió HTTP ${res.status}` + (detalle ? ` -- ${detalle}` : ''));
+    const err=new Error(`${path} respondió HTTP ${res.status}` + (detalle ? ` -- ${detalle}` : ''));
+    err.status=res.status;
+    throw err;
   }
 
   let json;
@@ -275,8 +347,11 @@ export async function saveCompanyViaEndpoint(company) {
 // exige `entity` explícito ("project"|"vehicle") para saber qué guardar --
 // ver api/save-project.js para el razonamiento de por qué no hay fallback.
 export async function saveProjectViaEndpoint(project) {
-  const json = await postJsonWithSession('/api/save-project', { entity:'project', payload:project });
-  return json.project;
+  const payload={...project};
+  const expected_updated_at=payload.__serverUpdatedAt||null;
+  delete payload.__serverUpdatedAt;
+  const json = await postJsonWithSession('/api/save-project', { entity:'project', payload, expected_updated_at });
+  return {...json.project,__serverUpdatedAt:json.updated_at||json.project?.__serverUpdatedAt||null};
 }
 
 // Fase 2E3D — guardado de vehículo vía endpoint server-side. Fase 3F-1:
@@ -292,6 +367,13 @@ export async function saveVehicleViaEndpoint(vehicle) {
 // sin fallback silencioso, acceso real siempre vía service_role en el
 // servidor (RLS de inbox_items es admin-only, ver sql/2f3_inbox_items.sql).
 export async function listInboxItems() {
+  if (IS_PREVIEW_EXISTING) {
+    const res=await handleDemoApiRequest('/api/inbox-list',{method:'GET'});
+    const json=await res.json();
+    if(!res.ok||!json.ok) throw new Error((json&&json.error)||'No se pudo leer el inbox local del Preview.');
+    return {items:json.items||[],unreadCount:json.unreadCount||0};
+  }
+
   const { data: sessionData, error: sessionError } = await sb.auth.getSession();
   if (sessionError) throw new Error('No se pudo obtener la sesión real: ' + sessionError.message);
   const token = sessionData?.session?.access_token;
@@ -324,6 +406,11 @@ export async function createInboxItem(item) {
 export async function updateInboxItem(id, status, comentario) {
   const json = await postJsonWithSession('/api/inbox-update', { id, status, comentario });
   return json.item;
+}
+
+export async function authorizationAction2027(action,payload={}) {
+  if (IS_PRODUCTION) throw new Error(AUTHORIZERS_DEPENDENCY_2027);
+  return postJsonWithSession('/api/inbox-update', { authorization:{ action, ...payload } });
 }
 
 // Fase 2F4 — marcar pendientes como vistos. `ids` es un arreglo de ids

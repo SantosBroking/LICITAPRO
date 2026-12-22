@@ -390,7 +390,7 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
               )
             ),
             h('div', null,
-              h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, p.modoPrecio==='Techo presupuestal'?'Techo TOTAL partida c/IVA ($)':p.modoPrecio==='Utilidad deseada %'?'Utilidad (%)':'Utilidad s/IVA ($)'),
+              h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, p.modoPrecio==='Techo presupuestal'?'Techo TOTAL partida c/IVA ($)':p.modoPrecio==='Utilidad deseada %'?'Utilidad sobre costo s/IVA (%)':'Utilidad s/IVA ($)'),
               h(NumInput, {
                 value:p.modoPrecio==='Utilidad deseada %'?Math.round((p.utilidadPct||0)*100):p.modoPrecio==='Techo presupuestal'?(p.techo||0):(p.utilidadDeseada||0),
                 onChange:v=>{ if(p.modoPrecio==='Utilidad deseada %')updPartida(p.id,'utilidadPct',v/100); else if(p.modoPrecio==='Techo presupuestal')updPartida(p.id,'techo',v); else updPartida(p.id,'utilidadDeseada',v); },

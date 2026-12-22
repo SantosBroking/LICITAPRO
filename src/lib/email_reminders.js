@@ -1,3 +1,4 @@
+import { getSessionAuthHeaders } from './supabase.js';
 // email_reminders.js — Recordatorios mensuales vía Resend API
 const RESEND_API = 'https://api.resend.com/emails';
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -67,7 +68,7 @@ export async function sendReminderEmail(company, config) {
   // Se envía por el servidor (Resend bloquea llamadas directas desde el navegador)
   const res = await fetch('/api/send-email', {
     method: 'POST',
-    headers: { 'Content-Type':'application/json' },
+    headers: await getSessionAuthHeaders(),
     body: JSON.stringify({
       from: 'LICITAPRO <santiago@brokingroup.com>',
       to,

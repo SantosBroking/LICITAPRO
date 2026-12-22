@@ -1,0 +1,38 @@
+// LP-2027-DEV-002 — regla del Dashboard extraída sin cambiar comportamiento.
+import { alertLevel, daysUntil } from './utils.js';
+
+export const PROJECT_DATE_FIELDS = Object.freeze([
+  ['Aclaraciones','fechaAclaraciones'],
+  ['Propuesta','fechaPropuesta'],
+  ['Fallo','fechaFallo'],
+  ['Contrato','fechaContrato'],
+]);
+
+export function daysUntilAt(date, now) {
+  if (!date) return null;
+  return Math.ceil((new Date(date) - new Date(now)) / (1000 * 60 * 60 * 24));
+}
+
+export function alertLevelAt(date, now) {
+  if (!date) return null;
+  const d = daysUntilAt(date, now);
+  if (d === null) return null;
+  if (d < 0 || d <= 3) return 'r';
+  if (d <= 7) return 'y';
+  return null;
+}
+
+export function getProjectDateAlerts(project, options={}) {
+  const descartadas = project?.alertasDescartadas || [];
+  const fixedNow = Object.prototype.hasOwnProperty.call(options,'now') ? options.now : null;
+  const getLevel = fixedNow === null ? alertLevel : d => alertLevelAt(d,fixedNow);
+  const getDays = fixedNow === null ? daysUntil : d => daysUntilAt(d,fixedNow);
+  const out=[];
+  PROJECT_DATE_FIELDS.forEach(([label,field]) => {
+    const date=project?.[field];
+    const level=getLevel(date);
+    const key=label+'|'+date;
+    if (level && !descartadas.includes(key)) out.push({label,field,date,level,days:getDays(date),project});
+  });
+  return out;
+}

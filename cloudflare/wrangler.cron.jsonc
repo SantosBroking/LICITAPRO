@@ -1,0 +1,8 @@
+{
+  "name": "licitapro-lp2027-cron",
+  "main": "./cron-worker.js",
+  "compatibility_date": "2026-12-19",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "LP_DEPLOY_ENV": "preview" },
+  "triggers": { "crons": ["0 15 1 * *"] }
+}

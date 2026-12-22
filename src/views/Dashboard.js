@@ -7,35 +7,22 @@ import { Metric, Badge, AlertChip, EmptyState } from '../ui/primitives.js';
 // desde App.js (sin sanitizeProjectForRole), así que documentHealth no
 // viene adjunto ahí -- se calcula aquí. Para 'empleado' ya viene calculado.
 import { computeDocumentHealth } from '../lib/document_health.js';
+import { getProjectDateAlerts } from '../lib/date_alerts.js';
+import { getDashboardMetrics } from '../lib/dashboard_metrics.js';
 
 export default function Dashboard({ projects, vehicles, companies, onNav, onUpdate }) {
-  const ac   = projects.filter(p => !FINAL_STATUS.includes(p.status));
-  const won  = projects.filter(p => ['ganada','contrato','entrega','facturado','cobrado'].includes(p.status));
-  const lost = projects.filter(p => p.status === 'perdida');
+  const {
+    activeProjects:ac, wonProjects:won, lostProjects:lost,
+    pipelineAmount:pipeline, inProcessAmount,
+    totalVehicles:totalVeh, unbilledVehicles:vehUnfact,
+    decidedCount:decided, conversionRate:conv
+  } = getDashboardMetrics(projects, vehicles);
   // Hotfix -- la tabla de "Proyectos" de la pantalla principal ya no
   // muestra perdidos/cancelados por default (sin borrar nada -- solo se
   // usa para ESTA lista, projects/ac/won/lost de arriba siguen intactos
   // para las métricas/KPIs, que ya excluían FINAL_STATUS donde correspondía).
   const projectsVisibles = projects.filter(p => !esProyectoPerdido(p.status));
-  // El pipeline solo considera proyectos ganados (ganada, contrato, entrega, facturado, cobrado)
-  const pipeline  = won.reduce((s,p) => s+(p.montoEstimado||0), 0);
-  const wonTotal  = won.reduce((s,p) => s+(p.montoEstimado||0), 0);
-  const totalVeh  = vehicles.length;
-  const vehUnfact = vehicles.filter(v => !v.facturaGobierno?.folio).length;
-  const decided   = won.length + lost.length;
-  const conv      = decided > 0 ? Math.round(won.length/decided*100) : 0;
-
-  const upcomingAlerts = [];
-  projects.filter(p => !FINAL_STATUS.includes(p.status)).forEach(p => {
-    // No alertar sobre alertas que el usuario ya descartó en este proyecto
-    const descartadas = p.alertasDescartadas || [];
-    [['Aclaraciones',p.fechaAclaraciones],['Propuesta',p.fechaPropuesta],['Fallo',p.fechaFallo],['Contrato',p.fechaContrato]]
-      .forEach(([label,date]) => {
-        const lvl = alertLevel(date);
-        const key = label + '|' + date;
-        if (lvl && !descartadas.includes(key)) upcomingAlerts.push({ label, date, level:lvl, days:daysUntil(date), project:p });
-      });
-  });
+  const upcomingAlerts = projects.filter(p => !FINAL_STATUS.includes(p.status)).flatMap(p => getProjectDateAlerts(p));
   const dismissAlert = (a) => {
     // Guardar el descarte en el proyecto mismo (persiste en la base de datos)
     const key = a.label + '|' + a.date;
@@ -86,7 +73,7 @@ export default function Dashboard({ projects, vehicles, companies, onNav, onUpda
     ),
     h('div', { className:'grid-5', style:{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:12, marginBottom:20 } },
       h(Metric, { label:'Pipeline (ganados)', value:fmt(pipeline), sub:won.length+' ganados', sc:'var(--green)' }),
-      h(Metric, { label:'En proceso', value:fmt(ac.filter(p=>!['ganada','contrato','entrega','facturado','cobrado'].includes(p.status)).reduce((s,p)=>s+(p.montoEstimado||0),0)), sub:ac.filter(p=>!['ganada','contrato','entrega','facturado','cobrado'].includes(p.status)).length+' compitiendo' }),
+      h(Metric, { label:'En proceso', value:fmt(inProcessAmount), sub:ac.filter(p=>!['ganada','contrato','entrega','facturado','cobrado'].includes(p.status)).length+' compitiendo' }),
       h(Metric, { label:'Total vehículos', value:fmtNum(totalVeh), sub:vehUnfact+' sin facturar', sc:vehUnfact>0?'var(--amber)':'var(--green)' }),
       h(Metric, { label:'Tasa conversión', value:conv+'%', sub:decided+' decididos' }),
       h(Metric, { label:'Proyectos activos', value:ac.length }),

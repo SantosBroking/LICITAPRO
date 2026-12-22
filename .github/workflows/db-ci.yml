@@ -1,0 +1,94 @@
+name: LP 2027 DB CI
+# rerun-marker: baseline-shim-fix
+# sync-rerun: after-004a
+
+on:
+  push:
+    branches: [lp2027/dev-003d, lp2027/dev-001]
+    paths:
+      - 'sql/lp2027/**'
+      - '.github/workflows/db-ci.yml'
+  pull_request:
+    paths:
+      - 'sql/lp2027/**'
+      - '.github/workflows/db-ci.yml'
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: licitapro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d licitapro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/licitapro
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Apply reconstructed baseline
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/000_baseline_schema.sql
+      - name: Apply proposed migrations
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_up.sql
+      - name: Database invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_003d.sql
+      - name: Supply invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_004_supply.sql
+      - name: Inventory invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_005_inventory.sql
+      - name: Document invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_006_documents.sql
+      - name: Economics permission invariants
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_007_economics_permissions.sql
+      - name: Gate 007 preflight passes with 007 applied (QA-04A R-01)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/verify_007_preflight.sql
+      - name: Inventory double-commitment concurrency
+        run: bash sql/lp2027/test_inventory_concurrency.sh
+      - name: Atomic concurrent numbering
+        run: bash sql/lp2027/test_concurrency.sh
+      - name: Apply reversions
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_down.sql
+      - name: Gate 007 preflight fails on reverted schema (QA-04A R-01)
+        run: |
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/verify_007_preflight.sql; then
+            echo "verify_007_preflight.sql debió fallar sin la 007"; exit 1
+          fi
+      - name: Reapply and prove idempotence
+        run: |
+          for n in 1 2; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/001_commercial_identity_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/002_quote_versions_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/003_df001_inbox_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/004_supply_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/005_inventory_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/006_documents_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/007_economics_permissions_up.sql
+          done
+      - name: Backfill dry-run on synthetic legacy variants
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_backfill_seed.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/backfill_dry_run.sql

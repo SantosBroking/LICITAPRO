@@ -228,7 +228,12 @@ export function sanitizeProjectForRole(project, user) {
   // permisos, por eso nunca incluye el doc/monto original, solo el
   // checklist derivado (key/label/aplica/presente/severidad).
   const documentHealth = computeDocumentHealth(project);
-  if (getPermissions(user).verCostosInternos) return { ...project, documentHealth }; // admin: sin cambios de datos, solo se agrega el resumen derivado
+  const projectPerms = getPermissions(user);
+  if (projectPerms.verCostosInternos) {
+    const full = { ...project, documentHealth };
+    if (!projectPerms.verEconomia) delete full.finance2027;
+    return full;
+  }
   const limpio = {
     ...project,
     documentHealth,
@@ -256,6 +261,14 @@ export function sanitizeProjectForRole(project, user) {
   // cada orden de compra individual (ver sanitizeOrdenCompraForRole);
   // mismo criterio aquí, se elimina para empleado.
   delete limpio.ocCondiciones;
+  // LP-2027-QA-02 / H-01 -- project.finance2027 (captura financiera P03-06:
+  // cobros/pagos, fondeo, retornos, fianzas, intercompañía, indirectos,
+  // oferta/contrato) es 100% financiero estratégico. Bajo el modelo efectivo
+  // actual (admin = finanzas completas; empleado = sin finanzas) se ELIMINA
+  // explícitamente para quien no tiene verCostosInternos. No se depende de
+  // removeSensitiveKeysDeep ni del patrón /financ/i (coincidencia de nombre).
+  // QA-D5: solo un permiso financiero explícito conserva esta llave.
+  if (!projectPerms.verEconomia) delete limpio.finance2027;
   return limpio;
 }
 
@@ -449,10 +462,12 @@ function patronesParaRol(user) {
 
 export function removeSensitiveKeysDeep(obj, user, exceptions = EXCEPCIONES_DEFAULT) {
   const patrones = patronesParaRol(user);
+  const perms = getPermissions(user);
   if (Array.isArray(obj)) return obj.map(item => removeSensitiveKeysDeep(item, user, exceptions));
   if (obj && typeof obj === 'object') {
     const resultado = {};
     Object.keys(obj).forEach(key => {
+      if (key === 'finance2027' && perms.verEconomia) { resultado[key] = obj[key]; return; }
       if (exceptions.includes(key)) { resultado[key] = obj[key]; return; }
       if (patrones.some(p => p.test(key))) return; // se omite por completo
       resultado[key] = removeSensitiveKeysDeep(obj[key], user, exceptions);
@@ -638,7 +653,14 @@ export function sanitizeFirmasUpdateForRole(originalFirmas, incomingFirmas, user
 }
 
 export function sanitizeProjectUpdateForRole(originalProject, incomingProject, user) {
-  if (getPermissions(user).verCostosInternos) return incomingProject; // admin: sin cambios, nunca se sanea
+  const projectPerms = getPermissions(user);
+  if (projectPerms.verCostosInternos) {
+    if (projectPerms.editarEconomia) return incomingProject;
+    const safe = { ...incomingProject };
+    if (originalProject && Object.prototype.hasOwnProperty.call(originalProject,'finance2027')) safe.finance2027 = originalProject.finance2027;
+    else delete safe.finance2027;
+    return safe;
+  }
 
   const base = originalProject ? { ...originalProject } : { id: incomingProject.id };
   PROJECT_OPERATIONAL_UPDATE_FIELDS.forEach(campo => {
@@ -650,6 +672,9 @@ export function sanitizeProjectUpdateForRole(originalProject, incomingProject, u
   }
   if (incomingProject && Object.prototype.hasOwnProperty.call(incomingProject, 'firmas')) {
     base.firmas = sanitizeFirmasUpdateForRole(originalProject && originalProject.firmas, incomingProject.firmas, user);
+  }
+  if (projectPerms.editarEconomia && incomingProject && Object.prototype.hasOwnProperty.call(incomingProject,'finance2027')) {
+    base.finance2027 = incomingProject.finance2027;
   }
 
   const cotEntrante = incomingProject && incomingProject.cotizacion;

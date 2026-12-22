@@ -14,6 +14,9 @@ const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
 // no existe un sistema de asignación de proyectos por empleado (cualquier
 // activo ve cualquier proyecto).
 module.exports = async function handler(req, res) {
+  if (process.env.VERCEL_ENV !== 'production') {
+    return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
+  }
   if (req.method !== 'GET') return res.status(405).json({ ok:false, error:'Método no permitido' });
 
   const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');

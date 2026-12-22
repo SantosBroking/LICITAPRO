@@ -9,8 +9,16 @@
 export function getPermissions(user) {
   const role = user?.role; // Fase 1: solo 'admin' | 'empleado' existen en la base
   const isAdmin = role === 'admin';
+  const explicit = user?.permissions || {};
+  const has = key => Object.prototype.hasOwnProperty.call(explicit,key);
+  // QA-D5: NULL/ausente conserva el comportamiento por rol; un booleano
+  // explícito lo sobreescribe. Escritura implica lectura.
+  const editarEconomia = has('economics_write') ? explicit.economics_write === true : isAdmin;
+  const verEconomia = (has('economics_read') ? explicit.economics_read === true : (has('economics_write') ? editarEconomia : isAdmin)) || editarEconomia;
   return {
     isAdmin,
+    verEconomia,
+    editarEconomia,
     verFinanciero: isAdmin,
     verCotizacionCompleta: isAdmin,
     borrarProyectos: isAdmin,
@@ -84,8 +92,8 @@ export function getPermissions(user) {
 //
 // 'project_new' está en ambas listas: cualquier rol autenticado puede crear
 // proyectos (operarProyectos en getPermissions ya lo confirma).
-const VISTAS_ADMIN    = ['dashboard','projects','project_new','firmas','companies','catalog','reports','settings','audit','project_detail','inbox'];
-const VISTAS_EMPLEADO = ['dashboard','projects','project_new','firmas','companies','catalog','project_detail','inbox'];
+const VISTAS_ADMIN    = ['dashboard','work','commercial','inventory','projects','project_new','firmas','companies','catalog','reports','settings','audit','project_detail','inbox'];
+const VISTAS_EMPLEADO = ['dashboard','work','commercial','inventory','projects','project_new','firmas','companies','catalog','project_detail','inbox'];
 
 export function getAllowedViews(user) {
   return getPermissions(user).isAdmin ? VISTAS_ADMIN : VISTAS_EMPLEADO;

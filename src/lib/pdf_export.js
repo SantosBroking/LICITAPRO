@@ -121,7 +121,7 @@ function htmlToPdfBase64(html, filename) {
   });
 }
 
-function openPrint(html, title) {
+export function openPrint(html, title) {
   // Overlay in-app con generación de PDF propia (sin encabezado/pie del navegador)
   const prev = document.getElementById('lp-print-overlay');
   if (prev) prev.remove();
@@ -204,7 +204,7 @@ const fmtDate = d => {
 // datos viven exclusivamente en printResumenInterno (admin-only por uso).
 // Si en el futuro se agrega una sección nueva aquí, verificar primero que no
 // filtre ninguna cifra de costo/utilidad/margen internos.
-export async function printCotizacionCliente({ project, cot, calc, config, companyObj }) {
+export async function buildCotizacionClienteHTML({ project, cot, calc, config, companyObj }) {
   // Datos del encabezado: priorizar la empresa del proyecto (si tiene datos), si no usar la config general
   const cfgEmp = config?.empresa || {};
   const emp = companyObj && companyObj.name ? {
@@ -515,16 +515,15 @@ export async function printCotizacionCliente({ project, cot, calc, config, compa
   <div><div class="label">Vigencia</div><div class="value">${cot.vigenciaDias||20} días naturales</div></div>
   <div>
     <div class="label">Para</div>
-    <div class="value">${[cot.municipio||project.municipio, project.nivelGobierno].filter(Boolean).join(' · ') || '—'}</div>
+    <div class="value">${[cot.municipio||project.municipio, cot.nivelGobiernoCotizacion||project.nivelGobierno].filter(Boolean).join(' · ') || '—'}</div>
   </div>
   <div>
     <div class="label">Dependencia / Área</div>
-    <div class="value">${project.dependencia||'—'}</div>
+    <div class="value">${cot.dependenciaCotizacion||project.dependencia||'—'}</div>
   </div>
   <div><div class="label">Proyecto</div><div class="value">${project.name||'—'}</div></div>
   ${cot.vendedor?`<div><div class="label">Vendedor</div><div class="value">${cot.vendedor}${cot.vendedorCorreo?`<br><span style="font-size:9px;color:#6b6862">${cot.vendedorCorreo}</span>`:''}</div></div>`:''}
   ${project.ubicacion&&!project.municipio?`<div><div class="label">Ubicación</div><div class="value">${project.ubicacion}</div></div>`:''}
-  ${cot.condicionesComerciales?`<div style="grid-column:1/-1"><div class="label">Condiciones</div><div class="value">${cot.condicionesComerciales}</div></div>`:''}
 </div>
 
 ${detailedMode ? commercialDetailHtml : (partRows.map(({p, qty, pvUnit, subtotal, eqItems, pi}) => `
@@ -594,11 +593,6 @@ ${detailedMode ? commercialDetailHtml : (partRows.map(({p, qty, pvUnit, subtotal
       }).join('');
       })()}
     </tbody>
-    <tfoot>
-      <tr class="total-row"><td colspan="8"></td><td style="text-align:right">Subtotal:</td><td style="text-align:right">${fmt(subtotal)}</td></tr>
-      <tr class="total-row"><td colspan="8"></td><td style="text-align:right">IVA (16%):</td><td style="text-align:right">${fmt(subtotal*IVA)}</td></tr>
-      <tr class="total-row"><td colspan="8"></td><td style="text-align:right"><strong>TOTAL c/IVA:</strong></td><td style="text-align:right"><strong style="color:#3b6cf4">${fmt(subtotal*(1+IVA))}</strong></td></tr>
-    </tfoot>
   </table>
 </div>
 `).join(''))}
@@ -631,11 +625,6 @@ ${!detailedMode && equipoSinVehiculoRows.length > 0 ? `
         <td style="text-align:right">${fmt(subtotal)}</td>
       </tr>`).join('')}
     </tbody>
-    <tfoot>
-      <tr class="total-row"><td colspan="6"></td><td style="text-align:right">Subtotal:</td><td style="text-align:right">${fmt(subtotalEquipoSinVeh)}</td></tr>
-      <tr class="total-row"><td colspan="6"></td><td style="text-align:right">IVA (16%):</td><td style="text-align:right">${fmt(subtotalEquipoSinVeh*IVA)}</td></tr>
-      <tr class="total-row"><td colspan="6"></td><td style="text-align:right"><strong>TOTAL c/IVA:</strong></td><td style="text-align:right"><strong style="color:#3b6cf4">${fmt(subtotalEquipoSinVeh*(1+IVA))}</strong></td></tr>
-    </tfoot>
   </table>
 </div>` : ''}
 
@@ -666,11 +655,6 @@ ${!detailedMode && serviciosRows.length > 0 ? `
         <td style="text-align:right">${fmt(subtotal)}</td>
       </tr>`).join('')}
     </tbody>
-    <tfoot>
-      <tr class="total-row"><td colspan="5"></td><td style="text-align:right">Subtotal:</td><td style="text-align:right">${fmt(subtotalServicios)}</td></tr>
-      <tr class="total-row"><td colspan="5"></td><td style="text-align:right">IVA (16%):</td><td style="text-align:right">${fmt(subtotalServicios*IVA)}</td></tr>
-      <tr class="total-row"><td colspan="5"></td><td style="text-align:right"><strong>TOTAL c/IVA:</strong></td><td style="text-align:right"><strong style="color:#3b6cf4">${fmt(subtotalServicios*(1+IVA))}</strong></td></tr>
-    </tfoot>
   </table>
 </div>` : ''}
 
@@ -723,7 +707,13 @@ ${(cot.condicionesLista||[]).length > 0 ? `<div style="background:#f6f6f4;paddin
   // "Cotizacion_{FOLIO}.pdf" de forma consistente.
   const folioParaArchivo = cot.folio || (project.folioProyecto ? project.folioProyecto + '-COT-01' : '');
   const nombreArchivo = ('Cotizacion ' + (folioParaArchivo || project.name || '')).trim() || 'Cotizacion';
-  openPrint(html, nombreArchivo);
+  return { html, nombreArchivo };
+}
+
+export async function printCotizacionCliente(args) {
+  const built = await buildCotizacionClienteHTML(args);
+  if (!built) return;
+  openPrint(built.html, built.nombreArchivo);
 }
 
 // ══════════════════════════════════════════════════════════════
