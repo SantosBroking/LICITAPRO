@@ -1,6 +1,8 @@
 // B3: exact PR source served locally, synthetic data only, no Vercel or Supabase credentials.
 // Run on existing public GitHub CI runner; Playwright is installed in a temporary directory.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+execFileSync(process.execPath,['--check','src/views/Cotizacion.js'],{stdio:'inherit'});
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
