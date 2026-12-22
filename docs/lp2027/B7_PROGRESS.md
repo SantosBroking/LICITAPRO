@@ -1,2 +1,3 @@
 # B7 candidato inicial
 Motor calc.js intacto; presentación y prorrateo reconciliados al centavo contra sus totales. Proyección interna etiquetada, fiscal informativa sin sumar IVA, porcentaje explícito en nuevas versiones; versiones existentes no reescritas. Caso sintético COT-01 y servicios/equipo/múltiples unidades. Folio de proyecto separado del de cotización, sin renombrar. Advertencia: base histórica de proyección excluye IVA servicios; vista fiscal informa potencial acreditable incluyendo servicios, no determina impuesto. V07 real pendiente. Sin Production; CI y navegador pendientes.
+Candidate 2 adds actual browser quote COT-01 assertions (one-unit and total equal, two folios, distinct fiscal block) and frozen version immutability/regression.

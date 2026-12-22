@@ -22,3 +22,13 @@ test('B7 solo equipo fixed target, no vehicles, and zero-percent new edits',()=>
  const zero=changeProjectionRatioV2(c,0);assert.equal(zero.ivaSelectivo,false);assert.equal(buildQuoteProfitV2(zero).totals.assumption,0);
  assert.throws(()=>changeProjectionRatioV2(c,101));assert.equal(explicitProjectionDefaultsV2({}).pctIvaUtil,.5);
 });
+
+test('B7 old frozen snapshots remain unchanged and independently verifiable',async()=>{
+ const {buildFrozenVersion2027,verifyFrozenVersion2027}=await import('./quote_version_model2027.js');
+ const old=buildFrozenVersion2027({cot:{...base(),quoteUid:'b7-synthetic'},number:1,frozenAt:'2026-12-22T12:00:00Z',frozenBy:'demo',pdfContext:{},pdfClienteHtml:'legacy frozen PDF'});
+ const before=JSON.stringify(old);
+ const changed=changeProjectionRatioV2(old.snapshot.cot,20);
+ const newer=buildFrozenVersion2027({cot:changed,number:2,frozenAt:'2026-12-22T12:01:00Z',frozenBy:'demo',pdfContext:{},pdfClienteHtml:'new frozen PDF'});
+ assert.equal(JSON.stringify(old),before);assert.equal(old.snapshot.cot.pctIvaUtil,.5);assert.equal(newer.snapshot.cot.pctIvaUtil,.2);
+ assert.equal(verifyFrozenVersion2027(old).ok,true);assert.equal(verifyFrozenVersion2027(newer).ok,true);
+});

@@ -157,6 +157,24 @@ try{
  await switchProfile('demo-santiago');await nav('Directorio');await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
  await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).waitFor();
  console.log('B6 UI PASS: issuer-specific PDF, no global fallback, private reminders isolated by profile.');
+ // B7: navigate to synthetic COT-01 and assert the two canonical profits, matching one-unit value and distinct folios in actual UI.
+ await page.evaluate(async()=>{
+  const {newCotizacion}=await import('/src/lib/calc.js');
+  const cot={...newCotizacion('GEN-DEMO-COT-01'),partidas:[{id:'P1',activo:true,cantidad:1,costoMSMS:600000,modoPrecio:'Techo presupuestal',techo:660000,marca:'Demo',modelo:'Vehículo'}],equipo:[],servicios:[],retornos:[],fianzas:[],pctIvaUtil:.5,pctIvaSat:.5,ivaSelectivo:true};
+  const payload={id:'b7-ui-quote',name:'B7 COTIZACION DEMO',company:'BROKING',status:'prospecto',tipoOperacion:'Venta privada',montoEstimado:660000,folioProyecto:'BRO-DEMO-PROY-004',cotizacion:cot};
+  const r=await fetch('/api/save-project',{method:'POST',body:JSON.stringify({entity:'project',payload})});const j=await r.json();if(!j.ok)throw Error(j.error);
+ });
+ await page.reload({waitUntil:'domcontentloaded'});await switchProfile('demo-santiago');await nav('Comercial');
+ await page.getByRole('button',{name:'Cotizaciones',exact:true}).click();
+ await page.getByRole('button',{name:/GEN-DEMO-COT-01/}).first().click();
+ await page.getByRole('button',{name:'Finanzas',exact:true}).click();
+ await page.getByText('Vista contable y fiscal (informativa)',{exact:true}).waitFor();
+ assert.ok(await page.getByText('Folio proyecto: BRO-DEMO-PROY-004',{exact:true}).count()>0);
+ const row7=page.getByRole('row').filter({hasText:'P1 Demo Vehículo'}).first();
+ await row7.waitFor();
+ const cells=await row7.getByRole('cell').allTextContents();
+ assert.equal(cells.length,9);assert.equal(cells[7],cells[8]);assert.ok(cells[5].replace(/[^0-9]/g,'').startsWith('51724'));assert.ok(cells[7].replace(/[^0-9]/g,'').startsWith('55862'));
+ console.log('B7 UI PASS: COT-01 profit and unit match; separate fiscal view and both folios.');
  assert.equal(errors.length,0,errors.join('; '));
  assert.equal(blocked.length,0,'unexpected network attempts: '+blocked.join(', '));
  console.log('B3 UI PASS — actual React DOM on exact candidate; simulated profiles, exclusive approval and Inbox; no remote data.');
