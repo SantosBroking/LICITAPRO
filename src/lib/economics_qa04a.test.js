@@ -13,7 +13,7 @@ for (const days of [1,5,30,365]) {
   test(`QA-D4b ${days} días: ROIC anualizado No disponible; ROIC simple sin cambio`, ()=>{
     const start = new Date('2027-01-01T00:00:00Z'), end = new Date(start.getTime()+days*86400000);
     const e = getProjectEconomics2027({ id:'r'+days,
-      ordenesCompra:[{ id:'oc1', partidas:[{ cantidad:1, precioUnit:1000000 }] }],
+      ordenesCompra:[{ocStateV2:'confirmada', id:'oc1', partidas:[{ cantidad:1, precioUnit:1000000,ivaBasis:'mas_iva' }] }],
       finance2027:{ financialCloseConfirmed:true, financialCloseDate:iso(end),
         cashEvents:[
           { type:'pago', realSubtotal:1000000, realDate:iso(start), obligationRef:'oc1' },

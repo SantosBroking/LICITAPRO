@@ -16,7 +16,7 @@ test('QA-D1 inventario previo entra al costo económico',()=>{
 });
 
 test('QA-D1 inventario más OC sin reconciliación bloquea resultado',()=>{
- const e=econ({id:'inv-conflict',ordenesCompra:[{folio:'OC-1',partidas:[{cantidad:1,precioUnit:600}]}],finance2027:{
+ const e=econ({id:'inv-conflict',ordenesCompra:[{ocStateV2:'confirmada',folio:'OC-1',partidas:[{cantidad:1,precioUnit:600,ivaBasis:'mas_iva'}]}],finance2027:{
   inventoryHistoricalCost:600,inventoryAssignedDate:'2027-01-01',
   cashEvents:[{type:'cobro',realSubtotal:1000,realDate:'2027-02-10'}]
  }});
@@ -26,7 +26,7 @@ test('QA-D1 inventario más OC sin reconciliación bloquea resultado',()=>{
 });
 
 test('QA-D2 utilidad final exige cierre financiero explícito',()=>{
- const base={id:'close',ordenesCompra:[{folio:'OC-1',partidas:[{cantidad:1,precioUnit:800}]}],finance2027:{
+ const base={id:'close',ordenesCompra:[{ocStateV2:'confirmada',folio:'OC-1',partidas:[{cantidad:1,precioUnit:800,ivaBasis:'mas_iva'}]}],finance2027:{
   cashEvents:[{type:'cobro',realSubtotal:1000,realDate:'2027-02-10'}]
  }};
  const open=econ(base);
@@ -39,7 +39,7 @@ test('QA-D2 utilidad final exige cierre financiero explícito',()=>{
 });
 
 test('QA-D4 ROIC usa capital máximo y promedio positivo',()=>{
- const e=econ({id:'roic',ordenesCompra:[{id:'oc1',folio:'OC-1',partidas:[{cantidad:1,precioUnit:800}]}],finance2027:{
+ const e=econ({id:'roic',ordenesCompra:[{ocStateV2:'confirmada',id:'oc1',folio:'OC-1',partidas:[{cantidad:1,precioUnit:800,ivaBasis:'mas_iva'}]}],finance2027:{
   financialCloseConfirmed:true,financialCloseDate:'2027-02-10',
   cashEvents:[
    {type:'pago',realSubtotal:800,realDate:'2027-01-01',obligationRef:'oc1'},
@@ -58,7 +58,7 @@ test('QA-D4 ROIC usa capital máximo y promedio positivo',()=>{
 });
 
 test('QA-D4b ROIC anualizado de periodo corto tampoco se muestra (sin umbral aprobado)',()=>{
- const e=econ({id:'short',ordenesCompra:[{id:'oc1',partidas:[{cantidad:1,precioUnit:800}]}],finance2027:{
+ const e=econ({id:'short',ordenesCompra:[{ocStateV2:'confirmada',id:'oc1',partidas:[{cantidad:1,precioUnit:800,ivaBasis:'mas_iva'}]}],finance2027:{
   financialCloseConfirmed:true,financialCloseDate:'2027-01-11',
   cashEvents:[
    {type:'pago',realSubtotal:800,realDate:'2027-01-01',obligationRef:'oc1'},
@@ -71,7 +71,7 @@ test('QA-D4b ROIC anualizado de periodo corto tampoco se muestra (sin umbral apr
 });
 
 test('QA-D6 CxP nace de OC menos pagos reales vinculados',()=>{
- const project={id:'cxp',ordenesCompra:[{id:'oc1',folio:'OC-1',partidas:[{cantidad:1,precioUnit:800}]}],finance2027:{
+ const project={id:'cxp',ordenesCompra:[{ocStateV2:'confirmada',id:'oc1',folio:'OC-1',partidas:[{cantidad:1,precioUnit:800,ivaBasis:'mas_iva'}]}],finance2027:{
   cashEvents:[{type:'pago',estimatedSubtotal:800,realSubtotal:300,realDate:'2027-01-10',obligationRef:'oc1'}]
  }};
  const linked=econ(project);
