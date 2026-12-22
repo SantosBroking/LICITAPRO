@@ -5,3 +5,5 @@ V-09/V-10/V-11 siguen siendo datos de reconciliación de B16: confirmar IDs de u
 Aprobador productivo: LP_APPROVER_USER_ID debe configurarse y verificarse contra la cuenta real, exclusivamente en el futuro gate autorizado. No se guarda el identificador real en el repositorio. Los ciclos DF-001 históricos retienen su estado; los nuevos usan la regla de aprobador único.
 La llave Resend no se captura en la UI. Verificar que no existan copias legadas accesibles por otras rutas antes de release.
 Pendiente: pruebas de integración real, protección transaccional concurrente del último admin, verificación de accesos directos y revisión manual de la UI.
+
+SQL 009 propuesta: bloqueo serializado del último administrador, autoelevación y RLS de solicitudes exclusivas. Debe instalarse únicamente en B16 con respaldo y autorización; CI efímero prueba concurrencia y reversión. La revisión de permisos económicos de acceso directo a otras tablas y la unificación de alias visibles siguen pendientes.
