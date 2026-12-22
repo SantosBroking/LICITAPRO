@@ -256,7 +256,7 @@ class DemoQuery {
     if(this.table==='projects'&&this.operation!=='select'){
       const oldHas=matched.some(r=>(r.data?.ordenesCompra||[]).length);
       const touchesStatus=(Array.isArray(this.payload)?this.payload:[this.payload]).some(r=>r?.data&&(Object.prototype.hasOwnProperty.call(r.data,'status')||Object.prototype.hasOwnProperty.call(r.data,'statusHistory')));
-      if(touchesStatus&&this.operation==='update')return {data:[],error:{message:'Los estados se modifican por el endpoint validado'},count:0};
+      if(touchesStatus&&['update','upsert','insert'].includes(this.operation))return {data:[],error:{message:'Los estados se modifican por el endpoint validado'},count:0};
       const newHas=(Array.isArray(this.payload)?this.payload:[this.payload]).some(r=>Array.isArray(r?.data?.ordenesCompra));
       if(oldHas||newHas)return {data:[],error:{message:'Las OC se guardan exclusivamente por el endpoint validado'},count:0};
     }

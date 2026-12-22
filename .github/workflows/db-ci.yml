@@ -86,6 +86,16 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/010_oc_guards_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_010_oc_guards.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/010_oc_guards_down.sql
+      - name: B5 project status guard and atomic audit (ephemeral)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/008_audit_v2_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/011_project_status_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_011_project_status.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/011_project_status_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/011_project_status_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_011_project_status.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/011_project_status_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/008_audit_v2_down.sql
       - name: Inventory double-commitment concurrency
         run: bash sql/lp2027/test_inventory_concurrency.sh
       - name: Atomic concurrent numbering

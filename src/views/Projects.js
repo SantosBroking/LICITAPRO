@@ -802,16 +802,6 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const updRespuesta = (id,r) => updProject({...project,preguntas:(project.preguntas||[]).map(q=>q.id===id?{...q,respuesta:r}:q)});
 
   // Cambiar estatus del proyecto y registrarlo en la actividad (para seguimiento)
-  const cambiarEstatusLegacyUnused = (nuevoStatus) => {
-    if (nuevoStatus === project.status) return;
-    const stAnt = STATUSES.find(s=>s.id===project.status);
-    const stNue = STATUSES.find(s=>s.id===nuevoStatus);
-    const quien = user?.name || user?.email || 'Usuario';
-    const entrada = { id:uid('act'), tipo:'estatus', texto:'Cambió el estatus de "'+(stAnt?.label||project.status)+'" a "'+(stNue?.label||nuevoStatus)+'"', author:quien, date:NOW() };
-    updProject({ ...project, status:nuevoStatus, activity:[entrada, ...(project.activity||[])] });
-    if(logFn)logFn(user,'cambió estatus a '+(stNue?.label||nuevoStatus),'proyecto',project.id,project.name);
-  };
-
   const [basesAiMsg, setBasesAiMsg] = useState('');
   const handleBasesAI = (data) => {
     const upd = { ...project };
