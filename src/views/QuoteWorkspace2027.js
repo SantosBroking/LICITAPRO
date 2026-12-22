@@ -1,3 +1,4 @@
+import {resolveQuoteIssuerV2} from '../lib/company_directory_v2.js';
 // LP-2027-DEV-003A/003B — cotizador vigente + versiones congeladas admin-only en Preview.
 import { h, useState } from '../lib/core.js';
 import CotizacionTab from './Cotizacion.js';
@@ -91,7 +92,7 @@ export default function QuoteWorkspace2027({
   const summary=buildQuoteSummary2027(cot);
   const society=standalone?(record.sociedad||'Sin clasificar'):(project.company||project.empresaLicitante||'Sin clasificar');
   const title=standalone?(record.clienteNombre||'Cotización independiente'):(project.name||project.id);
-  const companyObj=(companies||[]).find(c=>c.name===society)||null;
+  const companyObj=resolveQuoteIssuerV2(standalone?{company:record.sociedad}:project,cot,companies||[]);
   const linkedProject=standalone&&record.linkedProjectId?(projects||[]).find(p=>p.id===record.linkedProjectId):null;
   const versionsEnabled=canUseQuoteVersions2027(user);
   void versionRefresh;
@@ -140,7 +141,7 @@ export default function QuoteWorkspace2027({
       municipio:nextCot.municipio||memoryProject.municipio,
       cotizacion:nextCot,
     };
-    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc,config,companyObj});
+    try{await printCotizacionCliente({project:emissionProject,cot:nextCot,calc,config,companyObj:resolveQuoteIssuerV2(memoryProject,nextCot,companies||[])});}catch(e){alert(e.message);}
   };
 
   const freezeVersion=async()=>{
@@ -279,7 +280,7 @@ export default function QuoteWorkspace2027({
   }
 
   return h('div',null,
-    emissionOpen&&h(QuoteEmissionPreflight2027,{cot,project:memoryProject,config,onCancel:()=>setEmissionOpen(false),onConfirm:confirmEmission}),
+    emissionOpen&&h(QuoteEmissionPreflight2027,{cot,project:memoryProject,config,companies,onCancel:()=>setEmissionOpen(false),onConfirm:confirmEmission}),
     h('div',{style:{position:'sticky',top:0,zIndex:20,background:'var(--bg3)',paddingBottom:10}},
       h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap'}},
         h('div',null,

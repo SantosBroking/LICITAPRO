@@ -1,3 +1,4 @@
+import {companyDirectoryV2,resolveCompanyV2,resolveQuoteIssuerV2,companyPdfFieldsV2} from '../lib/company_directory_v2.js';
 import {availableProjectStatusesV2,transitionProjectV2,validateProjectFormV2,statusLabelV2,HISTORY_STATES} from '../lib/project_status_v2.js';
 import {CANONICAL_GROUPS} from '../lib/project_groups.js';
 import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2,editOCDraftV2} from '../lib/oc_v2.js';
@@ -326,6 +327,10 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
   );
 }
 
+function CompanyRoleSelectV2({label,companies,id,name,onChange}){
+ const list=companyDirectoryV2(companies),selected=resolveCompanyV2(list,id,name);
+ return h('label',{style:{display:'block',marginBottom:10}},label,h('select',{value:selected?.id||'',onChange:e=>{const c=list.find(x=>x.id===e.target.value);onChange(c||null);}},h('option',{value:''},name&&!selected?'Pendiente de validar: '+name:'Sin empresa'),list.map(c=>h('option',{key:c.id,value:c.id},c.name+(c.rfc?' · '+c.rfc:'')))));
+}
 export function ProjectForm({ project, initialValues, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
   const isE = !!project;
   const baseNew={ id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' };
@@ -504,8 +509,9 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
         // BRANDS GROUP, licitante=SATHRI S.A.P.I. DE C.V.). Vacío
         // significa exclusivamente "todavía no definida/conocida" o
         // "no aplica" -- nunca "es igual a la operadora".
-        h(Inp, { label:'Empresa operadora', value:p.company, onChange:v=>set('company',v), options:companies.map(c=>c.name) }),
-        h(Inp, { label:'Empresa licitante', value:p.empresaLicitante||'', onChange:v=>set('empresaLicitante',v), placeholder:'Sociedad que presentó la licitación (puede ser la misma que la operadora) — dejar vacío si aún no se conoce o no aplica' }),
+        h(CompanyRoleSelectV2,{label:'Empresa gestora',companies,id:p.companyManagerIdV2,name:p.company,onChange:c=>sP(prev=>({...prev,company:c?.name||'',companyManagerIdV2:c?.id||null}))}),
+        h(CompanyRoleSelectV2,{label:'Empresa licitante',companies,id:p.companyBidderIdV2,name:p.empresaLicitante,onChange:c=>sP(prev=>({...prev,empresaLicitante:c?.name||'',companyBidderIdV2:c?.id||null}))}),
+        h('label',null,'Empresas aliadas',h('select',{multiple:true,value:p.companyAlliesIdsV2||[],onChange:e=>set('companyAlliesIdsV2',Array.from(e.target.selectedOptions,x=>x.value))},companyDirectoryV2(companies).map(c=>h('option',{key:c.id,value:c.id},c.name)))),
         h(Inp, { label:'Núm. de licitación', value:p.numLicitacion, onChange:v=>set('numLicitacion',v), placeholder:'LA-019GYN999-E1-2025' }),
         (() => {
           if (usuariosActivos.length === 0) return h(Inp, { label:'Responsable', value:p.responsable, onChange:v=>set('responsable',v), placeholder:'Sin usuarios activos disponibles' });
@@ -645,7 +651,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       .catch(e => console.error('[ProjectDetail] No se pudo consultar firmas de OC en Inbox:', e));
     return () => { cancel = true; };
   }, [project.id]);
-  const company = companies.find(c=>c.name===project.company);
+  const company = resolveCompanyV2(companies,project.companyManagerIdV2,project.company);
   // Fase 3I-1 -- helpers de estatus de firma ELEVADOS al nivel de
   // ProjectDetail. Antes vivían anidados dentro de la IIFE de la pestaña
   // Operación (inaccesibles desde el header/cards). Se movieron aquí SIN
@@ -724,15 +730,16 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       municipio:nextCot.municipio||project.municipio,
       cotizacion:nextCot,
     };
-    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:company});
+    try{await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:resolveQuoteIssuerV2(project,nextCot,companies)});}catch(e){alert(e.message);}
   };
   const freezeProjectQuote=async()=>{
     if(!projectQuoteVersionsEnabled||projectQuoteFreezeBusy)return;
     setProjectQuoteFreezeBusy(true);
     try{
       const current=cotRef.current||project.cotizacion||{};
+      const issuer=resolveQuoteIssuerV2(project,current,companies);
       const result=await quoteVersions2027.freeze(user,{
-        cot:current,note:projectQuoteFreezeNote,config,companyObj:company,
+        cot:current,note:projectQuoteFreezeNote,config,companyObj:issuer,
         buildPdf:async({cot:frozenCot,calc})=>buildCotizacionClienteHTML({
           project:{
             ...project,
@@ -741,7 +748,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             municipio:frozenCot.municipio||project.municipio,
             cotizacion:frozenCot
           },
-          cot:frozenCot,calc,config,companyObj:company
+          cot:frozenCot,calc,config,companyObj:issuer
         })
       });
       if(!result.ok){alert(result.error);return;}
@@ -840,7 +847,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   });
 
   return h('div', null,
-    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
+    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,companies,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
     // Breadcrumb
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
       h('span', { onClick:()=>onNav('projects'), style:{ fontSize:12, color:'var(--blue)', cursor:'pointer' } }, 'Proyectos'),
@@ -1041,7 +1048,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       h('div', { className:'grid-2 mob-1col', style:{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 } },
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Datos del proyecto'),
-        [['Nivel de gobierno',project.nivelGobierno],['Municipio',project.municipio],['Dependencia',project.dependencia],['Tipo procedimiento',project.tipoProcedimiento],['Tipo producto',project.productType],['Empresa operadora',project.company],['Empresa licitante',project.empresaLicitante],['Responsable',project.responsable]].map(([l,v],i)=>
+        [['Nivel de gobierno',project.nivelGobierno],['Municipio',project.municipio],['Dependencia',project.dependencia],['Tipo procedimiento',project.tipoProcedimiento],['Tipo producto',project.productType],['Empresa gestora',project.company||'Sin empresa — pendiente de validación'],['Empresa licitante',project.empresaLicitante],['Responsable',project.responsable]].map(([l,v],i)=>
           h('div', { key:i, style:{ display:'flex', justifyContent:'space-between', padding:'9px 0', borderBottom:'.5px solid var(--b3)', fontSize:13 } },
             h('span', { style:{ color:'var(--t2)' } }, l), h('span', { style:{ fontWeight:500 } }, v||'—'),
           )

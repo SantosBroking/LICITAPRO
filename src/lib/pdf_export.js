@@ -1,3 +1,4 @@
+import {assertPdfIssuerV2} from './company_directory_v2.js';
 import {ocPriceV2} from './oc_v2.js';
 // pdf_export.js — Generador de PDFs para LicitaPro
 // Tres plantillas: Cotización Cliente, Resumen Retornos, Resumen Interno
@@ -206,16 +207,7 @@ const fmtDate = d => {
 // Si en el futuro se agrega una sección nueva aquí, verificar primero que no
 // filtre ninguna cifra de costo/utilidad/margen internos.
 export async function buildCotizacionClienteHTML({ project, cot, calc, config, companyObj }) {
-  // Datos del encabezado: priorizar la empresa del proyecto (si tiene datos), si no usar la config general
-  const cfgEmp = config?.empresa || {};
-  const emp = companyObj && companyObj.name ? {
-    nombreComercial: companyObj.nombreComercial || companyObj.name,
-    razonSocial: companyObj.name || '',
-    rfc: companyObj.rfc || '',
-    direccion: [companyObj.address, companyObj.cp, companyObj.ciudad, companyObj.estado].filter(Boolean).join(', '),
-    telefono: companyObj.telefono || '',
-    correo: companyObj.correo || '',
-  } : cfgEmp;
+  const emp=assertPdfIssuerV2(project,cot,companyObj);
   // Catálogo en vivo: productos base + personalizados del config
   const liveCatMap = {};
   const customCatalogProducts = config?.customProducts || [];
@@ -251,7 +243,7 @@ export async function buildCotizacionClienteHTML({ project, cot, calc, config, c
     return live || p.foto || '';
   }).filter(Boolean);
   // Incluir el logo de la empresa y las fotos de equipo (solo las que son URL de storage, no base64 del catálogo)
-  const logoEmpresa = getCompanyLogo(project.company, companyObj);
+  const logoEmpresa = emp.logo;
   const fotosEquipo = (cot.equipo||[]).map(e => {
     const live = liveCatMap[e.productoId];
     return (live?.photo) || '';
@@ -688,7 +680,7 @@ ${(cot.condicionesLista||[]).length > 0 ? `<div style="background:#f6f6f4;paddin
   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e0ddd8;padding-top:10px">
     <div style="font-size:9px;color:#6b6862;line-height:1.5">
       <strong style="color:#1a1917">${emp.razonSocial||'LICITAPRO'}</strong>${emp.rfc?` &nbsp;·&nbsp; RFC: ${emp.rfc}`:''}<br>
-      ${emp.direccion||''}${emp.telefono?`<br>Tel: ${emp.telefono}`:''}${emp.correo?` &nbsp;·&nbsp; ${emp.correo}`:''}
+      ${emp.direccion||''}${emp.telefono?`<br>Tel: ${emp.telefono}`:''}${emp.correo?` &nbsp;·&nbsp; ${emp.correo}`:''}<br>${esc(emp.pie)}
     </div>
     <div style="font-size:9px;color:#a0998f;text-align:right">Generado: ${new Date().toLocaleDateString('es-MX')}</div>
   </div>
@@ -1062,6 +1054,7 @@ ${partidas.map(p => `
 
 // ── Orden de Compra ───────────────────────────────────────────
 function buildOrdenCompraHTML({ project, partidas, condiciones, folio: folioParam, companyObj }) {
+  const issuer=assertPdfIssuerV2(project,{},companyObj);
   const esc = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const hoy = new Date().toLocaleDateString('es-MX',{year:'numeric',month:'long',day:'numeric'});
   const folio = folioParam || ('OC-' + new Date().getFullYear() + '-' + String(Date.now()).slice(-5));
@@ -1159,11 +1152,11 @@ ${BASE_CSS}
 
   <div class="oc-header">
     <div style="display:flex;align-items:flex-start;gap:14px;flex:1;min-width:0;padding-right:20px">
-      ${(() => { const logo = getCompanyLogo(project.company || 'Broking and Brands Group', companyObj); return logo ? `<img src="${logo}" style="height:60px;width:auto;max-width:120px;flex-shrink:0;object-fit:contain;background:#ffffff;padding:3px;border-radius:4px" />` : ''; })()}
+      <img src="${esc(issuer.logo)}" style="height:60px;width:auto;max-width:120px;object-fit:contain"/>
       <div style="min-width:0">
-        <div style="font-size:12px;font-weight:700;letter-spacing:.5px;line-height:1.3">${esc((companyObj && companyObj.name) ? (companyObj.nombreComercial || companyObj.name) : 'BROKING AND BRANDS GROUP S.A. DE C.V.')}</div>
-        <div style="font-size:9.5px;color:#6b6862;margin-top:2px;line-height:1.45">${esc((companyObj && companyObj.rfc) ? companyObj.rfc : 'BBG1007304K0')}${(() => { const dir = (companyObj && companyObj.address) ? [companyObj.address, companyObj.cp, companyObj.ciudad, companyObj.estado].filter(Boolean).join(', ') : 'Pedregal 23, Piso 1, Lomas de Chapultepec, CDMX'; return dir ? ' · ' + esc(dir) : ''; })()}</div>
-        <div style="font-size:9.5px;color:#6b6862;line-height:1.45">${esc((companyObj && companyObj.telefono) ? companyObj.telefono : '5544432786')}${(() => { const correo = (companyObj && companyObj.correo) ? companyObj.correo : 'santiago@brokingroup.com'; return correo ? ' · ' + esc(correo) : ''; })()}</div>
+        <div style="font-size:12px;font-weight:700;letter-spacing:.5px;line-height:1.3">${esc(issuer.razonSocial)}</div>
+        <div style="font-size:9.5px;color:#6b6862;margin-top:2px;line-height:1.45">${esc(issuer.rfc)}${(() => { const dir = issuer.direccion; return dir ? ' · ' + esc(dir) : ''; })()}</div>
+        <div style="font-size:9.5px;color:#6b6862;line-height:1.45">${esc(issuer.telefono)}${(() => { const correo = issuer.correo; return correo ? ' · ' + esc(correo) : ''; })()}</div>
       </div>
     </div>
     <div class="oc-folio" style="flex-shrink:0">
@@ -1233,7 +1226,7 @@ ${BASE_CSS}
     <div class="sign-box">
       <div class="sign-label">Autoriza</div>
       <div class="sign-name">${esc(project.responsable||'Santiago Mansur')}</div>
-      <div class="sign-company">${esc(project.company||'Broking and Brands Group')}</div>
+      <div class="sign-company">${esc(issuer.razonSocial)}</div>
     </div>
     <div class="sign-box">
       <div class="sign-label">Recibe y acepta</div>

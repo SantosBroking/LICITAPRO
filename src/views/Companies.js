@@ -1,3 +1,4 @@
+import {COMPANY_RELATIONS_V2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // Companies.js — Empresas licitantes
 import { h, useState, useRef } from '../lib/core.js';
 import { uploadFileToStorage, isBase64 } from '../lib/supabase.js';
@@ -340,6 +341,8 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Datos generales'),
         h(Inp, { label:'Razón social', value:c.name||'', onChange:v=>set('name',v) }),
+        h('fieldset',null,h('legend',null,'Relaciones internas con Grupo SATHIA'),COMPANY_RELATIONS_V2.map(r=>h('label',{key:r,style:{display:'block'}},h('input',{type:'checkbox',checked:(c.relacionesV2||[]).includes(r),onChange:e=>set('relacionesV2',e.target.checked?[...(c.relacionesV2||[]),r]:(c.relacionesV2||[]).filter(x=>x!==r))}),r)),h('p',{style:{fontSize:11,color:'var(--t2)'}},'Clasificación interna, no afirma vínculo jurídico.')),
+        h(Inp,{label:'Pie de página corporativo para PDF',value:c.pdfFooterV2||'',onChange:v=>set('pdfFooterV2',v),textarea:true}),
         h(Inp, { label:'RFC', value:c.rfc||'', onChange:v=>set('rfc',v) }),
         h(Inp, { label:'Régimen fiscal', value:c.regimen||'', onChange:v=>set('regimen',v) }),
         h(Inp, { label:'Domicilio fiscal', value:c.address||'', onChange:v=>set('address',v), textarea:true }),
@@ -451,19 +454,19 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
 
   return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 } },
-      h('div', { style:{ fontSize:20, fontWeight:500 } }, 'Empresas licitantes'),
+      h('div', { style:{ fontSize:20, fontWeight:500 } }, 'Directorio de empresas'),
       h('button', { className:'bp', onClick:()=>setSel('new') }, '+ Nueva empresa'),
     ),
     companies.length===0
       ? h(EmptyState, { icon:'◈', title:'No tienes empresas registradas', description:'Sube el acta constitutiva para llenar los datos automáticamente.', actionLabel:'+ Crear primera empresa', onAction:()=>setSel('new') })
       : h('div', { style:{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(min(320px,100%),1fr))', gap:16 } },
-          companies.map(c => {
+          companyDirectoryV2(companies).map(c => {
             const related=projects.filter(p=>p.company===c.name);
             return h('div', { key:c.id, className:'card', style:{ cursor:'pointer', position:'relative' }, onClick:()=>setSel(c.id) },
               h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:12, gap:12 } },
                 h('div', { style:{ flex:1, minWidth:0 } },
                   h('div', { style:{ fontSize:15, fontWeight:500, marginBottom:2, overflow:'hidden', textOverflow:'ellipsis' } }, c.name||'(Sin nombre)'),
-                  h('div', { style:{ fontSize:12, color:'var(--t2)' } }, c.rfc||'Sin RFC', ' · ', c.regimen||'Sin régimen'),
+                  h('div', { style:{ fontSize:12, color:'var(--t2)' } }, c.rfc||'Sin RFC', ' · ', c.regimen||'Sin régimen'),h('div',{style:{fontSize:11}},(c.relacionesV2||[]).join(' · ')||'Relación por validar'),
                 ),
                 h('div', { style:{ display:'flex', gap:6 }, onClick:e=>e.stopPropagation() },
                 getRecipients(c).length>0 && h('button', { onClick:async e=>{ e.stopPropagation();

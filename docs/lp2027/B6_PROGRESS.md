@@ -1,0 +1,2 @@
+# B6 candidato inicial
+Directorio por ID, sin merges por nombre/RFC, relaciones múltiples, gestora/licitante/aliados, selección emisora y PDF sin fallback fiscal. Las selecciones de proyecto nuevas requieren persistencia y validación en backend sin alterar el sanitizador congelado. Pendiente unificar proveedores y clientes legacy, recordatorios privados, revisar informes y pruebas integrales. V06/V17/V19 reales no resueltos ni aplicados. No Production.
