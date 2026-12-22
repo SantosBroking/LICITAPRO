@@ -1,5 +1,5 @@
 import { h, useState, useEffect, useRef } from '../lib/core.js';
-import { listInboxItems, updateInboxItem, markInboxSeen, createInboxItem, commentOnInboxItem, actualizarFirmaInboxItem, uploadFileToStorage, abrirArchivo } from '../lib/supabase.js';
+import { updateInboxItem, markInboxSeen, createInboxItem, commentOnInboxItem, actualizarFirmaInboxItem, uploadFileToStorage, abrirArchivo } from '../lib/supabase.js';
 import { avisarDocumentoFirmadoSubidoInbox, avisarVistoBuenoFinalInbox, avisarFirmaRechazadaInbox } from '../lib/inbox_firma_emails.js'; // Fase 3D-B3
 import { getPermissions } from '../lib/permissions.js';
 import { normalizeProjectName } from '../lib/utils.js';
@@ -46,8 +46,8 @@ function BadgePrioridad({ prioridad }) {
   return h('span', { style:{ fontSize:10, padding:'2px 9px', borderRadius:10, background:col.bg, color:col.tx, fontWeight:600, whiteSpace:'nowrap' } }, (INBOX_PRIORIDAD_LABELS[prioridad]||prioridad).toUpperCase());
 }
 
-export function Inbox({ user, onNav, projects, onSeenChange }) {
-  const [items, setItems] = useState(null); // null = cargando todavía
+export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh }) {
+  const items=sharedItems; // única respuesta de App para lista, contador y atención
   const [error, setError] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos');
   const [filtroTipo, setFiltroTipo] = useState('todos');
@@ -72,29 +72,30 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
   // carga (cargar()) -- así el usuario alcanza a VER qué era nuevo antes
   // de que marcarlo como visto (en segundo plano, justo después) lo
   // vuelva indistinguible en esta misma visita.
-  const sinLeerAlCargarRef = useRef(new Set());
-
-  const cargar = async () => {
-    setError('');
-    try {
-      const { items: nuevos } = await listInboxItems();
-      sinLeerAlCargarRef.current = new Set(nuevos.filter(i => !i[campoVisto]).map(i => i.id));
-      setItems(nuevos);
-      // Fase 2F4 -- MVP: al abrir/recargar el Inbox, se marcan como vistos
-      // TODOS los pendientes visibles para este usuario, después de ya
-      // haberlos cargado (nunca antes).
-      if (sinLeerAlCargarRef.current.size > 0) {
-        markInboxSeen({ all:true })
-          .then(() => { if (onSeenChange) onSeenChange(); })
-          .catch(e => console.error('[Inbox] No se pudo marcar como visto:', e));
-      }
-    } catch(e) {
-      console.error('[Inbox] Error al cargar:', e);
-      setError('No se pudo cargar el inbox: ' + e.message);
-      setItems([]);
+  const [sinLeerAlCargar,setSinLeerAlCargar]=useState(new Set());
+  const opened=useRef(false);
+  const captureAndMark=async nuevos=>{
+    const unread=new Set(nuevos.filter(i=>!i[campoVisto]).map(i=>i.id));
+    setSinLeerAlCargar(unread);
+    if(unread.size>0){
+      try {await markInboxSeen({all:true});await onRefresh();}
+      catch(e){console.error('[Inbox] No se pudo marcar como visto:',e);}
     }
   };
-  useEffect(() => { cargar(); }, []);
+  // Abrir Inbox reutiliza la carga de App; solo lee nuevamente tras escribir.
+  useEffect(()=>{
+    if(items===null||opened.current)return;
+    opened.current=true;
+    captureAndMark(items);
+  },[items]);
+  const cargar=async()=>{
+    setError('');
+    try {
+      const result=await onRefresh();
+      if(!result)throw new Error('No se recibió una respuesta actualizada.');
+      await captureAndMark(result.items);
+    }catch(e){setError('No se pudo cargar el inbox: '+e.message);}
+  };
 
   const accionar = async (id, status) => {
     setBusyId(id);
@@ -111,7 +112,6 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
       await commentOnInboxItem(id, mensaje);
       setRespuestas(p => ({ ...p, [id]: '' }));
       await cargar();
-      if (onSeenChange) onSeenChange();
     } catch(e) { alert('Error al responder: ' + e.message); }
     setBusyId(null);
   };
@@ -147,7 +147,6 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
         });
       } catch(eCorreo) { console.error('[3D-B3] Documento firmado guardado, pero el correo no se pudo enviar:', eCorreo); }
       await cargar();
-      if (onSeenChange) onSeenChange();
       alert('✅ Documento firmado subido correctamente.');
     } catch(e) { alert('Error al subir el documento firmado: ' + e.message); }
     setSubiendoFirmaId(null);
@@ -170,7 +169,6 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
         });
       } catch(eCorreo) { console.error('[3D-B3] Visto bueno final guardado, pero el correo no se pudo enviar:', eCorreo); }
       await cargar();
-      if (onSeenChange) onSeenChange();
     } catch(e) { alert('Error al dar visto bueno final: ' + e.message); }
     setBusyId(null);
   };
@@ -204,7 +202,7 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
     (filtroPrioridad==='todos' || (i.data&&i.data.prioridad)===filtroPrioridad) &&
     (filtroProyecto==='todos' || i.project_id===filtroProyecto) &&
     (filtroCreador==='todos' || i.created_by===filtroCreador) &&
-    (!soloNoLeidos || sinLeerAlCargarRef.current.has(i.id))
+    (!soloNoLeidos || sinLeerAlCargar.has(i.id))
   );
 
   return h('div', null,
@@ -217,7 +215,7 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
       h('button', { onClick:()=>setShowNueva(true), style:{ fontSize:12, padding:'8px 16px', background:'var(--blue)', color:'#fff', border:'none', borderRadius:'var(--r)', cursor:'pointer', fontWeight:500 } }, '+ Nueva petición'),
     ),
     h('div', { style:{ height:12 } }),
-    error && h('div', { style:{ color:'var(--red)', marginBottom:12, fontSize:13, padding:'8px 12px', background:'#FCEBEB', borderRadius:8 } }, error),
+    (error||sharedError) && h('div', { style:{ color:'var(--red)', marginBottom:12, fontSize:13, padding:'8px 12px', background:'#FCEBEB', borderRadius:8 } }, error||sharedError,h('button',{onClick:cargar},'Reintentar')),
 
     // ══ Filtros ══
     h('div', { style:{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' } },
@@ -252,7 +250,7 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
       ? h('div', { className:'card', style:{ textAlign:'center', padding:30, color:'var(--t2)', fontSize:13 } }, 'Sin pendientes con estos filtros.')
       : h('div', { style:{ display:'flex', flexDirection:'column', gap:10 } }, filtrados.map(item => {
           const proyecto = (projects || []).find(p => p.id === item.project_id);
-          const noLeido = sinLeerAlCargarRef.current.has(item.id);
+          const noLeido = sinLeerAlCargar.has(item.id);
           const prioridad = item.data && item.data.prioridad;
           const expandido = expandidoId === item.id;
           return h('div', { key:item.id, className:'card', style: noLeido ? { background:'#FFF8F0', borderLeft:'3px solid var(--red)' } : {} },
@@ -354,7 +352,7 @@ export function Inbox({ user, onNav, projects, onSeenChange }) {
           );
         })),
 
-    showNueva && h(NuevaPeticionModal, { projects, onClose:()=>setShowNueva(false), onCreated:async ()=>{ setShowNueva(false); await cargar(); if (onSeenChange) onSeenChange(); } }),
+    showNueva && h(NuevaPeticionModal, { projects, onClose:()=>setShowNueva(false), onCreated:async ()=>{ setShowNueva(false); await cargar(); } }),
   );
 }
 
