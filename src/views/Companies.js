@@ -311,7 +311,7 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
   const addSocio = () => { if(!newSocio.nombre)return; sC(p=>({...p,socios:[...(p.socios||[]),{nombre:newSocio.nombre,porcentaje:parseFloat(newSocio.porcentaje)||0}]})); setNewSocio({nombre:'',porcentaje:''}); };
   const rmSocio  = i => sC(p=>({...p,socios:(p.socios||[]).filter((_,j)=>j!==i)}));
   const sumSocios = (c.socios||[]).reduce((s,x)=>s+(x.porcentaje||0),0);
-  const save = () => { onSave(c); if(logFn)logFn(user,c.id?'actualizó':'creó','empresa',c.id||'new',c.name||''); onBack(); };
+  const save = async () => { if(await onSave(c))onBack(); };
 
   return h('div', null,
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
@@ -447,7 +447,7 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
       : companies.find(c=>c.id===sel);
     if (!co) { setSel(null); return null; }
     return h('div', null,
-      h(CompanyProfile, { company:co, config, projects, onSave:c=>{ onSave(c); }, onBack:()=>setSel(null), onRequestDelete:sel==='new'?null:()=>requestDelete(co), user, logFn, onUpdateProject }),
+      h(CompanyProfile, { company:co, config, projects, onSave, onBack:()=>setSel(null), onRequestDelete:sel==='new'?null:()=>requestDelete(co), user, logFn, onUpdateProject }),
       deleteState && renderDeleteModal(deleteState,setDeleteState,confirmDelete),
     );
   }

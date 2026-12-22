@@ -208,6 +208,7 @@ const fmtDate = d => {
 // filtre ninguna cifra de costo/utilidad/margen internos.
 export async function buildCotizacionClienteHTML({ project, cot, calc, config, companyObj }) {
   const emp=assertPdfIssuerV2(project,cot,companyObj);
+  const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   // Catálogo en vivo: productos base + personalizados del config
   const liveCatMap = {};
   const customCatalogProducts = config?.customProducts || [];
