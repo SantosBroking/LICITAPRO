@@ -124,6 +124,16 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
   let nuevoProject = sanitizeProjectUpdateForRole(originalProject, incomingClean, appUser);
   const {validateProjectStatusSaveV2,copyStatusEvidenceV2}=await import('../src/lib/project_status_v2.js');
   nuevoProject=copyStatusEvidenceV2(nuevoProject,incomingClean);
+  const {copyCompanyRolesV2,companyRolesChangedV2,validateCompanyRolesV2}=await import('../src/lib/company_directory_v2.js');
+  nuevoProject=copyCompanyRolesV2(nuevoProject,incomingClean,originalProject,appUser);
+  if(companyRolesChangedV2(originalProject,nuevoProject)){
+    try{
+      const r=await fetch(`${SUPA_URL}/rest/v1/companies?user_id=eq.${WORKSPACE_ID}&select=data`,{headers:restHeaders});
+      if(!r.ok)throw Error('Directorio no disponible');
+      const guard=validateCompanyRolesV2(originalProject,nuevoProject,(await r.json()).map(x=>x.data));
+      if(!guard.ok)return res.status(409).json({ok:false,error:guard.error});
+    }catch(e){return res.status(502).json({ok:false,error:'No se pudo validar el Directorio'});}
+  }
   const statusGuard=validateProjectStatusSaveV2(originalProject,nuevoProject,appUser);if(!statusGuard.ok)return res.status(409).json({ok:false,error:statusGuard.error});
   const {validateOCSaveV2,ocSignerCapabilityV2}=await import('../src/lib/oc_v2.js');
   const ocGuard=validateOCSaveV2(originalProject,nuevoProject,{...appUser,ocSigner:ocSignerCapabilityV2(appUser.id,process.env.LP_OC_SIGNER_IDS)});if(!ocGuard.ok)return res.status(409).json({ok:false,error:ocGuard.error});

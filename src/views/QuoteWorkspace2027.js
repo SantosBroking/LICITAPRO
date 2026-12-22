@@ -131,7 +131,7 @@ export default function QuoteWorkspace2027({
   const printPdf=()=>setEmissionOpen(true);
   const confirmEmission=async emission=>{
     const nextCot={...cot,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
-    await Promise.resolve(persistDraft(nextCot));
+    const saved=await Promise.resolve(persistDraft(nextCot));if(saved===false)return;
     setEmissionOpen(false);
     const calc=calcCotizacion(nextCot);
     const emissionProject={

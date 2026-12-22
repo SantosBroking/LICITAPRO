@@ -1,3 +1,4 @@
+import {copyCompanyRolesV2,companyRolesChangedV2} from './lib/company_directory_v2.js';
 import {copyStatusEvidenceV2} from './lib/project_status_v2.js';
 import {DEMO_HISTORY_ALIASES_V2} from './lib/actor_identity_v2.js';
 // App.js — Estado global, navegación y CRUD
@@ -486,7 +487,7 @@ export default function App() {
 
   const handleSaveProject = useCallback(async (p, navigate) => {
     const original = projects.find(x=>x.id===p.id);
-    const paraGuardar = copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,p,user),p); // Fase 2A2 — admin: sin cambios; empleado: merge seguro contra el original
+    const paraGuardar = copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,p,user),p),p,original,user); // Fase 2A2 — admin: sin cambios; empleado: merge seguro contra el original
     // Fase 2A4 — decisión deliberada, verificada con pruebas reales: NO se
     // recalcula montoEstimado aquí para guardados de empleado. Cualquier
     // edición desde CotizacionOperativa.js (cantidad, partida nueva, etc.)
@@ -497,7 +498,7 @@ export default function App() {
     // ya lo hace, sin necesidad de lógica adicional aquí) hasta que admin
     // vuelva a abrir Cotización completa y lo recalcule con los precios
     // reales. Esto no es un caso "a veces seguro" — desde esta vía nunca lo es.
-    const ocChanged=!!original&&(original.status!==paraGuardar.status||JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]));
+    const ocChanged=!!original&&(companyRolesChangedV2(original,paraGuardar)||original.status!==paraGuardar.status||JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]));
     if(!ocChanged)setProjects(prev => { const ex=prev.find(x=>x.id===paraGuardar.id); return ex?prev.map(x=>x.id===paraGuardar.id?paraGuardar:x):[paraGuardar,...prev]; });
     if (navigate) nav('project_detail', paraGuardar.id);
     try {
@@ -537,8 +538,8 @@ export default function App() {
 
   const upProject = useCallback(async (updated) => {
     const original = projects.find(x=>x.id===updated.id);
-    const paraGuardar = copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,updated,user),updated); // Fase 2A2 — preserva exactamente el merge por rol existente
-    if(original?.status!==paraGuardar.status||JSON.stringify(original?.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[])){
+    const paraGuardar = copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,updated,user),updated),updated,original,user); // Fase 2A2 — preserva exactamente el merge por rol existente
+    if(companyRolesChangedV2(original,paraGuardar)||original?.status!==paraGuardar.status||JSON.stringify(original?.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[])){
       if(_projectSaveQueue.current.isBusy(paraGuardar.id)){alert('Hay una edición anterior pendiente. Vuelve a intentar cuando se guarde.');return false;}
       try{const guardado=await saveProjectViaEndpoint(paraGuardar);setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));return true;}
       catch(e){alert('No se guardó el cambio de estado u OC: '+(e.message||e));return false;}

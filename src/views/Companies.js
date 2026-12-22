@@ -1,3 +1,4 @@
+import {directoryReminderV2} from '../lib/supabase.js';
 import {COMPANY_RELATIONS_V2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // Companies.js — Empresas licitantes
 import { h, useState, useRef } from '../lib/core.js';
@@ -277,6 +278,13 @@ export function DocumentosMembretados({ company, projects, config, onUpdate, onU
   );
 }
 
+function PrivateRemindersV2({company,user}){
+ const [rows,setRows]=useState([]),[draft,setDraft]=useState({text:'',dueDate:'',done:false}),[editing,setEditing]=useState(null),[message,setMessage]=useState('');
+ const load=async()=>{try{const r=await directoryReminderV2({action:'list'});setRows((r.reminders||[]).filter(x=>x.company_id===company.id));}catch(e){setMessage(e.message);}};
+ useEffect(()=>{let alive=true;setRows([]);directoryReminderV2({action:'list'}).then(r=>{if(alive)setRows((r.reminders||[]).filter(x=>x.company_id===company.id));}).catch(e=>{if(alive)setMessage(e.message);});return()=>{alive=false;};},[company.id,user?.id]);
+ const save=async()=>{try{await directoryReminderV2({...draft,action:editing?'update':'create',companyId:company.id,id:editing?.id,expectedUpdatedAt:editing?.updated_at});setEditing(null);setDraft({text:'',dueDate:'',done:false});setMessage('Guardado solo para ti');await load();}catch(e){setMessage(e.message);}};
+ return h('div',{className:'card',style:{marginBottom:12}},h('strong',null,'Mis recordatorios privados'),h('p',{style:{fontSize:12}},'Solo tú puedes verlos y editarlos.'),rows.map(r=>h('div',{key:r.id,style:{padding:'6px 0'}},r.data.text+' · '+(r.data.dueDate||'Sin fecha')+(r.data.done?' · Completado':''),h('button',{onClick:()=>{setEditing(r);setDraft({...r.data,dueDate:r.data.dueDate||''});}},'Editar'))),h('input',{value:draft.text,placeholder:'Recordatorio',onChange:e=>setDraft({...draft,text:e.target.value})}),h('input',{type:'date',value:draft.dueDate,onChange:e=>setDraft({...draft,dueDate:e.target.value})}),h('label',null,h('input',{type:'checkbox',checked:draft.done,onChange:e=>setDraft({...draft,done:e.target.checked})}),'Completado'),h('button',{onClick:save,disabled:!draft.text.trim()},'Guardar recordatorio'),message&&h('div',{role:'status'},message));
+}
 export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user, logFn, config, projects, onUpdateProject }) {
   const [c, sC]       = useState(JSON.parse(JSON.stringify(company)));
   const [parsing, setParsing] = useState(false);
@@ -426,6 +434,7 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
         h('button', { onClick:addSocio }, '+ Agregar'),
       ),
     ),
+    company.name&&h(PrivateRemindersV2,{key:user?.id+':'+company.id,company,user}),
     h(EmpresaDocsCard, { company:c, onUpdate:sC }),
     h(DocumentosMembretados, { company:c, projects, config, onUpdate:(updated)=>{ sC(updated); onSave(updated); }, onUpdateProject }),
     onRequestDelete && h('div', { className:'card', style:{ borderLeft:'3px solid #E24B4A', marginBottom:20 } },
@@ -447,7 +456,7 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
       : companies.find(c=>c.id===sel);
     if (!co) { setSel(null); return null; }
     return h('div', null,
-      h(CompanyProfile, { company:co, config, projects, onSave, onBack:()=>setSel(null), onRequestDelete:sel==='new'?null:()=>requestDelete(co), user, logFn, onUpdateProject }),
+      h(CompanyProfile, { company:co, config, projects, onSave, onBack:()=>setSel(null), onRequestDelete:null, user, logFn, onUpdateProject }),
       deleteState && renderDeleteModal(deleteState,setDeleteState,confirmDelete),
     );
   }
@@ -475,7 +484,7 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
                     alert('✅ Recordatorio enviado a: ' + getRecipients(c).join(', '));
                   } catch(err) { alert('Error: ' + err.message); }
                 }, style:{ fontSize:11, padding:'4px 10px', color:'var(--blue)', background:'transparent', border:'.5px solid var(--blue-border)' } }, '📧 Recordatorio'),
-                h('button', { onClick:e=>{ e.stopPropagation(); requestDelete(c); }, style:{ fontSize:11, padding:'4px 10px', color:'#E24B4A', background:'transparent', border:'.5px solid #E24B4A33' } }, '🗑 Eliminar'),
+
               ),
               ),
               h('div', { style:{ display:'grid', gridTemplateColumns:'1fr 1fr', fontSize:12 } },

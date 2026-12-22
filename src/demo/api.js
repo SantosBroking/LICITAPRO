@@ -1,3 +1,5 @@
+import {updateReminderV2} from '../lib/directory_reminders_v2.js';
+import {copyCompanyRolesV2,companyRolesChangedV2,validateCompanyRolesV2,sanitizeCompanyV2} from '../lib/company_directory_v2.js';
 import {validateProjectStatusSaveV2,copyStatusEvidenceV2} from '../lib/project_status_v2.js';
 import {validateOCSaveV2} from '../lib/oc_v2.js';
 import {projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
@@ -265,9 +267,12 @@ export async function handleDemoApiRequest(input,init={}){
   }
 
   if(path==='/api/save-company'){
+    if(payload.entity==='directory_reminder'){
+      try{const p=payload.payload||{};if(p.action==='create'&&!dataRows(state,'companies').some(c=>c.id===p.companyId))throw Error('Empresa no encontrada');const r=updateReminderV2(state.meta.directoryRemindersV2||[],user,p,new Date().toISOString(),globalThis.crypto?.randomUUID?.()||'reminder-'+Date.now()+'-'+Math.random());if(p.action!=='list'){state.meta.directoryRemindersV2=r.rows;setDemoState(state);}return json({ok:true,reminders:r.reminders,reminder:r.row});}catch(e){return json({ok:false,error:e.message},409);}
+    }
     if(payload.entity==='company'){
       const incoming=payload.payload||{}, original=dataRows(state,'companies').find(x=>x.id===incoming.id);
-      const safe=sanitizeCompanyUpdateForRole(original,incoming,user);
+      let safe;try{safe=sanitizeCompanyV2(original,sanitizeCompanyUpdateForRole(original,incoming,user),incoming,user);}catch(e){return json({ok:false,error:e.message},400);}
       upsertDataRow(state,'companies',safe); setDemoState(state); return json({ok:true,company:safe});
     }
     if(payload.entity==='config'){
@@ -281,7 +286,8 @@ export async function handleDemoApiRequest(input,init={}){
   if(path==='/api/save-project'){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
-      const safe=copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,incoming,user),incoming);
+      const safe=copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,incoming,user),incoming),incoming,original,user);
+      if(companyRolesChangedV2(original,safe)){const v=validateCompanyRolesV2(original,safe,dataRows(state,'companies'));if(!v.ok)return json({ok:false,error:v.error},409);}
       const statusGuard=validateProjectStatusSaveV2(original,safe,user);if(!statusGuard.ok)return json({ok:false,error:statusGuard.error},409);
       const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
       for(const o of safe.ordenesCompra||[]){const old=(original?.ordenesCompra||[]).find(x=>x.id===o.id);if(o.ocStateV2==='confirmada'&&old?.ocStateV2==='firma'){const doc=o.signedDocumentV2;const obj=(state.meta.auditStorageObjects||[]).find(x=>x.bucket==='licitapro'&&x.path===doc?.url&&x.mime==='application/pdf'&&x.size>0);if(!obj)return json({ok:false,error:'No existe el PDF firmado en el almacenamiento demo'},409);}}

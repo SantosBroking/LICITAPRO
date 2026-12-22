@@ -65,6 +65,7 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ ok:false, error:'Falta el cuerpo de la solicitud' });
   }
 
+  if (body.entity === 'directory_reminder') return handleDirectoryReminder(res,appUser,serviceKey,body.payload);
   if (body.entity === 'config') return handleSaveConfig(res, appUser, serviceKey, body.payload);
   if (body.entity === 'company') return handleSaveCompany(res, appUser, serviceKey, body.payload);
   return res.status(400).json({ ok:false, error:'Falta entity ("company" o "config") en la solicitud' });
@@ -109,7 +110,9 @@ async function handleSaveCompany(res, appUser, serviceKey, incomingCompany) {
   // simulando que sí existe -- si no la encontramos, es creación legítima
   // (empleado sí puede crear empresas hoy, sin gate de vista) o edición de
   // una que ya existe; sanitizeCompanyUpdateForRole ya maneja ambos casos.
-  const nuevaCompany = sanitizeCompanyUpdateForRole(originalCompany, incomingCompany, appUser);
+  let nuevaCompany;
+  try{const {sanitizeCompanyV2}=await import('../src/lib/company_directory_v2.js');nuevaCompany=sanitizeCompanyV2(originalCompany,sanitizeCompanyUpdateForRole(originalCompany,incomingCompany,appUser),incomingCompany,appUser);}
+  catch(e){return res.status(400).json({ok:false,error:e.message});}
 
   try {
     const r = await fetch(`${SUPA_URL}/rest/v1/companies?on_conflict=id`, {
@@ -207,4 +210,25 @@ async function handleSaveConfig(res, appUser, serviceKey, incomingConfig) {
   } catch(e) { console.warn('[save-config] No se pudo releer tras guardar, se regresa el valor calculado:', e.message); }
 
   return res.status(200).json({ ok:true, config: configGuardado });
+}
+
+async function handleDirectoryReminder(res,actor,serviceKey,p={}){
+ const {updateReminderV2}=await import('../src/lib/directory_reminders_v2.js');
+ const headers={apikey:serviceKey,Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'};
+ const base=SUPA_URL+'/rest/v1/directory_reminders_v2',owner='owner_id=eq.'+encodeURIComponent(actor.id);
+ try{
+  const r=await fetch(base+'?'+owner,{headers});if(!r.ok)throw Error('Recordatorios no disponibles');
+  const rows=await r.json();
+  if(p.action==='list')return res.status(200).json({ok:true,reminders:rows});
+  if(p.action==='create'){
+   const co=await fetch(SUPA_URL+'/rest/v1/companies?id=eq.'+encodeURIComponent(p.companyId)+'&user_id=eq.'+WORKSPACE_ID+'&select=id',{headers});
+   if(!co.ok||!(await co.json()).length)throw Error('Empresa no encontrada');
+  }
+  const {row}=updateReminderV2(rows,actor,p,new Date().toISOString(),require('node:crypto').randomUUID());
+  const url=p.action==='create'?base:base+'?'+owner+'&id=eq.'+encodeURIComponent(row.id)+'&updated_at=eq.'+encodeURIComponent(p.expectedUpdatedAt);
+  const w=await fetch(url,{method:p.action==='create'?'POST':'PATCH',headers:{...headers,Prefer:'return=representation'},body:JSON.stringify(row)});
+  if(!w.ok)throw Error('No se guardó el recordatorio');
+  const saved=await w.json();if(saved.length!==1)throw Error('Conflicto de edición');
+  return res.status(200).json({ok:true,reminder:saved[0]});
+ }catch(e){return res.status(409).json({ok:false,error:e.message});}
 }

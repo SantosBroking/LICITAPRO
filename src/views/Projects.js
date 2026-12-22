@@ -707,8 +707,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const confirmQuoteEmission=async emission=>{
     const current=cotRef.current||project.cotizacion||{};
     const nextCot={...current,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
+    const saved=await updProject({...project,cotizacion:nextCot});if(saved===false)return;
     cotRef.current=nextCot;
-    updProject({...project,cotizacion:nextCot});
     setShowQuoteEmission(false);
     const cc=calcCotizacion(nextCot);
     const emissionProject={

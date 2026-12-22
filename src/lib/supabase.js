@@ -610,3 +610,5 @@ export async function abrirArchivo(urlOrPath) {
   const url = await signedUrl(urlOrPath, 3600);
   window.open(url, '_blank');
 }
+
+export async function directoryReminderV2(payload){return postJsonWithSession('/api/save-company',{entity:'directory_reminder',payload});}

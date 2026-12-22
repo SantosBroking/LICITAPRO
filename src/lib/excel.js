@@ -1,3 +1,4 @@
+import {companyDirectoryV2} from './company_directory_v2.js';
 // ─────────────────────────────────────────────────────────────
 // excel.js  —  Exportación a Excel (usa window.XLSX global)
 // ─────────────────────────────────────────────────────────────
@@ -139,12 +140,12 @@ export const shEmpresas = (companies) => ({
   widths: [28,16,22,14,32,8,16,24,22,12,12,40,40],
   data: [
     ['Empresa','RFC','Régimen','Situación','Domicilio','CP','Estado',
-     'Notario','Notaría','Escritura','F. escritura','Objeto social','Socios'],
-    ...companies.map(c => [
+     'Notario','Notaría','Escritura','F. escritura','Objeto social','Socios','Relaciones internas'],
+    ...companyDirectoryV2(companies).map(c => [
       c.name||'', c.rfc||'', c.regimen||'', c.situacion||'', c.address||'',
       c.cp||'', c.estado||'', c.notario||'', c.notaria||'', c.escritura||'',
       c.fechaEscritura||'', c.objetoSocial||'',
-      (c.socios||[]).map(s => `${s.nombre} (${s.porcentaje}%)`).join('; '),
+      (c.socios||[]).map(s => `${s.nombre} (${s.porcentaje}%)`).join('; '),(c.relacionesV2||[]).join('; '),
     ]),
   ],
 });
