@@ -47,3 +47,9 @@ test('B2: inventario y archivo se auditan localmente; admin sin lectura financie
  await post('/api/admin-users',{action:'update',targetId:'demo-otro-admin',economics_read:false,economics_write:false});
  setDemoProfile('demo-otro-admin');assert.ok(readDemoAudit().length>0);assert.ok(readDemoAudit().every(x=>x.changes.length===0));
 });
+
+test('B2: no atribuye un motivo histórico a un cambio distinto',()=>{
+ const a={tables:{projects:[{id:'p',data:{archivedReason:'Motivo anterior',montoEstimado:1}}]}};
+ const b={tables:{projects:[{id:'p',data:{archivedReason:'Motivo anterior',montoEstimado:2}}]}};
+ assert.equal(buildAuditEntries(a,b,{id:'demo'})[0].reason,'Motivo no capturado; cambio confirmado');
+});

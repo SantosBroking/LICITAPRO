@@ -8,7 +8,7 @@ returns jsonb language plpgsql immutable set search_path=pg_catalog as $$
 declare t text;
 begin
  if v is null then return null; end if;
- if k ~* '(^authorization$|^token$|password|secret|credential|api.?key|resend.?key|service.?role.?key|access.?token|refresh.?token|private.?key|llave.?correo|clave.?correo)' then
+ if k ~* '((^|[.])(authorization|token)$|password|secret|credential|api.?key|resend.?key|service.?role.?key|access.?token|refresh.?token|private.?key|llave.?correo|clave.?correo)' then
    return to_jsonb('[credencial omitida]'::text);
  end if;
  if jsonb_typeof(v)='object' then
@@ -28,7 +28,7 @@ returns jsonb language plpgsql immutable set search_path=pg_catalog as $$
 declare k text; out_rows jsonb:='[]'::jsonb;
 begin
  if a is not distinct from b then return out_rows; end if;
- if jsonb_typeof(a)='object' and jsonb_typeof(b)='object' and p !~* '(password|secret|credential|api.?key|resend.?key|service.?role.?key|access.?token|refresh.?token|private.?key|llave.?correo|clave.?correo)' then
+ if jsonb_typeof(a)='object' and jsonb_typeof(b)='object' and p !~* '((^|[.])(authorization|token)$|password|secret|credential|api.?key|resend.?key|service.?role.?key|access.?token|refresh.?token|private.?key|llave.?correo|clave.?correo)' then
   for k in select key from jsonb_object_keys(a) as aa(key) union select key from jsonb_object_keys(b) as bb(key) loop
    out_rows:=out_rows||lp_audit_private.diff(a->k,b->k,case when p='' then k else p||'.'||k end);
   end loop;
@@ -69,7 +69,14 @@ begin
  action_name:=case TG_OP when 'INSERT' then 'creación' when 'DELETE' then 'retiro' else 'actualización' end;
  if TG_OP='UPDATE' and coalesce(a#>>'{data,archived}','false')<>'true' and b#>>'{data,archived}'='true' then action_name:='archivo'; end if;
  if TG_OP='UPDATE' and a#>>'{data,archived}'='true' and coalesce(b#>>'{data,archived}','false')<>'true' then action_name:='restauración'; end if;
- reason:=coalesce(nullif(row_data#>>'{data,archivedReason}',''),nullif(row_data#>>'{data,motivo}',''),nullif(row_data#>>'{data,reason}',''),nullif(row_data#>>'{data,comentario}',''),nullif(row_data#>>'{history,-1,comentario}',''),'Motivo no capturado; cambio confirmado');
+ reason:=coalesce(
+ case when a#>>'{data,archivedReason}' is distinct from b#>>'{data,archivedReason}' then nullif(b#>>'{data,archivedReason}','') end,
+ case when a#>>'{data,motivo}' is distinct from b#>>'{data,motivo}' then nullif(b#>>'{data,motivo}','') end,
+ case when a#>>'{data,reason}' is distinct from b#>>'{data,reason}' then nullif(b#>>'{data,reason}','') end,
+ case when a#>>'{data,comentario}' is distinct from b#>>'{data,comentario}' then nullif(b#>>'{data,comentario}','') end,
+ case when a#>'{data,statusHistory}' is distinct from b#>'{data,statusHistory}' then nullif(b#>>'{data,statusHistory,-1,motivo}','') end,
+ case when a->'history' is distinct from b->'history' then nullif(b#>>'{history,-1,comentario}','') end,
+ 'Motivo no capturado; cambio confirmado');
  insert into public.audit_log(id,user_id,created_at,data) values(event_id,workspace,at_time,jsonb_build_object(
  'id',event_id,'timestamp',at_time,'userId',actor,'userName',actor_name,'action',action_name,'entity',TG_TABLE_NAME,'entityId',entity_id,'reason',lp_audit_private.redact(to_jsonb(reason),'reason'),'details',(select string_agg(e->>'field',', ') from jsonb_array_elements(d) e),'changes',d,'source','db-trigger','es_prueba',false));
  if TG_OP='DELETE' then return OLD; else return NEW; end if;

@@ -43,9 +43,11 @@ const body=row=>{
   if(!row)return undefined;
   const copy={...row};for(const k of metaFields)delete copy[k];return copy;
 };
-const readableReason=(row,ctx)=>{
-  const d=row?.data||row||{};
-  const explicit=ctx.reason||d.archivedReason||d.reason||d.motivo||d.commentary||d.comentario;
+const readableReason=(previous,row,ctx)=>{
+  const a=previous?.data||previous||{},d=row?.data||row||{};
+  const changed=['archivedReason','reason','motivo','commentary','comentario'].find(k=>d[k]!==a[k]&&typeof d[k]==='string'&&d[k].trim());
+  const history=canonical(d.statusHistory)!==canonical(a.statusHistory)?d.statusHistory?.at(-1):null;
+  const explicit=ctx.reason||(changed?d[changed]:null)||history?.motivo||history?.reason;
   return typeof explicit==='string'&&explicit.trim()?redact(explicit.trim()):'Motivo no capturado; cambio confirmado';
 };
 let seq=0;
@@ -59,7 +61,7 @@ export function buildAuditEntries(before,after,actor,context={}){
       if(!changes.length)continue;
       const action=!x?'creación':!y?'retiro':(x.data?.archived!==true&&y.data?.archived===true)?'archivo':(x.data?.archived===true&&y.data?.archived!==true)?'restauración':'actualización';
       const eventId=globalThis.crypto?.randomUUID?.()||'audit-'+Date.now()+'-'+(++seq);
-      const reason=readableReason(y||x,context);
+      const reason=readableReason(x,y,context);
       events.push({id:eventId,timestamp:at,userId:actor?.id||'sistema-demo',userName:actor?.name||actor?.email||'Sistema demo',action,entity:table,entityId:id,reason,details:changes.map(c=>c.field).join(', '),changes,source:context.source||'demo',es_prueba:false});
     }
   }
