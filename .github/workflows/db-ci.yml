@@ -68,6 +68,15 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/008_audit_v2_up.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_008_audit_v2.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/008_audit_v2_down.sql
+      - name: B3 user guards, direct API bypass and concurrent last-admin protection
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/009_user_guards_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_009_user_guards.sql
+          bash sql/lp2027/test_009_admin_concurrency.sh
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/009_user_guards_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/009_user_guards_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_009_user_guards.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/009_user_guards_down.sql
       - name: Inventory double-commitment concurrency
         run: bash sql/lp2027/test_inventory_concurrency.sh
       - name: Atomic concurrent numbering

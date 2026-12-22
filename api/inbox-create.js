@@ -159,7 +159,17 @@ module.exports = async function handler(req, res) {
   // siendo el único criterio real de "es mío" en el resto de los
   // endpoints. Se acota a un string corto, sin validar que sea un email
   // real de un usuario existente (bajo riesgo, es solo metadata).
-  const assignedToLimitado = (typeof assigned_to === 'string' && assigned_to.trim()) ? assigned_to.trim().slice(0, 200) : null;
+  let assignedToLimitado = (typeof assigned_to === 'string' && assigned_to.trim()) ? assigned_to.trim().slice(0, 200) : null;
+  if(type==='proyecto_nuevo'){
+    const approverId=process.env.LP_APPROVER_USER_ID;
+    if(!approverId||!project_id)return res.status(409).json({ok:false,error:'Aprobador exclusivo o proyecto no configurado'});
+    try{
+      const r=await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${encodeURIComponent(approverId)}&select=email,role,active`,{headers:{apikey:serviceKey,Authorization:`Bearer ${serviceKey}`}});
+      const p=r.ok?(await r.json())[0]:null;
+      if(!p||p.role!=='admin'||!p.active)return res.status(409).json({ok:false,error:'Aprobador exclusivo no disponible'});
+      assignedToLimitado=p.email;dataLimitada.accionSolicitada='aprobar';
+    }catch(e){return res.status(502).json({ok:false,error:'No se pudo verificar aprobador'});}
+  }
 
   const ahora = new Date().toISOString();
   const nuevoItem = {

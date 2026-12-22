@@ -28,6 +28,11 @@ jobs:
       - name: Demo isolation tests
         run: node --test src/demo/*.test.js
 
+      - name: B3 browser smoke (isolated local source, no secrets)
+        run: |
+          npm install --prefix /tmp/lp-b3-browser --no-save --ignore-scripts --no-audit --no-fund playwright@1.51.1
+          LP_BROWSER_MODULE=/tmp/lp-b3-browser/node_modules/playwright/index.mjs node scripts/b3_browser_smoke.mjs
+
       - name: Vercel operational fixture benchmark
         run: node scripts/vercel_operational_fixture_bench.mjs
 

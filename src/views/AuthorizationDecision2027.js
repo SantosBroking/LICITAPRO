@@ -64,6 +64,7 @@ export default function AuthorizationDecision2027({item,inboxItems,projects,user
   if(!item)return null;
   const project=(projects||[]).find(p=>p.id===item.project_id);
   const isOffer=item.type==='validar_oferta_financiera'||item.type==='aprobar_oferta';
+  const isLegacyOffer=isOffer&&item.data?.approvalPolicy!=='santiago-only-v2';
   const version=isOffer?quoteVersions2027.get(user,item.data?.quoteUid,item.data?.versionNumber).data:null;
   const integrity=isOffer&&version?verifyFrozenVersion2027(version):null;
   const line=authorizationLine2027({
@@ -127,9 +128,9 @@ export default function AuthorizationDecision2027({item,inboxItems,projects,user
       h('div',{style:{fontSize:11,fontWeight:700,marginBottom:6}},'Línea de autorizaciones'),
       h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:6}},
         h(Step,{label:'Participación · Santiago',item:line.participation?.item,fallback:line.participation?.state}),
-        isOffer&&h(Step,{label:'Validación financiera · Mau',item:line.mau,fallback:'pendiente'}),
+        isLegacyOffer&&h(Step,{label:'Histórico · Validación financiera',item:line.mau,fallback:'pendiente'}),
         isOffer&&h(Step,{label:'Aprobación · Santiago',item:line.santiago,fallback:'pendiente'}),
-        isOffer&&h(Step,{label:'Aprobación · Thiago',item:line.thiago,fallback:'pendiente'})
+        isLegacyOffer&&h(Step,{label:'Histórico · Aprobación adicional',item:line.thiago,fallback:'pendiente'})
       )
     ),
     blocker&&h('div',{style:{fontSize:11,color:'var(--amber)',fontWeight:700,marginTop:10}},'Qué impide continuar: '+blocker),

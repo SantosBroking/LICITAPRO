@@ -43,7 +43,8 @@ El código de `lp2027/dev-001` desde QA-04 **consulta** `user_profiles.economics
 
 - `src/lib/supabase.js` (`buildAppUser`, login de todos los usuarios);
 - `api/get-workspace-data.js` (perfil del solicitante);
-- `api/admin-users.js` (listado y validación de cambios de usuarios).
+- `api/admin-users.js` (listado y validación de cambios de usuarios);
+- `api/save-project.js` (B3: verificar Economía antes de aceptar cambios y filtrar la respuesta).
 
 Si ese código llega a Production **antes** de que existan las columnas, PostgREST rechaza la consulta: **nadie puede iniciar sesión**, `get-workspace-data` responde 403 a todos y la gestión de usuarios falla. No se implementa fallback de esquema (decisión QA-04A).
 

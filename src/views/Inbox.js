@@ -1,3 +1,5 @@
+import {actorLabelV2,DEMO_HISTORY_ALIASES_V2} from '../lib/actor_identity_v2.js';
+import { isExclusiveApproverV2 } from '../lib/authorizers2027.js';
 import { h, useState, useEffect, useRef } from '../lib/core.js';
 import { updateInboxItem, markInboxSeen, createInboxItem, commentOnInboxItem, actualizarFirmaInboxItem, uploadFileToStorage, abrirArchivo } from '../lib/supabase.js';
 import { avisarDocumentoFirmadoSubidoInbox, avisarVistoBuenoFinalInbox, avisarFirmaRechazadaInbox } from '../lib/inbox_firma_emails.js'; // Fase 3D-B3
@@ -46,8 +48,8 @@ function BadgePrioridad({ prioridad }) {
   return h('span', { style:{ fontSize:10, padding:'2px 9px', borderRadius:10, background:col.bg, color:col.tx, fontWeight:600, whiteSpace:'nowrap' } }, (INBOX_PRIORIDAD_LABELS[prioridad]||prioridad).toUpperCase());
 }
 
-export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh }) {
-  const items=sharedItems; // única respuesta de App para lista, contador y atención
+export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh, identityAliases=[] }) {
+  const items=Array.isArray(sharedItems)?sharedItems:null; // única respuesta de App para lista, contador y atención
   const [error, setError] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos');
   const [filtroTipo, setFiltroTipo] = useState('todos');
@@ -274,7 +276,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
                     h('span', null, (proyecto ? normalizeProjectName(proyecto.name) : (item.project_id || 'sin proyecto')),
                       (proyecto && proyecto.folioProyecto) ? ' ('+proyecto.folioProyecto+')' : ''),
                     h('span', { className:'sep' }, ' · '),
-                    h('span', null, (item.created_by||'—')),
+                    h('span', null, actorLabelV2(item.created_by,identityAliases)),
                     h('span', { className:'sep' }, ' · '),
                     h('span', null, item.created_at ? new Date(item.created_at).toLocaleString('es-MX') : '—'),
                   ),
@@ -291,7 +293,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
                 item.data?.accionSolicitada && h('div', null, 'Acción solicitada: ', h('b', null, INBOX_ACCION_LABELS[item.data.accionSolicitada]||item.data.accionSolicitada)),
                 item.data?.referenciaLabel && h('div', null, 'Referencia: ', h('b', null, item.data.referenciaLabel)),
                 item.data?.dueDate && h('div', null, 'Fecha límite: ', h('b', null, item.data.dueDate)),
-                item.assigned_to && h('div', null, 'Asignado a: ', h('b', null, item.assigned_to)),
+                item.assigned_to && h('div', null, 'Asignado a: ', h('b', null, actorLabelV2(item.assigned_to,identityAliases))),
               ),
               // Fase 3D-B2 -- bloque especial, EXCLUSIVO de items
               // type==='firma_documento'. Nunca muestra nada financiero --
@@ -330,7 +332,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
               // ── Botones admin genéricos -- ya NO se muestran para
               // firma_documento (reemplazados por la fila específica de
               // arriba) ──
-              isAdmin && item.type !== 'firma_documento' && !ESTATUS_FINALES.includes(item.status) && h('div', { onClick:e=>e.stopPropagation() },
+              isAdmin && item.type !== 'firma_documento' && (item.type!=='proyecto_nuevo'||isExclusiveApproverV2(user)) && !['autorizar_participacion','validar_oferta_financiera','aprobar_oferta'].includes(item.type) && !ESTATUS_FINALES.includes(item.status) && h('div', { onClick:e=>e.stopPropagation() },
                 h('input', { placeholder:'Comentario (opcional)', value:comentarios[item.id]||'', onChange:e=>setComentarios(p=>({...p,[item.id]:e.target.value})), style:{ fontSize:12, padding:'6px 10px', width:'100%', marginBottom:8, border:'1px solid var(--b2)', borderRadius:6, boxSizing:'border-box' } }),
                 h('div', { style:{ display:'flex', gap:8, flexWrap:'wrap' } },
                   h('button', { disabled:busyId===item.id, onClick:()=>accionar(item.id,'aprobado'), style:{ fontSize:12, padding:'6px 12px', background:'var(--green)', color:'#fff', border:'none', borderRadius:6, cursor:'pointer' } }, 'Aprobar'),

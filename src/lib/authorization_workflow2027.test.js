@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { canAuthorizationActorDecide2027,AUTHORIZERS_DEPENDENCY_2027 } from './authorizers2027.js';
 import { participationAuthorizationState2027,offerAuthorizationState2027,authorizationBlockingReason2027,isCurrentAuthorizationItem2027,authorizationRuleForProject2027 } from './authorization_workflow2027.js';
 
-const s={role:'admin',name:'Santiago',email:'santiago@demo.local'};
+const s={id:'demo-santiago',role:'admin',name:'Santiago',email:'santiago@demo.local'};
 const t={role:'admin',name:'Thiago',email:'thiago@demo.local'};
 const m={role:'admin',name:'Mau',email:'mau@demo.local'};
 const outsider={role:'admin',name:'Otro Admin',email:'otro-admin@demo.local'};
@@ -13,7 +13,7 @@ const base=(id,type,assigned,status='pendiente',extra={})=>({
 });
 
 test('registro usa identidad exacta: admin genérico y Ver como no conceden facultades',()=>{
-  const item=base('x','aprobar_oferta',s.email);
+  const item=base('x','aprobar_oferta',s.email,'pendiente',{data:{approvalPolicy:'santiago-only-v2'}});
   assert.equal(canAuthorizationActorDecide2027({actor:s,item,runtime:'demo'}).ok,true);
   assert.equal(canAuthorizationActorDecide2027({actor:outsider,item,runtime:'demo'}).ok,false);
   assert.equal(canAuthorizationActorDecide2027({actor:s,item,runtime:'demo',viewAs:t}).ok,false);

@@ -1,3 +1,4 @@
+import {DEMO_HISTORY_ALIASES_V2} from './lib/actor_identity_v2.js';
 // App.js — Estado global, navegación y CRUD
 import { h, useState, useEffect, useRef, useCallback } from './lib/core.js';
 import { DEFAULT_CONFIG } from './lib/constants.js';
@@ -512,14 +513,14 @@ export default function App() {
       // admin) crea un proyecto NUEVO (original === undefined significa
       // que no existía antes de este guardado). Referencia liviana, nunca
       // un snapshot del proyecto.
-      if (!original && !getPermissions(user).isAdmin) {
+      if (!original) {
         try {
           await createInboxItem({
             type: 'proyecto_nuevo',
             title: 'Nuevo proyecto: "'+(guardado.name||'proyecto sin nombre')+'"',
             message: 'Creado por '+(user?.email||user?.name||'un empleado')+'.',
             project_id: guardado.id,
-            data: { proyectoNombre: guardado.name||'' },
+            data: { proyectoNombre: guardado.name||'', accionSolicitada:'aprobar' },
           });
         } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
       }
@@ -710,7 +711,7 @@ export default function App() {
     dashboard:      nav2027
       ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
-    work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread }),
+    work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread, inboxReady, inboxError, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
     commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, archivedProjects, archivedVehicles, onRestoreProject:handleRestoreProject, onRestoreVehicle:handleRestoreVehicle, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
@@ -721,8 +722,8 @@ export default function App() {
     firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
     reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
-    audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null }),
-    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread }),
+    audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
+    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 

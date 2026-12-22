@@ -98,6 +98,12 @@ module.exports = async function handler(req, res) {
       econGuard = mod.validateEconomicsOverride2027(targetActual, { role, economics_read, economics_write });
     } catch(e) { return res.status(500).json({ ok:false, error:'No se pudo validar el permiso de Economía' }); }
     if (!econGuard.ok) return res.status(409).json({ ok:false, error:econGuard.error });
+    try {
+      const { validateUserMutationV2 } = await import('../src/lib/user_policy_v2.js');
+      const guard = validateUserMutationV2({ actorId:authUser.id, target:targetActual, changes:{active,role,economics_read,economics_write} });
+      if(!guard.ok) return res.status(409).json({ok:false,error:guard.error});
+    } catch(e) { return res.status(500).json({ok:false,error:'No se pudo verificar la política de usuarios B3'}); }
+
 
     // Nunca dejar el sistema sin al menos un admin activo
     const quitaAdmin = (active === false) || (role !== undefined && role !== 'admin');

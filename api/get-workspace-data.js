@@ -46,6 +46,9 @@ module.exports = async function handler(req, res) {
     return res.status(403).json({ ok:false, error:'Rol no reconocido' });
   }
 
+  if(String(req.query?.identity_only||'')==='1'){
+    return res.status(200).json({ok:true,approverExclusive:profile.role==='admin'&&!!process.env.LP_APPROVER_USER_ID&&authUser.id===process.env.LP_APPROVER_USER_ID});
+  }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
@@ -124,6 +127,7 @@ module.exports = async function handler(req, res) {
   const vehicles  = dedupById(vehiclesRaw.map(r => r.data));
   const companies = dedupById(companiesRaw.map(r => r.data));
   const config    = (configRaw && configRaw[0] && configRaw[0].data) || null;
+  if(config?.notif){config.notif={...config.notif};delete config.notif.resendKey;}
   const auditLog  = visibleAuditEntries(auditRaw,{...appUser,active:profile.active});
 
   // ── Decisión: companies y config -- microfix (mensaje siguiente a Commit 3) ──
@@ -149,8 +153,9 @@ module.exports = async function handler(req, res) {
 
   // inbox_items (incluido DF-001) NO forma parte de get-workspace-data.
   // Se carga por /api/inbox-list; por tanto un empleado nunca recibe DF-001 desde este endpoint.
+  const {projectEconomicsResponseV2}=await import('../src/lib/economics_access_v2.js');
   const data = isAdmin
-    ? { projects, vehicles, companies, config, auditLog }
+    ? { projects:projects.map(p=>projectEconomicsResponseV2(p,appUser)), vehicles, companies, config, auditLog }
     : {
         // Fase 2E1 — Commit 2: el hallazgo de `ordenesCompra` (precioUnit
         // sin sanear, equivalente a costoMSMS) ya se cerró en la fuente

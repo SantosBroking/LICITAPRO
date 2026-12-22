@@ -1,3 +1,5 @@
+import {economicsUserV2,projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
+import {getPermissions} from '../lib/permissions.js';
 // LP-2027-DEV-001 — cliente Supabase simulado para runtime demo.
 import { createInitialDemoState, DEMO_STATE_VERSION } from './fixtures.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
@@ -55,7 +57,18 @@ function preserveValidationQuotes(fresh,stale){
 
 
 export function normalizeDemoStateVersion(state){
-  if(state?.version===DEMO_STATE_VERSION) return freezeVersionRows(state);
+  if(state?.version===DEMO_STATE_VERSION){
+    // Evolución aditiva sin resetear cotizaciones ni historial del navegador.
+    if(!state.meta?.b3ProfilesSeeded){
+      const profiles=state.tables.user_profiles||[];
+      for(const id of ['demo-mauricio-admin','demo-luis-eduardo']){
+        if(!profiles.some(p=>p.id===id))profiles.push({...DEMO_PROFILES.find(p=>p.id===id)});
+      }
+      state.tables.user_profiles=profiles;
+      state.meta={...state.meta,b3ProfilesSeeded:true};
+    }
+    return freezeVersionRows(state);
+  }
   const fresh=preserveValidationQuotes(createInitialDemoState(),state);
   const profileId=state?.meta?.activeProfileId;
   if(DEMO_PROFILES.some(p=>p.id===profileId)) fresh.meta.activeProfileId=profileId;
@@ -122,7 +135,8 @@ export function resetDemoData() {
 
 export function getActiveDemoProfile() {
   const state=getDemoState();
-  return DEMO_PROFILES.find(p=>p.id===state.meta?.activeProfileId) || DEMO_PROFILES.find(p=>p.id===DEMO_DEFAULT_PROFILE_ID);
+  const seed=DEMO_PROFILES.find(p=>p.id===state.meta?.activeProfileId)||DEMO_PROFILES.find(p=>p.id===DEMO_DEFAULT_PROFILE_ID);
+  return {...seed,...(state.tables?.user_profiles||[]).find(p=>p.id===seed.id)};
 }
 
 function sessionFor(profile=getActiveDemoProfile()) {
@@ -207,6 +221,9 @@ class DemoQuery {
       const visible=new Map(visibleAuditEntries(state.tables.audit_log||[],actor).map(x=>[x.id,x]));
       state.tables.audit_log=(state.tables.audit_log||[]).filter(r=>visible.has(r.id)).map(r=>({...r,data:visible.get(r.id)}));
     }
+    const economicsActor=economicsUserV2(effectiveAuditActor(state));
+    if(this.table==='projects'&&economicsActor.role==='admin'&&this.operation!=='select'&&!getPermissions(economicsActor).editarEconomia)return {data:[],error:{message:'Usa el endpoint operativo; escritura económica no autorizada'},count:0};
+    if(this.table==='user_profiles'&&this.operation!=='select')return {data:[],error:{message:'Usa el endpoint de gestión de usuarios'},count:0};
     if (this.table==='quotes_standalone' && getActiveDemoProfile()?.role!=='admin') {
       return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
     }
@@ -217,9 +234,10 @@ class DemoQuery {
     if (this.table==='inbox_items') {
       if (getActiveDemoProfile()?.role!=='admin') return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
       const current=state.tables.inbox_items||[];
-      const matchedAuth=applyFilters(current,this.filters).some(isAuthorizationInbox2027);
+      const protectedItem=x=>isAuthorizationInbox2027(x)||x?.type==='proyecto_nuevo';
+      const matchedAuth=applyFilters(current,this.filters).some(protectedItem);
       const payloads=Array.isArray(this.payload)?this.payload:[this.payload].filter(Boolean);
-      const payloadAuth=payloads.some(isAuthorizationInbox2027);
+      const payloadAuth=payloads.some(protectedItem);
       if((this.operation==='update'||this.operation==='delete')&&matchedAuth) return {data:this.singleMode?null:[],error:{message:'decisión DF-001 protegida'},count:0};
       if((this.operation==='insert'||this.operation==='upsert')&&payloadAuth) return {data:this.singleMode?null:[],error:{message:'decisión DF-001 protegida'},count:0};
     }
@@ -236,7 +254,7 @@ class DemoQuery {
     if (Number.isFinite(this.limitValue)) matched=matched.slice(0,this.limitValue);
 
     if (this.operation==='select') {
-      const data=matched.map(r=>projectFields(r,this.fields));
+      const data=matched.map(r=>projectFields(this.table==='projects'&&r.data?{...r,data:projectEconomicsResponseV2(r.data,economicsActor)}:r,this.fields));
       return {data:this.singleMode?(data[0]||null):data,error:null};
     }
 
