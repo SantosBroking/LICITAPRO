@@ -171,10 +171,10 @@ export const shAuditoria = (audit) => ({
   name: 'Bitácora',
   widths: [20,22,18,14,22,40],
   data: [
-    ['Fecha y hora','Usuario','Acción','Entidad','ID','Detalles'],
-    ...audit.map(a => [
-      new Date(a.timestamp).toLocaleString('es-MX'),
-      a.userName||'', a.action||'', a.entity||'', a.entityId||'', a.details||'',
+    ['Fecha y hora','Usuario','Acción','Entidad','ID','Motivo','Cambios'],
+    ...audit.filter(a=>a.es_prueba!==true).map(a => [
+      new Date(a.timestamp).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}),
+      a.userName||'', a.action||'', a.entity||'', a.entityId||'', a.reason||'',a.changes?JSON.stringify(a.changes):a.details||'',
     ]),
   ],
 });

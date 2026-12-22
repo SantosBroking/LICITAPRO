@@ -183,7 +183,7 @@ module.exports = async function handler(req, res) {
     seen_by_creator_at: profile.role === 'admin' ? null : ahora,
   };
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':authUser.id };
   let creado;
   try {
     const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items`, {

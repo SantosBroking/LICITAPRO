@@ -4,7 +4,7 @@ import {
   sanitizeConfigForRole, removeSensitiveKeysDeep, sanitizeProjectUpdateForRole,
   sanitizeVehicleUpdateForRole, sanitizeCompanyUpdateForRole, sanitizeConfigUpdateForRole,
 } from '../lib/data_sanitize.js';
-import { getDemoState, setDemoState, getActiveDemoProfile } from './client.js';
+import { getDemoState, setDemoState, getActiveDemoProfile, readDemoAudit } from './client.js';
 import { canAuthorizationActorDecide2027, PREVIEW_AUTHORIZERS_2027 } from '../lib/authorizers2027.js';
 import {
   isAuthorizationInbox2027, authorizationRuleForProject2027, participationAuthorizationState2027,
@@ -144,7 +144,7 @@ function handleAuthorization(payload){
         }
       }
     }
-    setDemoState(state); return {item};
+    setDemoState(state,{source:'DF-001',reason:observation||'Decisión de autorización'}); return {item};
   }
   if(action==='register_presentation'){
     const row=projectRow(state,payload.projectId),project=row?.data;
@@ -172,7 +172,7 @@ function workspaceData(){
   const vehicles=dataRows(state,'vehicles');
   const companies=dataRows(state,'companies');
   const config=state.tables.config?.[0]?.data||{};
-  const audit=dataRows(state,'audit_log');
+  const audit=readDemoAudit();
   return {
     // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
     // no-admin recibe sanitización explícita + removeSensitiveKeysDeep como
@@ -181,7 +181,7 @@ function workspaceData(){
     vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user).map(v=>removeSensitiveKeysDeep(v,user)),
     companies:admin?companies:sanitizeCompaniesForRole(companies,user),
     config:admin?config:sanitizeConfigForRole(config,user),
-    auditLog:admin?audit:removeSensitiveKeysDeep(audit),
+    auditLog:admin?audit:[],
   };
 }
 
@@ -239,7 +239,7 @@ function updateInbox(payload){
   if(isAuthorizationInbox2027(item)) return {error:'Las decisiones DF-001 solo se procesan por el manejador de autorización',status:403};
   if(payload.status) item.status=payload.status;
   if(payload.comentario) item.data={...(item.data||{}),comentario:payload.comentario};
-  setDemoState(state); return {item};
+  setDemoState(state,{source:'Inbox',reason:payload.comentario||undefined}); return {item};
 }
 
 export async function handleDemoApiRequest(input,init={}){

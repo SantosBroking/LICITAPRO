@@ -130,7 +130,7 @@ module.exports = async function handler(req, res) {
     try {
       r = await fetch(`${SUPA_URL}/rest/v1/user_profiles?id=eq.${targetId}`, {
         method:'PATCH',
-        headers:{ apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'Content-Type':'application/json', Prefer:'return=minimal' },
+        headers:{ apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':authUser.id, 'Content-Type':'application/json', Prefer:'return=minimal' },
         body: JSON.stringify(patch),
       });
     } catch(e) { return res.status(502).json({ ok:false, error:'No se pudo actualizar el usuario' }); }
