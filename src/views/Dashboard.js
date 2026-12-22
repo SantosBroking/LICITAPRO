@@ -8,12 +8,12 @@ import { Metric, Badge, AlertChip, EmptyState } from '../ui/primitives.js';
 // viene adjunto ahí -- se calcula aquí. Para 'empleado' ya viene calculado.
 import { computeDocumentHealth } from '../lib/document_health.js';
 import { getProjectDateAlerts } from '../lib/date_alerts.js';
-import { getDashboardMetrics } from '../lib/dashboard_metrics.js';
+import { getDashboardMetrics, KPI_DEFINITIONS } from '../lib/dashboard_metrics.js';
 
 export default function Dashboard({ projects, vehicles, companies, onNav, onUpdate }) {
   const {
     activeProjects:ac, wonProjects:won, lostProjects:lost,
-    pipelineAmount:pipeline, inProcessAmount,
+    pipelineAmount:pipeline, wonAmount, wonEstimatedCount, competingProjects,
     totalVehicles:totalVeh, unbilledVehicles:vehUnfact,
     decidedCount:decided, conversionRate:conv
   } = getDashboardMetrics(projects, vehicles);
@@ -72,10 +72,10 @@ export default function Dashboard({ projects, vehicles, companies, onNav, onUpda
       h('button', { className:'bp dash-new-btn', onClick:()=>onNav('project_new') }, '+ Nuevo proyecto'),
     ),
     h('div', { className:'grid-5', style:{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:12, marginBottom:20 } },
-      h(Metric, { label:'Pipeline (ganados)', value:fmt(pipeline), sub:won.length+' ganados', sc:'var(--green)' }),
-      h(Metric, { label:'En proceso', value:fmt(inProcessAmount), sub:ac.filter(p=>!['ganada','contrato','entrega','facturado','cobrado'].includes(p.status)).length+' compitiendo' }),
+      h(Metric, { label:'Pipeline', value:fmt(pipeline), sub:competingProjects.length+' oportunidades', definition:KPI_DEFINITIONS.pipeline }),
+      h(Metric, { label:'Ganadas', value:fmt(wonAmount), sub:won.length+' ganadas'+(wonEstimatedCount?' · incluye estimados':''), sc:'var(--green)', definition:KPI_DEFINITIONS.won }),
       h(Metric, { label:'Total vehículos', value:fmtNum(totalVeh), sub:vehUnfact+' sin facturar', sc:vehUnfact>0?'var(--amber)':'var(--green)' }),
-      h(Metric, { label:'Tasa conversión', value:conv+'%', sub:decided+' decididos' }),
+      h(Metric, { label:'Tasa conversión', value:conv+'%', sub:decided+' decididos', definition:KPI_DEFINITIONS.conversion }),
       h(Metric, { label:'Proyectos activos', value:ac.length }),
     ),
     filtered.length > 0 && h('div', { className:'card', style:{ marginBottom:20 } },

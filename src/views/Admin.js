@@ -5,7 +5,9 @@ import { toExcel, shProjects, shVehicles, shFacturas, shPagos, shEntregas, shEmp
 import { fmt, storageMB, TODAY, uid } from '../lib/utils.js';
 import { uploadToStorage, base64ToBlob, isBase64, sb } from '../lib/supabase.js';
 import { Inp, Metric } from '../ui/primitives.js';
-import { getPermissions } from '../lib/permissions.js'; // Fase 1C
+import { getPermissions } from '../lib/permissions.js';
+import { getDashboardMetrics, KPI_DEFINITIONS } from '../lib/dashboard_metrics.js';
+import { businessDate } from '../lib/business_dates.js'; // Fase 1C
 
 export function Reports({ projects, vehicles, companies, audit }) {
   const [status, setStatus]   = useState('all');
@@ -15,8 +17,7 @@ export function Reports({ projects, vehicles, companies, audit }) {
   const filtered = useMemo(() => {
     let list = [...projects];
     if (status!=='all') list=list.filter(p=>p.status===status);
-    if (dateFrom) list=list.filter(p=>(p.fechaPublicacion||p.id)>=dateFrom);
-    if (dateTo)   list=list.filter(p=>(p.fechaPublicacion||p.id)<=dateTo);
+    if (dateFrom||dateTo) list=list.filter(p=>{const date=businessDate(p.fechaPublicacion||null);return !!date&&(!dateFrom||date>=dateFrom)&&(!dateTo||date<=dateTo);});
     return list;
   }, [projects,status,dateFrom,dateTo]);
   const filtVehicles = vehicles.filter(v=>filtered.some(p=>p.id===v.projectId));
@@ -28,9 +29,7 @@ export function Reports({ projects, vehicles, companies, audit }) {
     } catch(e){ alert('Error: '+e.message); }
     setGenerating(false);
   };
-  const ac=projects.filter(p=>!['cobrado','perdida','cancelada'].includes(p.status));
-  const won=projects.filter(p=>['ganada','contrato','entrega','facturado','cobrado'].includes(p.status));
-  const lost=projects.filter(p=>p.status==='perdida');
+  const metrics=getDashboardMetrics(filtered,filtVehicles);
   const [migRunning, setMigRunning] = useState(false);
   const [migStatus, setMigStatus]   = useState('');
   const [migDone,   setMigDone]     = useState(false);
@@ -136,10 +135,10 @@ export function Reports({ projects, vehicles, companies, audit }) {
   return h('div', null,
     h('div', { className:'page-title', style:{ marginBottom:16 } }, 'Reportes y exportación'),
     h('div', { className:'grid-4', style:{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:12, marginBottom:20 } },
-      h(Metric, { label:'Proyectos totales', value:projects.length }),
-      h(Metric, { label:'Pipeline activo', value:fmt(ac.reduce((s,p)=>s+(p.montoEstimado||0),0)), sub:ac.length+' proyectos' }),
-      h(Metric, { label:'Ganado', value:fmt(won.reduce((s,p)=>s+(p.montoEstimado||0),0)), sub:won.length+' proyectos', sc:'var(--green)' }),
-      h(Metric, { label:'Perdido', value:lost.length+' proy.', sc:'var(--red)' }),
+      h(Metric, { label:'Proyectos totales', value:metrics.projects.length }),
+      h(Metric, { label:'Pipeline', value:fmt(metrics.pipelineAmount), sub:metrics.competingProjects.length+' oportunidades', definition:KPI_DEFINITIONS.pipeline }),
+      h(Metric, { label:'Ganadas', value:fmt(metrics.wonAmount), sub:metrics.wonProjects.length+' ganadas'+(metrics.wonEstimatedCount?' · incluye estimados':''), sc:'var(--green)', definition:KPI_DEFINITIONS.won }),
+      h(Metric, { label:'Conversión', value:metrics.conversionRate+'%', sub:metrics.decidedCount+' decididos', definition:KPI_DEFINITIONS.conversion }),
     ),
     h('div', { className:'card', style:{ marginBottom:16 } },
       h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Filtros del reporte'),

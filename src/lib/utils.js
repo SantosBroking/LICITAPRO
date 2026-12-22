@@ -2,8 +2,10 @@
 // utils.js  —  Helpers de fecha, formato, IDs y archivos
 // ─────────────────────────────────────────────────────────────
 
-/** Fecha de hoy YYYY-MM-DD */
-export const TODAY = () => new Date().toISOString().split('T')[0];
+import { businessDate, businessDaysUntil } from './business_dates.js';
+
+/** Fecha civil de hoy en Ciudad de México */
+export const TODAY = () => businessDate();
 
 /** Timestamp ISO completo */
 export const NOW = () => new Date().toISOString();
@@ -31,10 +33,7 @@ export const pct = (n) => `${Math.round(n || 0)}%`;
 export const pctS = (n) => `${((n || 0) * 100).toFixed(1)}%`;
 
 /** Días hasta una fecha (negativo = ya pasó) */
-export const daysUntil = (d) => {
-  if (!d) return null;
-  return Math.ceil((new Date(d) - new Date()) / (1000 * 60 * 60 * 24));
-};
+export const daysUntil = (d) => d ? businessDaysUntil(d) : null;
 
 /** Días desde una fecha (para antigüedad de costos) */
 export const daysOld = (d) => {

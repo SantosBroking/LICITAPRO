@@ -2,6 +2,7 @@
 // excel.js  —  Exportación a Excel (usa window.XLSX global)
 // ─────────────────────────────────────────────────────────────
 import { STATUSES, FINAL_STATUS } from './constants.js';
+import { getDashboardMetrics, KPI_DEFINITIONS } from './dashboard_metrics.js';
 import { fmt, daysUntil, alertLevel, TODAY } from './utils.js';
 
 /** Crea y descarga un archivo Excel con múltiples hojas */
@@ -179,12 +180,8 @@ export const shAuditoria = (audit) => ({
 
 export const shSumEjecutivo = (projects, vehicles, companies) => {
   const d   = TODAY();
-  const ac  = projects.filter(p => !FINAL_STATUS.includes(p.status));
-  const won = projects.filter(p => ['ganada','contrato','entrega','facturado','cobrado'].includes(p.status));
-  const lost= projects.filter(p => p.status === 'perdida');
-  const cancel = projects.filter(p => p.status === 'cancelada');
-  const dec = won.length + lost.length;
-  const conv = dec > 0 ? Math.round(won.length / dec * 100) : 0;
+  const m=getDashboardMetrics(projects,vehicles);
+  const ac=m.activeProjects,won=m.wonProjects,lost=m.lostProjects,cancel=m.groups.canceladas,conv=m.conversionRate;
   const vTotal  = vehicles.length;
   const facGob  = vehicles.filter(v => v.facturaGobierno?.folio).length;
   const cobrado = vehicles.filter(v => v.facturaGobierno?.statusPago === 'Cobrada').length;
@@ -203,10 +200,11 @@ export const shSumEjecutivo = (projects, vehicles, companies) => {
       ['',''],
       ['INDICADORES GENERALES','',''],
       ['Indicador','Cantidad','Monto'],
-      ['Proyectos totales', projects.length,''],
-      ['Proyectos activos', ac.length, ac.reduce((s,p)=>s+(p.montoEstimado||0),0)],
-      ['Proyectos ganados', won.length, won.reduce((s,p)=>s+(p.montoEstimado||0),0)],
-      ['Proyectos perdidos', lost.length, lost.reduce((s,p)=>s+(p.montoEstimado||0),0)],
+      ['Proyectos totales', m.projects.length,''],
+      ['Pipeline',m.competingProjects.length,m.pipelineAmount],
+      ['Proyectos activos', ac.length, m.activeAmount],
+      ['Proyectos ganados'+(m.wonEstimatedCount?' (incluye estimados)':''), won.length,m.wonAmount],
+      ['Proyectos perdidos', lost.length,m.lostAmount],
       ['Proyectos cancelados', cancel.length,''],
       ['Tasa de conversión', `${conv}%`,''],
       ['',''],

@@ -13,3 +13,14 @@ test('date_alerts conserva la salida legacy del Dashboard',()=>{
   });
   assert.deepEqual(getProjectDateAlerts(p).map(({label,date,level,days})=>({label,date,level,days})),legacy);
 });
+
+import { businessDate, businessDaysUntil, formatBusinessDate } from './business_dates.js';
+import { daysUntilAt } from './date_alerts.js';
+test('B1: 18 dic a 21 dic son tres días civiles CDMX',()=>{
+  assert.equal(daysUntilAt('2026-12-18','2026-12-21T23:59:00-06:00'),-3);
+  assert.equal(businessDate('2026-12-22T03:00:00Z'),'2026-12-21');
+  assert.equal(businessDaysUntil('2026-12-21','2026-12-22T03:00:00Z'),0);
+  assert.equal(businessDaysUntil('2026-02-30','2026-12-21'),null);
+  assert.equal(businessDaysUntil('','2026-12-21'),null);
+  assert.equal(formatBusinessDate('2026-12-21'),'21 dic 2026');
+});
