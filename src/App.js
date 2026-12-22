@@ -108,14 +108,36 @@ export default function App() {
   // marca cosas como vistas (via el prop onSeenChange que se le pasa).
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
   const [attentionInboxItems, setAttentionInboxItems] = useState([]);
+  const [inboxReady,setInboxReady]=useState(false);
+  const [inboxError,setInboxError]=useState('');
+  const inboxScope=useRef({owner:null,request:0,initial:null});
   const refreshInboxUnread = useCallback(async () => {
+    const scope=inboxScope.current;
+    if(!scope.owner)return null;
+    const request=++scope.request;
     try {
       const { items, unreadCount } = await listInboxItems();
-      setInboxUnreadCount(unreadCount || 0);
-      setAttentionInboxItems(items || []);
+      if(inboxScope.current!==scope||request!==scope.request)return null;
+      const result={items:items||[],unreadCount:unreadCount||0};
+      setInboxUnreadCount(result.unreadCount);
+      setAttentionInboxItems(result.items);
+      setInboxError('');setInboxReady(true);
+      return result;
     }
-    catch(e) { console.error('[2F4] No se pudo actualizar el contador del inbox:', e); }
+    catch(e) {
+      if(inboxScope.current===scope&&request===scope.request){
+        setInboxError('No se pudo cargar el inbox: '+e.message);
+        setInboxReady(true);
+      }
+      return null;
+    }
   }, []);
+  const switchInboxScope=owner=>{
+    if(inboxScope.current.owner!==owner){
+      inboxScope.current={owner,request:0,initial:null};
+      setAttentionInboxItems([]);setInboxUnreadCount(0);setInboxReady(false);setInboxError('');
+    }
+  };
   const [loading,   setLoading]   = useState(true);
   const [projects,  setProjects]  = useState([]);
   const [vehicles,  setVehicles]  = useState([]);
@@ -243,14 +265,17 @@ export default function App() {
     // bloquea si está inactivo o no existe, y arma el objeto "user" que usa
     // el resto de la app (name, role, workspaceId).
     const resolveSession = async (session) => {
-      if (!session?.user) { setUser(null); setLoading(false); return; }
+      if (!session?.user) { switchInboxScope(null);setUser(null); setLoading(false); return; }
+      switchInboxScope(session.user.id);
+      const inboxSessionScope=inboxScope.current;
       setAuthError('');
       try {
         const appUser = await buildAppUser(session.user);
         setUser(appUser);
         setLoading(true);
         await loadData(appUser);
-        refreshInboxUnread(); // Fase 2F4 -- no bloqueante, sin await: el badge puede llegar un instante después
+        if(inboxScope.current===inboxSessionScope&&!inboxSessionScope.initial)
+          inboxSessionScope.initial=refreshInboxUnread(); // una carga inicial por sesión
       } catch (e) {
         console.error('Perfil inválido o inactivo:', e.message);
         setAuthError(e.message);
@@ -266,7 +291,8 @@ export default function App() {
         resolveSession(session);
       } else if (event === 'SIGNED_OUT') {
         setUser(null);
-        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]); setAttentionInboxItems([]);
+        switchInboxScope(null);
+        setProjects([]); setVehicles([]); setCompanies([]); setAudit([]);
         // Fix Persistencia + Seguridad de Navegación — limpiar toda la
         // navegación guardada y reiniciar el control de persistencia.
         Object.keys(localStorage).filter(k => k.startsWith('licitapro_nav_')).forEach(k => localStorage.removeItem(k));
@@ -694,10 +720,10 @@ export default function App() {
     companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
     firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
-    reports:        h(Reports,       { projects:activeProjects, vehicles:activeVehicles, companies, audit }),
+    reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
     audit:          h(AuditLogView,  { audit }),
-    inbox:          h(Inbox,         { user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, onSeenChange:refreshInboxUnread }),
+    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 

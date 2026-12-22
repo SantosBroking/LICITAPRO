@@ -20,7 +20,8 @@ import {
 } from './lib/authorization_workflow2027.js';
 import { authorizationAction2027 } from './lib/supabase.js';
 import { authorizersConfigured2027, AUTHORIZERS_DEPENDENCY_2027 } from './lib/authorizers2027.js';
-import { getDashboardMetrics } from './lib/dashboard_metrics.js';
+import { getDashboardMetrics, KPI_DEFINITIONS } from './lib/dashboard_metrics.js';
+import { formatBusinessDate } from './lib/business_dates.js';
 import { fmt } from './lib/utils.js';
 import { Badge } from './ui/primitives.js';
 import InventoryCenter2027 from './views/InventoryCenter2027.js';
@@ -82,9 +83,7 @@ function openAction(item,onNav) {
 }
 
 function fmtDate(v){
-  if(!v) return '';
-  try { return new Date(v).toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}); }
-  catch(e){ return String(v); }
+  return formatBusinessDate(v);
 }
 
 function MetaLine({item,showBucket=false}) {
@@ -277,15 +276,16 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
         isAdmin&&h(Section,{title:'7. Indicadores económicos existentes',sub:'Montos estimados capturados en cada proyecto — no provienen del motor financiero'},
           h('div',{style:{display:'grid',gridTemplateColumns:'repeat(2,1fr)',gap:8}},
             [
-              ['Ganados estimado',fmt(metrics.pipelineAmount)],
-              ['En proceso',fmt(metrics.inProcessAmount)],
-              ['Conversión',metrics.conversionRate+'%'],
+              ['Ganadas',fmt(metrics.wonAmount)+(metrics.wonEstimatedCount?' (estim.)':''),KPI_DEFINITIONS.won],
+              ['Pipeline',fmt(metrics.pipelineAmount),KPI_DEFINITIONS.pipeline],
+              ['Conversión',metrics.conversionRate+'%',KPI_DEFINITIONS.conversion],
               ['Proyectos activos',String(metrics.activeProjects.length)],
               ['Vehículos',String(metrics.totalVehicles)],
               ['Vehículos sin facturar',String(metrics.unbilledVehicles)]
-            ].map(([label,value])=>h('div',{key:label,style:{border:'1px solid var(--b2)',borderRadius:'var(--r)',padding:10}},
+            ].map(([label,value,definition])=>h('div',{key:label,title:definition,style:{border:'1px solid var(--b2)',borderRadius:'var(--r)',padding:10}},
               h('div',{style:{fontSize:10,color:'var(--t3)'}},label),
-              h('div',{style:{fontSize:18,fontWeight:700,marginTop:3}},value)
+              h('div',{style:{fontSize:18,fontWeight:700,marginTop:3}},value),
+              definition&&h('details',null,h('summary',{style:{fontSize:11,cursor:'pointer'}},'Definición'),h('div',{style:{fontSize:12}},definition))
             ))
           )
         )

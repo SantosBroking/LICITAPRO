@@ -18,6 +18,7 @@ import { getPermissions, canProjectTab, getAllowedSubTabs } from '../lib/permiss
 // recalcula dos veces.
 import { computeDocumentHealth } from '../lib/document_health.js';
 import { PROJECT_GROUPS as GRUPOS } from '../lib/project_groups.js';
+import { getDashboardMetrics, KPI_DEFINITIONS } from '../lib/dashboard_metrics.js';
 import {
   inboxFirmaDeOC as inboxFirmaDeOCBase, ocAprobada as ocAprobadaBase, enFlujoOC as enFlujoOCBase,
   ocRequiereFirma as ocRequiereFirmaBase, estadoOperativoOC as estadoOperativoOCBase,
@@ -105,15 +106,14 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
     let list=[...projects];
     if(grupo!=='todos')list=list.filter(p=>(GRUPOS[grupo]||[]).includes(p.status));
     return aplicarFiltros(list);
-  },[projects,search,status,empresa,sort,grupo,soloMios]);
+  },[projects,search,status,empresa,categoria,sort,grupo,soloMios]);
 
   const activos  = useMemo(()=>aplicarFiltros(visible.filter(p=>!esCerrado(p))),[visible]);
   const cerrados = useMemo(()=>aplicarFiltros(visible.filter(esCerrado)),[visible]);
 
   const grpCount = id => id==='todos' ? projects.length : projects.filter(p=>(GRUPOS[id]||[]).includes(p.status)).length;
   const kanbanCols = grupo==='todos' ? KANBAN_COLS : (GRUPOS[grupo]||KANBAN_COLS);
-  const sumaVisible = visible.reduce((s,p)=>s+(p.montoEstimado||0),0);
-  const sumaGanados = projects.filter(p=>GRUPOS.nuestros.includes(p.status)).reduce((s,p)=>s+(p.montoEstimado||0),0);
+  const visibleMetrics=getDashboardMetrics(visible,[]);
 
   const archivedCount=archivedProjects.length+archivedVehicles.length;
   if(showArchived&&getPermissions(user).isAdmin) return h('div',null,
@@ -166,8 +166,10 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
       )
     ),
     h('div', { style:{ fontSize:12, color:'var(--t2)', marginBottom:16, display:'flex', gap:16, flexWrap:'wrap', rowGap:6 } },
-      h('span', null, 'Pipeline visible: ', h('strong', { style:{ color:'var(--t1)' } }, fmt(sumaVisible)), ' · ', visible.length, ' proyecto(s)'),
-      sumaGanados>0 && h('span', null, '✅ Ganado/contratado: ', h('strong', { style:{ color:'#1D9E75' } }, fmt(sumaGanados))),
+      h('span', {title:KPI_DEFINITIONS.pipeline}, 'Pipeline: ', h('strong', { style:{ color:'var(--t1)' } }, fmt(visibleMetrics.pipelineAmount)), ' · ', visibleMetrics.competingProjects.length, ' oportunidad(es)'),
+      h('span', {title:KPI_DEFINITIONS.won}, 'Ganadas: ', h('strong', { style:{ color:'#1D9E75' } }, fmt(visibleMetrics.wonAmount)), visibleMetrics.wonEstimatedCount?' (incluye estimados)':''),
+      h('span',{title:KPI_DEFINITIONS.conversion},'Conversión: '+visibleMetrics.conversionRate+'%'),
+      h('details',null,h('summary',null,'Definiciones'),h('div',null,KPI_DEFINITIONS.pipeline),h('div',null,KPI_DEFINITIONS.won),h('div',null,KPI_DEFINITIONS.conversion)),
     ),
     h('div', { className:'filtros-bar', style:{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap', alignItems:'center' } },
       miNombre && h('button', { onClick:()=>setSoloMios(!soloMios),

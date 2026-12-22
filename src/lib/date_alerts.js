@@ -1,5 +1,6 @@
 // LP-2027-DEV-002 — regla del Dashboard extraída sin cambiar comportamiento.
 import { alertLevel, daysUntil } from './utils.js';
+import { businessDaysUntil } from './business_dates.js';
 
 export const PROJECT_DATE_FIELDS = Object.freeze([
   ['Aclaraciones','fechaAclaraciones'],
@@ -10,7 +11,7 @@ export const PROJECT_DATE_FIELDS = Object.freeze([
 
 export function daysUntilAt(date, now) {
   if (!date) return null;
-  return Math.ceil((new Date(date) - new Date(now)) / (1000 * 60 * 60 * 24));
+  return businessDaysUntil(date,now);
 }
 
 export function alertLevelAt(date, now) {

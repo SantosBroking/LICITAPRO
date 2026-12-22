@@ -42,11 +42,12 @@ export function AlertChip({ level, text }) {
   return h('span', { className: level==='r'?'alert-r':'alert-y', style:{ fontSize:11, padding:'3px 10px', borderRadius:12, fontWeight:500, display:'inline-flex', alignItems:'center', gap:6 } }, '● ', text);
 }
 
-export function Metric({ label, value, sub, sc, icon }) {
-  return h('div', { className:'metric' },
+export function Metric({ label, value, sub, sc, icon, definition }) {
+  return h('div', { className:'metric', title:definition },
     h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:4, display:'flex', alignItems:'center', gap:4, fontWeight:600, letterSpacing:'.4px', textTransform:'uppercase', lineHeight:1 } }, icon && h('span', null, icon), label),
     h('div', { style:{ fontSize:'clamp(15px,3vw,20px)', fontWeight:600, color:'var(--t1)', letterSpacing:'-0.3px', lineHeight:1.2, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' } }, value),
     sub && h('div', { style:{ fontSize:10, color:sc||'var(--t2)', marginTop:3, fontWeight:400, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' } }, sub),
+    definition&&h('details',null,h('summary',{style:{fontSize:11,cursor:'pointer'}},'Definición'),h('div',{style:{fontSize:12}},definition)),
   );
 }
 
