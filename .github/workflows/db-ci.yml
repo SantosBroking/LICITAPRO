@@ -96,6 +96,14 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_011_project_status.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/011_project_status_down.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/008_audit_v2_down.sql
+      - name: B6 private directory reminders (ephemeral)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/012_directory_reminders_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_012_directory_reminders.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/012_directory_reminders_down.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/012_directory_reminders_up.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_012_directory_reminders.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/012_directory_reminders_down.sql
       - name: Inventory double-commitment concurrency
         run: bash sql/lp2027/test_inventory_concurrency.sh
       - name: Atomic concurrent numbering

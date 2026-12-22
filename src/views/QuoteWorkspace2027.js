@@ -1,3 +1,4 @@
+import {resolveQuoteIssuerV2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // LP-2027-DEV-003A/003B — cotizador vigente + versiones congeladas admin-only en Preview.
 import { h, useState } from '../lib/core.js';
 import CotizacionTab from './Cotizacion.js';
@@ -91,7 +92,7 @@ export default function QuoteWorkspace2027({
   const summary=buildQuoteSummary2027(cot);
   const society=standalone?(record.sociedad||'Sin clasificar'):(project.company||project.empresaLicitante||'Sin clasificar');
   const title=standalone?(record.clienteNombre||'Cotización independiente'):(project.name||project.id);
-  const companyObj=(companies||[]).find(c=>c.name===society)||null;
+  const companyObj=resolveQuoteIssuerV2(standalone?{company:record.sociedad}:project,cot,companies||[]);
   const linkedProject=standalone&&record.linkedProjectId?(projects||[]).find(p=>p.id===record.linkedProjectId):null;
   const versionsEnabled=canUseQuoteVersions2027(user);
   void versionRefresh;
@@ -130,7 +131,7 @@ export default function QuoteWorkspace2027({
   const printPdf=()=>setEmissionOpen(true);
   const confirmEmission=async emission=>{
     const nextCot={...cot,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
-    await Promise.resolve(persistDraft(nextCot));
+    const saved=await Promise.resolve(persistDraft(nextCot));if(saved===false)return;
     setEmissionOpen(false);
     const calc=calcCotizacion(nextCot);
     const emissionProject={
@@ -140,7 +141,7 @@ export default function QuoteWorkspace2027({
       municipio:nextCot.municipio||memoryProject.municipio,
       cotizacion:nextCot,
     };
-    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc,config,companyObj});
+    try{await printCotizacionCliente({project:emissionProject,cot:nextCot,calc,config,companyObj:resolveQuoteIssuerV2(memoryProject,nextCot,companies||[])});}catch(e){alert(e.message);}
   };
 
   const freezeVersion=async()=>{
@@ -279,7 +280,7 @@ export default function QuoteWorkspace2027({
   }
 
   return h('div',null,
-    emissionOpen&&h(QuoteEmissionPreflight2027,{cot,project:memoryProject,config,onCancel:()=>setEmissionOpen(false),onConfirm:confirmEmission}),
+    emissionOpen&&h(QuoteEmissionPreflight2027,{cot,project:memoryProject,config,companies,onCancel:()=>setEmissionOpen(false),onConfirm:confirmEmission}),
     h('div',{style:{position:'sticky',top:0,zIndex:20,background:'var(--bg3)',paddingBottom:10}},
       h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap'}},
         h('div',null,
@@ -311,7 +312,7 @@ export default function QuoteWorkspace2027({
         ),
         h('label',{style:{fontSize:11,color:'var(--t2)'}},'Sociedad',
           h('select',{value:record.sociedad||'',onChange:e=>onUpdateStandalone(record.id,{sociedad:e.target.value}),style:{marginTop:4}},
-            h('option',{value:''},'— Seleccionar —'),h('option',{value:'BROKING'},'BROKING'),h('option',{value:'SATHRI'},'SATHRI')
+            h('option',{value:''},'— Seleccionar —'),record.sociedad&&!companyDirectoryV2(companies||[]).some(c=>c.name===record.sociedad)&&h('option',{value:record.sociedad},record.sociedad+' · por validar'),companyDirectoryV2(companies||[]).map(c=>h('option',{key:c.id,value:c.name},c.name))
           )
         )
       ),

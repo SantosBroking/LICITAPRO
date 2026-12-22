@@ -1,3 +1,4 @@
+import {copyCompanyRolesV2,companyRolesChangedV2} from './lib/company_directory_v2.js';
 import {copyStatusEvidenceV2} from './lib/project_status_v2.js';
 import {DEMO_HISTORY_ALIASES_V2} from './lib/actor_identity_v2.js';
 // App.js — Estado global, navegación y CRUD
@@ -486,7 +487,7 @@ export default function App() {
 
   const handleSaveProject = useCallback(async (p, navigate) => {
     const original = projects.find(x=>x.id===p.id);
-    const paraGuardar = copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,p,user),p); // Fase 2A2 — admin: sin cambios; empleado: merge seguro contra el original
+    const paraGuardar = copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,p,user),p),p,original,user); // Fase 2A2 — admin: sin cambios; empleado: merge seguro contra el original
     // Fase 2A4 — decisión deliberada, verificada con pruebas reales: NO se
     // recalcula montoEstimado aquí para guardados de empleado. Cualquier
     // edición desde CotizacionOperativa.js (cantidad, partida nueva, etc.)
@@ -497,7 +498,7 @@ export default function App() {
     // ya lo hace, sin necesidad de lógica adicional aquí) hasta que admin
     // vuelva a abrir Cotización completa y lo recalcule con los precios
     // reales. Esto no es un caso "a veces seguro" — desde esta vía nunca lo es.
-    const ocChanged=!!original&&(original.status!==paraGuardar.status||JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]));
+    const ocChanged=!!original&&(companyRolesChangedV2(original,paraGuardar)||original.status!==paraGuardar.status||JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]));
     if(!ocChanged)setProjects(prev => { const ex=prev.find(x=>x.id===paraGuardar.id); return ex?prev.map(x=>x.id===paraGuardar.id?paraGuardar:x):[paraGuardar,...prev]; });
     if (navigate) nav('project_detail', paraGuardar.id);
     try {
@@ -537,8 +538,8 @@ export default function App() {
 
   const upProject = useCallback(async (updated) => {
     const original = projects.find(x=>x.id===updated.id);
-    const paraGuardar = copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,updated,user),updated); // Fase 2A2 — preserva exactamente el merge por rol existente
-    if(original?.status!==paraGuardar.status||JSON.stringify(original?.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[])){
+    const paraGuardar = copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,updated,user),updated),updated,original,user); // Fase 2A2 — preserva exactamente el merge por rol existente
+    if(companyRolesChangedV2(original,paraGuardar)||original?.status!==paraGuardar.status||JSON.stringify(original?.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[])){
       if(_projectSaveQueue.current.isBusy(paraGuardar.id)){alert('Hay una edición anterior pendiente. Vuelve a intentar cuando se guarde.');return false;}
       try{const guardado=await saveProjectViaEndpoint(paraGuardar);setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));return true;}
       catch(e){alert('No se guardó el cambio de estado u OC: '+(e.message||e));return false;}
@@ -713,7 +714,7 @@ export default function App() {
   const currentProject = activeProjects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
-    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ const ex=companies.find(x=>x.id===c.id||x.rfc===c.rfc); setCompanies(ex?companies.map(x=>(x.id===c.id||x.rfc===c.rfc)?{...x,...c}:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
+    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
@@ -726,7 +727,7 @@ export default function App() {
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
     project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
-    companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ const ex=companies.find(x=>x.id===c.id); setCompanies(ex?companies.map(x=>x.id===c.id?c:x):[...companies,c]); try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.map(x=>x.id===guardada.id?guardada:x)); log(user, ex?'actualizó':'creó', 'empresa', c.id, c.name); }catch(e){ console.error('[2E3B] Error guardando empresa vía /api/save-company:', e); } }, user, logFn:log }),
+    companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
     firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
     reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),

@@ -1,3 +1,4 @@
+import {companyDirectoryV2,resolveCompanyV2,resolveQuoteIssuerV2,companyPdfFieldsV2} from '../lib/company_directory_v2.js';
 import {availableProjectStatusesV2,transitionProjectV2,validateProjectFormV2,statusLabelV2,HISTORY_STATES} from '../lib/project_status_v2.js';
 import {CANONICAL_GROUPS} from '../lib/project_groups.js';
 import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2,editOCDraftV2} from '../lib/oc_v2.js';
@@ -326,6 +327,10 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
   );
 }
 
+function CompanyRoleSelectV2({label,companies,id,name,onChange}){
+ const list=companyDirectoryV2(companies),selected=resolveCompanyV2(list,id,name);
+ return h('label',{style:{display:'block',marginBottom:10}},label,h('select',{value:selected?.id||'',onChange:e=>{const c=list.find(x=>x.id===e.target.value);onChange(c||null);}},h('option',{value:''},name&&!selected?'Pendiente de validar: '+name:'Sin empresa'),list.map(c=>h('option',{key:c.id,value:c.id},c.name+(c.rfc?' · '+c.rfc:'')))));
+}
 export function ProjectForm({ project, initialValues, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
   const isE = !!project;
   const baseNew={ id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' };
@@ -343,7 +348,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     return () => { cancel = true; };
   }, []);
   // ── Cliente fiscal: reusar empresas guardadas (config.proveedores, compartido con OC) ──
-  const empresasGuardadas = (config && config.proveedores) || [];
+  const empresasGuardadas = companyDirectoryV2(companies);
   const [csfMsg, setCsfMsg] = useState('');
   const [csfAnalizando, setCsfAnalizando] = useState(false);
   const clienteFileRef = useRef(null);
@@ -352,17 +357,6 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     const e = empresasGuardadas.find(x=>x.id===id);
     if (!e) return;
     sP(prev=>({ ...prev, clienteEmpresaId:e.id, dependencia:e.name||prev.dependencia, clienteRfc:e.rfc||'', clienteDomicilio:e.address||'', clienteCorreo:e.correo||prev.clienteCorreo||'', clienteTelefono:e.telefono||prev.clienteTelefono||'' }));
-  };
-  const persistirEmpresaCliente = async (emp) => {
-    if (!onSaveConfig || (!emp.name && !emp.rfc)) return emp;
-    const cfg = config || {};
-    const lista = cfg.proveedores || [];
-    const existe = lista.find(x => (emp.rfc && x.rfc===emp.rfc) || (!emp.rfc && x.name===emp.name));
-    let nuevos, id;
-    if (existe) { id = existe.id; nuevos = lista.map(x => x===existe ? {...x, ...emp} : x); }
-    else { id = 'prov-'+Date.now(); nuevos = [...lista, { id, ...emp }]; }
-    await onSaveConfig({ ...cfg, proveedores: nuevos });
-    return { ...emp, id };
   };
   const analizarCSFCliente = async (file) => {
     if (!file) return;
@@ -377,9 +371,8 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
         correo: data.correo || '',
         telefono: data.telefono || '',
       };
-      const guardada = await persistirEmpresaCliente(emp);
-      sP(prev=>({ ...prev, clienteEmpresaId:guardada.id||'', dependencia:emp.name||prev.dependencia, clienteRfc:emp.rfc, clienteDomicilio:emp.address, clienteCorreo:emp.correo||prev.clienteCorreo, clienteTelefono:emp.telefono||prev.clienteTelefono }));
-      setCsfMsg('✓ Datos extraídos y empresa guardada (disponible también en OC)');
+      sP(prev=>({ ...prev, clienteEmpresaId:'', dependencia:emp.name||prev.dependencia, clienteRfc:emp.rfc, clienteDomicilio:emp.address, clienteCorreo:emp.correo||prev.clienteCorreo, clienteTelefono:emp.telefono||prev.clienteTelefono }));
+      setCsfMsg('✓ Datos extraídos. Selecciona o registra la empresa en Directorio para vincularla.');
     } catch(e) { console.error(e); setCsfMsg('❌ No se pudo analizar: '+e.message); }
     setCsfAnalizando(false);
   };
@@ -504,8 +497,9 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
         // BRANDS GROUP, licitante=SATHRI S.A.P.I. DE C.V.). Vacío
         // significa exclusivamente "todavía no definida/conocida" o
         // "no aplica" -- nunca "es igual a la operadora".
-        h(Inp, { label:'Empresa operadora', value:p.company, onChange:v=>set('company',v), options:companies.map(c=>c.name) }),
-        h(Inp, { label:'Empresa licitante', value:p.empresaLicitante||'', onChange:v=>set('empresaLicitante',v), placeholder:'Sociedad que presentó la licitación (puede ser la misma que la operadora) — dejar vacío si aún no se conoce o no aplica' }),
+        h(CompanyRoleSelectV2,{label:'Empresa gestora',companies,id:p.companyManagerIdV2,name:p.company,onChange:c=>sP(prev=>({...prev,company:c?.name||'',companyManagerIdV2:c?.id||null}))}),
+        h(CompanyRoleSelectV2,{label:'Empresa licitante',companies,id:p.companyBidderIdV2,name:p.empresaLicitante,onChange:c=>sP(prev=>({...prev,empresaLicitante:c?.name||'',companyBidderIdV2:c?.id||null}))}),
+        h('label',null,'Empresas aliadas',h('select',{multiple:true,value:p.companyAlliesIdsV2||[],onChange:e=>set('companyAlliesIdsV2',Array.from(e.target.selectedOptions,x=>x.value))},companyDirectoryV2(companies).map(c=>h('option',{key:c.id,value:c.id},c.name)))),
         h(Inp, { label:'Núm. de licitación', value:p.numLicitacion, onChange:v=>set('numLicitacion',v), placeholder:'LA-019GYN999-E1-2025' }),
         (() => {
           if (usuariosActivos.length === 0) return h(Inp, { label:'Responsable', value:p.responsable, onChange:v=>set('responsable',v), placeholder:'Sin usuarios activos disponibles' });
@@ -645,7 +639,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       .catch(e => console.error('[ProjectDetail] No se pudo consultar firmas de OC en Inbox:', e));
     return () => { cancel = true; };
   }, [project.id]);
-  const company = companies.find(c=>c.name===project.company);
+  const company = resolveCompanyV2(companies,project.companyManagerIdV2,project.company);
   // Fase 3I-1 -- helpers de estatus de firma ELEVADOS al nivel de
   // ProjectDetail. Antes vivían anidados dentro de la IIFE de la pestaña
   // Operación (inaccesibles desde el header/cards). Se movieron aquí SIN
@@ -713,8 +707,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const confirmQuoteEmission=async emission=>{
     const current=cotRef.current||project.cotizacion||{};
     const nextCot={...current,...emission,condicionesLista:(emission.condicionesLista||[]).map(x=>({...x}))};
+    const saved=await updProject({...project,cotizacion:nextCot});if(saved===false)return;
     cotRef.current=nextCot;
-    updProject({...project,cotizacion:nextCot});
     setShowQuoteEmission(false);
     const cc=calcCotizacion(nextCot);
     const emissionProject={
@@ -724,15 +718,16 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       municipio:nextCot.municipio||project.municipio,
       cotizacion:nextCot,
     };
-    await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:company});
+    try{await printCotizacionCliente({project:emissionProject,cot:nextCot,calc:cc,config,companyObj:resolveQuoteIssuerV2(project,nextCot,companies)});}catch(e){alert(e.message);}
   };
   const freezeProjectQuote=async()=>{
     if(!projectQuoteVersionsEnabled||projectQuoteFreezeBusy)return;
     setProjectQuoteFreezeBusy(true);
     try{
       const current=cotRef.current||project.cotizacion||{};
+      const issuer=resolveQuoteIssuerV2(project,current,companies);
       const result=await quoteVersions2027.freeze(user,{
-        cot:current,note:projectQuoteFreezeNote,config,companyObj:company,
+        cot:current,note:projectQuoteFreezeNote,config,companyObj:issuer,
         buildPdf:async({cot:frozenCot,calc})=>buildCotizacionClienteHTML({
           project:{
             ...project,
@@ -741,7 +736,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             municipio:frozenCot.municipio||project.municipio,
             cotizacion:frozenCot
           },
-          cot:frozenCot,calc,config,companyObj:company
+          cot:frozenCot,calc,config,companyObj:issuer
         })
       });
       if(!result.ok){alert(result.error);return;}
@@ -830,7 +825,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     setBasesAiMsg(campos.length ? '✅ Datos extraídos de las bases: ' + campos.join(', ') : 'No se detectaron datos en el PDF.');
   };
 
-  if(showEdit) return h(ProjectForm, { project, companies, config, user, projects, onSaveConfig, onSave:async(updated)=>{ await onSave(updated); setShowEdit(false); }, onCancel:()=>setShowEdit(false) });
+  if(showEdit) return h(ProjectForm, { project, companies, config, user, projects, onSaveConfig, onSave:async(updated)=>{ const ok=await onSave(updated);if(ok!==false)setShowEdit(false);return ok; }, onCancel:()=>setShowEdit(false) });
   if(selVehicle) return h(VehicleDetail, {
     vehicle:vehicles.find(v=>v.id===selVehicle), project, company,
     onNav:(view,id)=>{ if(view==='project_detail'){setSelVehicle(null);setTab('vehiculos');}else onNav(view,id); },
@@ -840,7 +835,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   });
 
   return h('div', null,
-    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
+    showQuoteEmission&&h(QuoteEmissionPreflight2027,{cot:cotRef.current||project.cotizacion||{},project,config,companies,onCancel:()=>setShowQuoteEmission(false),onConfirm:confirmQuoteEmission}),
     // Breadcrumb
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
       h('span', { onClick:()=>onNav('projects'), style:{ fontSize:12, color:'var(--blue)', cursor:'pointer' } }, 'Proyectos'),
@@ -1041,7 +1036,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       h('div', { className:'grid-2 mob-1col', style:{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 } },
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Datos del proyecto'),
-        [['Nivel de gobierno',project.nivelGobierno],['Municipio',project.municipio],['Dependencia',project.dependencia],['Tipo procedimiento',project.tipoProcedimiento],['Tipo producto',project.productType],['Empresa operadora',project.company],['Empresa licitante',project.empresaLicitante],['Responsable',project.responsable]].map(([l,v],i)=>
+        [['Nivel de gobierno',project.nivelGobierno],['Municipio',project.municipio],['Dependencia',project.dependencia],['Tipo procedimiento',project.tipoProcedimiento],['Tipo producto',project.productType],['Empresa gestora',project.company||'Sin empresa — pendiente de validación'],['Empresa licitante',project.empresaLicitante],['Responsable',project.responsable]].map(([l,v],i)=>
           h('div', { key:i, style:{ display:'flex', justifyContent:'space-between', padding:'9px 0', borderBottom:'.5px solid var(--b3)', fontSize:13 } },
             h('span', { style:{ color:'var(--t2)' } }, l), h('span', { style:{ fontWeight:500 } }, v||'—'),
           )
@@ -1703,34 +1698,33 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
   const ocCfg = cfg.ocSettings || {};
 
   // PROVEEDORES (a quienes compramos / mandamos OC) — lista propia, distinta de las empresas licitantes
-  const proveedores = cfg.proveedores || [];
+  const proveedores = companyDirectoryV2(companies);
 
   // Proveedor: puede venir de uno guardado o escrito a mano
   const provGuardado = project.ocProveedor || {};
   const [prov, setProv] = useState({
+    id:proveedores.some(c=>c.id===provGuardado.id)?provGuardado.id:null,
     name: provGuardado.name || cot.agenciaProveedor || '',
     rfc:  provGuardado.rfc  || '',
     address: provGuardado.address || '',
   });
-  const setProvField = (k,v) => setProv(p=>({...p,[k]:v}));
+  const setProvField = (k,v) => setProv(p=>({...p,id:null,[k]:v}));
 
   // Seleccionar proveedor guardado → llena los datos
   const selectEmpresa = id => {
     const e = proveedores.find(x=>x.id===id);
-    if (e) setProv({ name:e.name||'', rfc:e.rfc||'', address:e.address||'' });
+    if (e) setProv({ id:e.id,name:e.name||'', rfc:e.rfc||'', address:e.address||e.domicilio||'' });
   };
 
   // Guardar/actualizar proveedor en config global
   const persistProveedor = async (p) => {
-    if (!p.name && !p.rfc) return;
-    if (!onSaveConfig) return;
-    const existe = proveedores.find(x => (p.rfc && x.rfc===p.rfc) || (!p.rfc && x.name===p.name));
-    let nuevos;
-    if (existe) nuevos = proveedores.map(x => x===existe ? {...x, ...p} : x);
-    else nuevos = [...proveedores, { id:'prov-'+Date.now(), ...p }];
-    const newCfg = { ...cfg, proveedores: nuevos };
-    window._lpConfig = newCfg;
-    await onSaveConfig(newCfg);
+    if (!p.name?.trim() || !onSaveCompany) throw Error('Captura la razón social del proveedor');
+    if (p.id) return p;
+    if (!confirm('Crear un registro independiente en Directorio? No se fusionará con otras empresas.')) return null;
+    const saved=await onSaveCompany({id:uid('emp'),name:p.name,rfc:p.rfc,address:p.address,relacionesV2:['Proveedor']});
+    if (!saved?.id) throw Error('No se guardó el proveedor');
+    setProv({id:saved.id,name:saved.name,rfc:saved.rfc||'',address:saved.address||''});
+    return saved;
   };
 
   // Analizar Constancia de Situación Fiscal
@@ -1748,14 +1742,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
         address: [data.domicilioFiscal, data.codigoPostal, data.ciudad, data.estado].filter(Boolean).join(', ') || prov.address,
       };
       setProv(nuevo);
-      // Guardar como PROVEEDOR (si no existe ese RFC) para tenerlo en el desplegable
-      if (nuevo.rfc || nuevo.name) {
-        const yaExiste = proveedores.find(e=>(nuevo.rfc && e.rfc===nuevo.rfc) || (!nuevo.rfc && e.name===nuevo.name));
-        await persistProveedor(nuevo);
-        setAnalMsg(yaExiste ? '✓ Datos extraídos (proveedor ya estaba guardado)' : '✓ Datos extraídos y proveedor guardado');
-      } else {
-        setAnalMsg('✓ Datos extraídos');
-      }
+      setAnalMsg('✓ Datos extraídos. Selecciona el registro del Directorio o confirma su alta.');
     } catch(e) {
       setAnalMsg('❌ '+(e.message||'Error al analizar'));
     }
@@ -1927,6 +1914,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
       requiereFirma,
       estadoOperativo: 'borrador', ocStateV2:'borrador',createdByV2:user.id,ocHistoryV2:[],
       proveedor: prov.name,
+      proveedorIdV2:prov.id||null,
       proveedorRfc: prov.rfc,
       proveedorAddress: prov.address,
       partidas: partidasSel.map(p => {
@@ -1962,7 +1950,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     const esJefe = getPermissions(user).isAdmin;
     if (esJefe) {
       // El jefe puede imprimir directo
-      printOrdenCompra({ project: proyConProv, partidas: partidasSel, condiciones: conds, folio, companyObj: companies.find(c=>c.name===project.company) });
+      try{printOrdenCompra({ project: proyConProv, partidas: partidasSel, condiciones: conds, folio, companyObj: resolveCompanyV2(companies,project.companyManagerIdV2,project.company) });}catch(e){alert('Borrador guardado. PDF no generado: '+e.message);}
     } else {
       // Empleado: NO se imprime. Debe pasar por aprobación del jefe.
       alert('✅ Orden de compra creada.\n\nComo no eres administrador, esta OC NO se puede imprimir hasta que Santiago la apruebe. Ve a la lista de OC y dale "✍ A aprobación" para enviarla.');
@@ -2016,7 +2004,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
         ),
         // Guardar proveedor escrito a mano
         (prov.name || prov.rfc) && h('button', {
-          onClick: async ()=>{ await persistProveedor(prov); setAnalMsg('✓ Proveedor guardado'); setTimeout(()=>setAnalMsg(''),3000); },
+          onClick: async ()=>{try{if(await persistProveedor(prov))setAnalMsg('✓ Proveedor guardado en Directorio');}catch(e){setAnalMsg(e.message);} },
           style:{ fontSize:11, color:'var(--blue)', background:'transparent', border:'none', padding:'6px 0 0', cursor:'pointer' }
         }, '+ Guardar este proveedor para futuras OC'),
       ),

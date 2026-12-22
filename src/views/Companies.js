@@ -1,5 +1,7 @@
+import {directoryReminderV2} from '../lib/supabase.js';
+import {COMPANY_RELATIONS_V2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // Companies.js — Empresas licitantes
-import { h, useState, useRef } from '../lib/core.js';
+import { h, useState, useRef, useEffect } from '../lib/core.js';
 import { uploadFileToStorage, isBase64 } from '../lib/supabase.js';
 import { sendReminderEmail, getRecipients } from '../lib/email_reminders.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
@@ -276,6 +278,13 @@ export function DocumentosMembretados({ company, projects, config, onUpdate, onU
   );
 }
 
+function PrivateRemindersV2({company,user}){
+ const [rows,setRows]=useState([]),[draft,setDraft]=useState({text:'',dueDate:'',done:false}),[editing,setEditing]=useState(null),[message,setMessage]=useState('');
+ const load=async()=>{try{const r=await directoryReminderV2({action:'list'});setRows((r.reminders||[]).filter(x=>x.company_id===company.id));}catch(e){setMessage(e.message);}};
+ useEffect(()=>{let alive=true;setRows([]);directoryReminderV2({action:'list'}).then(r=>{if(alive)setRows((r.reminders||[]).filter(x=>x.company_id===company.id));}).catch(e=>{if(alive)setMessage(e.message);});return()=>{alive=false;};},[company.id,user?.id]);
+ const save=async()=>{try{await directoryReminderV2({...draft,action:editing?'update':'create',companyId:company.id,id:editing?.id,expectedUpdatedAt:editing?.updated_at});setEditing(null);setDraft({text:'',dueDate:'',done:false});setMessage('Guardado solo para ti');await load();}catch(e){setMessage(e.message);}};
+ return h('div',{className:'card',style:{marginBottom:12}},h('strong',null,'Mis recordatorios privados'),h('p',{style:{fontSize:12}},'Solo tú puedes verlos y editarlos.'),rows.map(r=>h('div',{key:r.id,style:{padding:'6px 0'}},h('span',null,r.data.text+' · '+(r.data.dueDate||'Sin fecha')+(r.data.done?' · Completado':'')),h('button',{onClick:()=>{setEditing(r);setDraft({...r.data,dueDate:r.data.dueDate||''});}},'Editar'))),h('input',{value:draft.text,placeholder:'Recordatorio',onChange:e=>setDraft({...draft,text:e.target.value})}),h('input',{type:'date',value:draft.dueDate,onChange:e=>setDraft({...draft,dueDate:e.target.value})}),h('label',null,h('input',{type:'checkbox',checked:draft.done,onChange:e=>setDraft({...draft,done:e.target.checked})}),'Completado'),h('button',{onClick:save,disabled:!draft.text.trim()},'Guardar recordatorio'),message&&h('div',{role:'status'},message));
+}
 export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user, logFn, config, projects, onUpdateProject }) {
   const [c, sC]       = useState(JSON.parse(JSON.stringify(company)));
   const [parsing, setParsing] = useState(false);
@@ -310,7 +319,7 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
   const addSocio = () => { if(!newSocio.nombre)return; sC(p=>({...p,socios:[...(p.socios||[]),{nombre:newSocio.nombre,porcentaje:parseFloat(newSocio.porcentaje)||0}]})); setNewSocio({nombre:'',porcentaje:''}); };
   const rmSocio  = i => sC(p=>({...p,socios:(p.socios||[]).filter((_,j)=>j!==i)}));
   const sumSocios = (c.socios||[]).reduce((s,x)=>s+(x.porcentaje||0),0);
-  const save = () => { onSave(c); if(logFn)logFn(user,c.id?'actualizó':'creó','empresa',c.id||'new',c.name||''); onBack(); };
+  const save = async () => { if(await onSave(c))onBack(); };
 
   return h('div', null,
     h('div', { style:{ display:'flex', alignItems:'center', gap:8, marginBottom:6 } },
@@ -340,6 +349,8 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Datos generales'),
         h(Inp, { label:'Razón social', value:c.name||'', onChange:v=>set('name',v) }),
+        h('fieldset',null,h('legend',null,'Relaciones internas con Grupo SATHIA'),COMPANY_RELATIONS_V2.map(r=>h('label',{key:r,style:{display:'block'}},h('input',{type:'checkbox',checked:(c.relacionesV2||[]).includes(r),onChange:e=>set('relacionesV2',e.target.checked?[...(c.relacionesV2||[]),r]:(c.relacionesV2||[]).filter(x=>x!==r))}),r)),h('p',{style:{fontSize:11,color:'var(--t2)'}},'Clasificación interna, no afirma vínculo jurídico.')),
+        h(Inp,{label:'Pie de página corporativo para PDF',value:c.pdfFooterV2||'',onChange:v=>set('pdfFooterV2',v),textarea:true}),
         h(Inp, { label:'RFC', value:c.rfc||'', onChange:v=>set('rfc',v) }),
         h(Inp, { label:'Régimen fiscal', value:c.regimen||'', onChange:v=>set('regimen',v) }),
         h(Inp, { label:'Domicilio fiscal', value:c.address||'', onChange:v=>set('address',v), textarea:true }),
@@ -423,6 +434,7 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
         h('button', { onClick:addSocio }, '+ Agregar'),
       ),
     ),
+    company.name&&h(PrivateRemindersV2,{key:user?.id+':'+company.id,company,user}),
     h(EmpresaDocsCard, { company:c, onUpdate:sC }),
     h(DocumentosMembretados, { company:c, projects, config, onUpdate:(updated)=>{ sC(updated); onSave(updated); }, onUpdateProject }),
     onRequestDelete && h('div', { className:'card', style:{ borderLeft:'3px solid #E24B4A', marginBottom:20 } },
@@ -444,26 +456,26 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
       : companies.find(c=>c.id===sel);
     if (!co) { setSel(null); return null; }
     return h('div', null,
-      h(CompanyProfile, { company:co, config, projects, onSave:c=>{ onSave(c); }, onBack:()=>setSel(null), onRequestDelete:sel==='new'?null:()=>requestDelete(co), user, logFn, onUpdateProject }),
+      h(CompanyProfile, { company:co, config, projects, onSave, onBack:()=>setSel(null), onRequestDelete:null, user, logFn, onUpdateProject }),
       deleteState && renderDeleteModal(deleteState,setDeleteState,confirmDelete),
     );
   }
 
   return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 } },
-      h('div', { style:{ fontSize:20, fontWeight:500 } }, 'Empresas licitantes'),
+      h('div', { style:{ fontSize:20, fontWeight:500 } }, 'Directorio de empresas'),
       h('button', { className:'bp', onClick:()=>setSel('new') }, '+ Nueva empresa'),
     ),
     companies.length===0
       ? h(EmptyState, { icon:'◈', title:'No tienes empresas registradas', description:'Sube el acta constitutiva para llenar los datos automáticamente.', actionLabel:'+ Crear primera empresa', onAction:()=>setSel('new') })
       : h('div', { style:{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(min(320px,100%),1fr))', gap:16 } },
-          companies.map(c => {
+          companyDirectoryV2(companies).map(c => {
             const related=projects.filter(p=>p.company===c.name);
             return h('div', { key:c.id, className:'card', style:{ cursor:'pointer', position:'relative' }, onClick:()=>setSel(c.id) },
               h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:12, gap:12 } },
                 h('div', { style:{ flex:1, minWidth:0 } },
                   h('div', { style:{ fontSize:15, fontWeight:500, marginBottom:2, overflow:'hidden', textOverflow:'ellipsis' } }, c.name||'(Sin nombre)'),
-                  h('div', { style:{ fontSize:12, color:'var(--t2)' } }, c.rfc||'Sin RFC', ' · ', c.regimen||'Sin régimen'),
+                  h('div', { style:{ fontSize:12, color:'var(--t2)' } }, c.rfc||'Sin RFC', ' · ', c.regimen||'Sin régimen'),h('div',{style:{fontSize:11}},(c.relacionesV2||[]).join(' · ')||'Relación por validar'),
                 ),
                 h('div', { style:{ display:'flex', gap:6 }, onClick:e=>e.stopPropagation() },
                 getRecipients(c).length>0 && h('button', { onClick:async e=>{ e.stopPropagation();
@@ -472,7 +484,7 @@ export default function Companies({ companies, setCompanies, projects, onSave, u
                     alert('✅ Recordatorio enviado a: ' + getRecipients(c).join(', '));
                   } catch(err) { alert('Error: ' + err.message); }
                 }, style:{ fontSize:11, padding:'4px 10px', color:'var(--blue)', background:'transparent', border:'.5px solid var(--blue-border)' } }, '📧 Recordatorio'),
-                h('button', { onClick:e=>{ e.stopPropagation(); requestDelete(c); }, style:{ fontSize:11, padding:'4px 10px', color:'#E24B4A', background:'transparent', border:'.5px solid #E24B4A33' } }, '🗑 Eliminar'),
+
               ),
               ),
               h('div', { style:{ display:'grid', gridTemplateColumns:'1fr 1fr', fontSize:12 } },

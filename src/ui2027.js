@@ -389,8 +389,8 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
   };
   const updateStandalone=(id,patch)=>{
     const r=quoteStore2027.update(user,id,patch);
-    if(!r.ok){alert(r.error);return;}
-    refreshStandalone();
+    if(!r.ok){alert(r.error);return false;}
+    refreshStandalone();return true;
   };
   const linkStandalone=async(id,projectId)=>{
     const p=sourceProjects.find(x=>x.id===projectId);

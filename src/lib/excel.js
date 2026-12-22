@@ -1,3 +1,4 @@
+import {companyDirectoryV2,resolveCompanyV2} from './company_directory_v2.js';
 // ─────────────────────────────────────────────────────────────
 // excel.js  —  Exportación a Excel (usa window.XLSX global)
 // ─────────────────────────────────────────────────────────────
@@ -44,7 +45,7 @@ export const shProjects = (projects, vehicles, companies) => ({
      '# Vehículos','F. Publicación','F. Aclaraciones','F. Propuesta','F. Fallo','F. Contrato'],
     ...projects.map(p => {
       const s  = STATUSES.find(x => x.id === p.status);
-      const co = companies.find(c => c.name === p.company);
+      const co = resolveCompanyV2(companies,p.companyManagerIdV2,p.company);
       const vc = vehicles.filter(v => v.projectId === p.id).length;
       return [
         p.id, p.name, p.dependencia||'', p.numLicitacion||'', p.tipoProcedimiento||'',
@@ -136,15 +137,15 @@ export const shEntregas = (vehicles, projects) => ({
 
 export const shEmpresas = (companies) => ({
   name: 'Empresas',
-  widths: [28,16,22,14,32,8,16,24,22,12,12,40,40],
+  widths: [28,16,22,14,32,8,16,24,22,12,12,40,40,30],
   data: [
     ['Empresa','RFC','Régimen','Situación','Domicilio','CP','Estado',
-     'Notario','Notaría','Escritura','F. escritura','Objeto social','Socios'],
-    ...companies.map(c => [
+     'Notario','Notaría','Escritura','F. escritura','Objeto social','Socios','Relaciones internas'],
+    ...companyDirectoryV2(companies).map(c => [
       c.name||'', c.rfc||'', c.regimen||'', c.situacion||'', c.address||'',
       c.cp||'', c.estado||'', c.notario||'', c.notaria||'', c.escritura||'',
       c.fechaEscritura||'', c.objetoSocial||'',
-      (c.socios||[]).map(s => `${s.nombre} (${s.porcentaje}%)`).join('; '),
+      (c.socios||[]).map(s => `${s.nombre} (${s.porcentaje}%)`).join('; '),(c.relacionesV2||[]).join('; '),
     ]),
   ],
 });
