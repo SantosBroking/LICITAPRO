@@ -1,4 +1,4 @@
-import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2} from '../lib/oc_v2.js';
+import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2} from '../lib/oc_v2.js';
 import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
 import { CATALOG_IMAGES } from '../lib/catalog_images.js'; // Fase 3E-0.1 — foto de equipo en OC
@@ -1238,6 +1238,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         // resumen del Centro de Control y esta pestaña compartan una sola
         // fuente de verdad.
         const reimprimir = oc => {
+          if(!esJefeDetalle){alert('Documento financiero reservado.');return;}
+          if(!oc.ocStateV2||!ocAmountsV2(oc).known){alert('IVA/estado por confirmar. Consulte el documento histórico original.');return;}
+          if(oc.signedDocumentV2?.url){import('../lib/supabase.js').then(m=>m.abrirArchivo(oc.signedDocumentV2.url));return;}
           // Los empleados solo pueden imprimir OC ya aprobadas por el jefe
           if (!esJefeDetalle && !ocAprobada(oc)) {
             alert('⛔ Esta orden de compra aún no ha sido aprobada por Santiago.\n\nDale "✍ A aprobación" para enviarla. Podrás imprimirla cuando él la apruebe.');
@@ -1246,7 +1249,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           const cot2=project.cotizacion||{};
           const parts=(oc.partidas||[]).map(op=>{
             const orig=(cot2.partidas||[]).find(p=>p.id===op.id)||{};
-            return {...orig,...op, costoMSMS:op.precioUnit||orig.costoMSMS||0};
+            return {...orig,...op, costoMSMS:op.precioUnit??0};
           });
           printOrdenCompra({ project:{...project,ocProveedor:{name:oc.proveedor,rfc:oc.proveedorRfc,address:oc.proveedorAddress},cotizacion:{...cot2,agenciaProveedor:oc.proveedor}}, partidas:parts, condiciones:oc.condiciones||[], folio:oc.folio, companyObj:company });
         };
@@ -1356,6 +1359,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             h('h3', null, 'Sin órdenes de compra'),
             h('p', null, 'Aún no hay órdenes de compra para este proyecto. Crea una OC cuando tengas definido qué vas a comprar o contratar.'),
           ),
+          esJefeDetalle&&(()=>{const c=ocComparisonV2(project);return h('div',{style:{padding:10,marginBottom:10,background:'var(--bg2)',borderRadius:6}},h('strong',null,'Monto del proyecto frente a OC vigentes'),h('div',null,'Monto registrado del proyecto: '+(c.amount===null?'Por confirmar':fmt(c.amount))+' · OC vigentes (con IVA): '+(c.total===null?'Por confirmar':fmt(c.total))),h('div',null,'Diferencia nominal: '+(c.difference===null?'Pendiente de reconciliación':fmt(c.difference))+' · Verificar base del monto del proyecto antes de interpretar margen.'));})(),
           // Tabla (desktop)
           ocsList.length > 0 && h('div', { className:'tbl-scroll hide-mobile', style:{ overflowX:'auto' } },
             h('table', { style:{ fontSize:12, width:'100%', borderCollapse:'collapse', minWidth:560 } },
@@ -1371,12 +1375,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', textAlign:'right' } }, esJefeDetalle ? totalOC(oc) : '—'),
                   // Fase 3I-2 -- 3 dimensiones separadas: estado operativo,
                   // firma y expediente.
-                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap' } }, ESTADO_OP_LABEL[estadoOperativoOC(oc)]||estadoOperativoOC(oc)),
+                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap' } }, oc.ocStateV2?OC_LABEL_V2[oc.ocStateV2]:'Por confirmar'),
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', color: estadoFirmaOC(oc)==='No requerida'?'var(--t3)':'var(--t1)' } }, estadoFirmaOC(oc)),
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', color: estadoExpedienteOC(oc)==='En expediente'?'var(--green)':'var(--t2)' } }, estadoExpedienteOC(oc)),
                   h('td', { style:{ padding:'9px 8px', whiteSpace:'nowrap' } },
                     h('button', { style:{ fontSize:11, color:'var(--blue)', padding:'3px 8px' }, onClick:()=>reimprimir(oc) }, '📄 Reimprimir'),
-                    esJefeDetalle&&oc.ocStateV2==='borrador'&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                     esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                     esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
                     esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
@@ -1399,7 +1403,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
               // concatenados en un renglón que se cortaba en móvil).
               h('div', { style:{ display:'grid', gridTemplateColumns:'auto 1fr', gap:'3px 8px', fontSize:11.5, marginBottom:8 } },
                 h('span', { style:{ color:'var(--t3)' } }, 'Estado:'),
-                h('span', null, ESTADO_OP_LABEL[estadoOperativoOC(oc)]||estadoOperativoOC(oc)),
+                h('span', null, oc.ocStateV2?OC_LABEL_V2[oc.ocStateV2]:'Por confirmar'),
                 h('span', { style:{ color:'var(--t3)' } }, 'Firma:'),
                 h('span', { style:{ color: estadoFirmaOC(oc)==='No requerida'?'var(--t3)':'var(--t1)' } }, estadoFirmaOC(oc)),
                 h('span', { style:{ color:'var(--t3)' } }, 'Expediente:'),
@@ -1410,7 +1414,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
               vehTxt(oc) && h('div', { style:{ fontSize:11, color:'var(--t2)', marginBottom:10, lineHeight:1.5 } }, vehTxt(oc)),
               h('div',{className:'mobile-secondary-actions'},
                 h('button',{onClick:()=>reimprimir(oc)},'PDF'),
-                esJefeDetalle&&oc.ocStateV2==='borrador'&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
+                esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                 esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                 esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
                 esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
@@ -1893,7 +1897,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     setTimeout(()=>setSavedMsg(''), 3000);
   };
 
-  const generar = () => {
+  const generar = async () => {
     // Fase 3E-0 -- partidasSel viene de la fuente elegida (vehículos,
     // comportamiento ORIGINAL sin cambio; o equipo, nuevo). El resto de
     // generar() no distingue entre las 3 fuentes -- partidasDeEquipoParaOC()/
@@ -1970,7 +1974,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     };
     if((project.ordenesCompra||[]).some(o=>o.id===folio)){alert('Folio ya existe, recarga el proyecto');return;}
     const ocs = [...(project.ordenesCompra||[]), nuevaOC];
-    onUpdate({ ...project, ocProveedor: prov, ordenesCompra: ocs, ocCondiciones: conds });
+    try{const saved=await onUpdate({ ...project, ocProveedor: prov, ordenesCompra: ocs, ocCondiciones: conds });if(saved===false)return;}catch(e){alert(e.message);return;}
     const esJefe = getPermissions(user).isAdmin;
     if (esJefe) {
       // El jefe puede imprimir directo

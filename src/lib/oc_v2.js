@@ -84,3 +84,22 @@ export function sanitizeOCV2ForRole(project,user){
  })};
 }
 export function ocSignerCapabilityV2(id,ids){return !!id&&String(ids||'').split(',').map(s=>s.trim()).filter(Boolean).includes(id);}
+
+// One read-only projection across Home, Work, Inbox and Firmas.
+export function ocSigningRowsV2(projects=[]){
+ return projects.flatMap(project=>(project.ordenesCompra||[]).filter(oc=>oc.ocStateV2==='firma').map(oc=>({project,oc})));
+}
+export function linkedOCV2(projects,item){
+ const project=projects.find(p=>p.id===item.project_id);
+ return project?.ordenesCompra?.find(o=>o.ocStateV2&&(item.data?.ocId===o.id||(!item.data?.ocId&&item.data?.documentoFolio===o.folio)));
+}
+export function ocReviewRowsV2(projects=[]){
+ return projects.flatMap(p=>(p.ordenesCompra||[]).flatMap(o=>(o.partidas||[]).length?(o.partidas||[]).map((part,i)=>({project:p.name||p.id,projectId:p.id,folio:o.folio||o.id,ocId:o.id,provider:o.proveedor||'Sin proveedor registrado',model:part.vehiculo||part.descripcion||[part.marca,part.modelo].filter(Boolean).join(' ')||'Sin descripción',price:part.precioUnit??null,qty:part.cantidad??null,oldState:o.estadoOperativo||null,state:o.ocStateV2||null,basis:part.ivaBasis||null,replacement:o.sustituida_por||null,line:i})): [{project:p.name||p.id,projectId:p.id,folio:o.folio||o.id,ocId:o.id,provider:o.proveedor||'Sin proveedor registrado',model:'Sin partidas registradas',price:null,qty:null,oldState:o.estadoOperativo||null,state:o.ocStateV2||null,basis:null,replacement:o.sustituida_por||null,line:0}])).sort((a,b)=>a.project.localeCompare(b.project)||a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model)||(a.price??-1)-(b.price??-1)||String(a.folio).localeCompare(String(b.folio)));
+}
+export function ocComparisonV2(project={}){
+ const orders=project.ordenesCompra||[],pending=orders.some(o=>!o.ocStateV2||!ocAmountsV2(o).known);
+ const committed=orders.filter(o=>['confirmada','en_expediente'].includes(o.ocStateV2));
+ const total=pending?null:money(committed.reduce((s,o)=>s+cents(ocAmountsV2(o).total),0));
+ const amount=project.montoEstimado==null||project.montoEstimado===''||!Number.isFinite(Number(project.montoEstimado))?null:Number(project.montoEstimado);
+ return {amount,total,difference:amount===null||total===null?null:money(cents(amount)-cents(total)),pending};
+}

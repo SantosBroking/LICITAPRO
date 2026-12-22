@@ -1,3 +1,4 @@
+import {OC_LABEL_V2,linkedOCV2} from '../lib/oc_v2.js';
 import {actorLabelV2,DEMO_HISTORY_ALIASES_V2} from '../lib/actor_identity_v2.js';
 import { isExclusiveApproverV2 } from '../lib/authorizers2027.js';
 import { h, useState, useEffect, useRef } from '../lib/core.js';
@@ -198,7 +199,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
   // Fase 2G -- filtros ampliados: estatus, tipo, prioridad, proyecto,
   // creado por, no leídos/todos.
   const creadores = [...new Set(items.map(i=>i.created_by).filter(Boolean))];
-  const filtrados = items.filter(i =>
+  const filtrados = items.filter(i => !linkedOCV2(projects||[],i) &&
     (filtroStatus==='todos' || i.status===filtroStatus) &&
     (filtroTipo==='todos' || i.type===filtroTipo) &&
     (filtroPrioridad==='todos' || (i.data&&i.data.prioridad)===filtroPrioridad) &&
@@ -248,6 +249,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
       h('button', { onClick:cargar, style:{ fontSize:12, padding:'6px 12px', background:'var(--bg2)', border:'1px solid var(--b2)', borderRadius:6, cursor:'pointer' } }, '↻ Actualizar'),
     ),
 
+    isAdmin&&h('section',{className:'card',style:{marginBottom:12}},h('strong',null,'Órdenes de compra — estado actual'),(projects||[]).flatMap(p=>(p.ordenesCompra||[]).filter(o=>o.ocStateV2).map(o=>h('div',{key:p.id+':'+o.id,style:{padding:'7px 0'}},h('span',null,(o.folio||o.id)+' · '+p.name+' · '+OC_LABEL_V2[o.ocStateV2]),' ',h('button',{onClick:()=>onNav(o.ocStateV2==='firma'?'firmas':'project_detail',p.id,'docs')},o.ocStateV2==='firma'?'Ir a Firma':'Ver proyecto'))))),
     filtrados.length===0
       ? h('div', { className:'card', style:{ textAlign:'center', padding:30, color:'var(--t2)', fontSize:13 } }, 'Sin pendientes con estos filtros.')
       : h('div', { style:{ display:'flex', flexDirection:'column', gap:10 } }, filtrados.map(item => {

@@ -35,3 +35,17 @@ test('B4 substitution is reciprocal and rejects forged history',()=>{
  assert.equal(q.ordenesCompra[0].sustituida_por,'replacement');assert.equal(q.ordenesCompra[1].sustituye,'oc');assert.equal(validateOCSaveV2(p,q,s).ok,true);
  const forged=structuredClone(q);delete forged.ordenesCompra[1].sustituye;assert.equal(validateOCSaveV2(p,forged,s).ok,false);
 });
+
+import {ocComparisonV2,ocReviewRowsV2,ocSigningRowsV2} from './oc_v2.js';
+import {selectUserDecisions,buildWorkQueue2027} from './attention2027.js';
+test('B4 same record drives all approval surfaces; no double-count for stale Inbox',()=>{
+ const p=transitionOCV2({id:'p',name:'Demo',montoEstimado:700000,ordenesCompra:[draft]},'oc','firma',s);
+ const stale={id:'stale',project_id:'p',type:'firma_documento',status:'aprobado',data:{ocId:'oc',accionSolicitada:'firmar'}};
+ assert.equal(ocSigningRowsV2([p]).length,1);
+ assert.equal(selectUserDecisions([stale],s,[p]).filter(x=>x.source.type==='oc').length,1);
+ assert.equal(buildWorkQueue2027({projects:[p],inboxItems:[stale],user:s}).items.filter(x=>x.source.type==='oc').length,1);
+ const q=transitionOCV2(p,'oc','confirmada',s,{signedDocument:{url:'demo/test.pdf',name:'test.pdf'}});
+ assert.equal(ocSigningRowsV2([q]).length,0);assert.equal(selectUserDecisions([stale],s,[q]).length,0);assert.equal(buildWorkQueue2027({projects:[q],inboxItems:[stale],user:s}).items.filter(x=>x.source.type==='oc').length,0);
+ assert.deepEqual(ocComparisonV2(q),{amount:700000,total:620900,difference:79100,pending:false});
+ assert.equal(ocReviewRowsV2([q])[0].price,620900);
+});

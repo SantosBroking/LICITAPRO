@@ -79,6 +79,29 @@ try{
  await page.getByRole('button',{name:'Inbox',exact:true}).click();
  await page.getByText('Mis pendientes',{exact:true}).waitFor({state:'visible',timeout:30000});
  assert.equal(await page.getByText('B3 UI exclusivo',{exact:true}).count(),0);
+ // B4: seed a draft and submit through demo API. Then sign using the actual UI.
+ await switchProfile('demo-santiago');
+ const ocId='OC-B4-UI-DEMO';
+ await page.evaluate(async(id)=>{
+   const m=await import('/src/demo/client.js'),state=m.getDemoState(),p=state.tables.projects.find(x=>x.id==='demo-broking-01').data;
+   const oc={id,folio:id,ocStateV2:'borrador',createdByV2:'demo-santiago',ocHistoryV2:[],proveedor:'Proveedor demo',partidas:[{id:'h',vehiculo:'Hilux demo',cantidad:1,precioUnit:620900,ivaBasis:'incluye_iva',subtotal:535258.62,iva:85641.38,total:620900}]};
+   const save=async payload=>{const r=await fetch('/api/save-project',{method:'POST',body:JSON.stringify({entity:'project',payload})});const j=await r.json();if(!j.ok)throw Error(j.error);return j.project;};
+   const q=await save({...p,ordenesCompra:[...(p.ordenesCompra||[]),oc]});
+   const {transitionOCV2}=await import('/src/lib/oc_v2.js');await save(transitionOCV2(q,id,'firma',{id:'demo-santiago',name:'Santiago',email:'santiago@demo.local',role:'admin'}));
+ },ocId);
+ await page.reload({waitUntil:'domcontentloaded'});await switchProfile('demo-santiago');
+ await nav('Inicio');await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible',timeout:30000});
+ await nav('Mi trabajo');await page.getByRole('button',{name:'Mi cola',exact:true}).click();await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible'});
+ await inbox();await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible'});
+ await page.getByRole('button',{name:'Firmas',exact:true}).click();
+ const pending=page.locator('section.card').filter({hasText:'Órdenes de compra por firmar'});
+ const row=pending.locator('div').filter({hasText:ocId}).filter({has:page.locator('input[type=file]')}).last();
+ await row.locator('input[type=file]').setInputFiles({name:'firmada-demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\\nDemo fixture')});
+ await page.waitForFunction(id=>import('/src/demo/client.js').then(m=>m.getDemoState().tables.projects.find(x=>x.id==='demo-broking-01').data.ordenesCompra.find(o=>o.id===id)?.ocStateV2==='confirmada'),ocId);
+ await pending.getByText(ocId,{exact:true}).waitFor({state:'detached'});
+ await inbox();await page.getByText(new RegExp(ocId+'.*Confirmada')).first().waitFor({state:'visible'});
+ await nav('Mi trabajo');await page.getByRole('button',{name:'Mi cola',exact:true}).click();assert.equal(await page.getByText(new RegExp(ocId)).count(),0);
+ console.log('B4 UI PASS: OC disappears from Firmas and pending work, Inbox reads confirmed state.');
  assert.equal(errors.length,0,errors.join('; '));
  assert.equal(blocked.length,0,'unexpected network attempts: '+blocked.join(', '));
  console.log('B3 UI PASS — actual React DOM on exact candidate; simulated profiles, exclusive approval and Inbox; no remote data.');

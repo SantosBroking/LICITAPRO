@@ -496,7 +496,8 @@ export default function App() {
     // ya lo hace, sin necesidad de lógica adicional aquí) hasta que admin
     // vuelva a abrir Cotización completa y lo recalcule con los precios
     // reales. Esto no es un caso "a veces seguro" — desde esta vía nunca lo es.
-    setProjects(prev => { const ex=prev.find(x=>x.id===paraGuardar.id); return ex?prev.map(x=>x.id===paraGuardar.id?paraGuardar:x):[paraGuardar,...prev]; });
+    const ocChanged=!!original&&JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]);
+    if(!ocChanged)setProjects(prev => { const ex=prev.find(x=>x.id===paraGuardar.id); return ex?prev.map(x=>x.id===paraGuardar.id?paraGuardar:x):[paraGuardar,...prev]; });
     if (navigate) nav('project_detail', paraGuardar.id);
     try {
       // Fase 2E3C -- se manda paraGuardar (ya saneado en cliente contra el
@@ -524,16 +525,22 @@ export default function App() {
           });
         } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
       }
+      return true;
     } catch(e){
       console.error('[2E3C] Error guardando proyecto vía /api/save-project:', e);
       if(e?.status===409||e?.code==='PROJECT_VERSION_CONFLICT') alert('Conflicto de edición: este proyecto cambió desde tu última lectura. Recarga antes de volver a guardar.');
       else alert('No se pudo guardar el proyecto: '+(e?.message||e));
+      return false;
     }
   }, [user, nav, log, projects]);
 
-  const upProject = useCallback((updated) => {
+  const upProject = useCallback(async (updated) => {
     const original = projects.find(x=>x.id===updated.id);
     const paraGuardar = sanitizeProjectUpdateForRole(original, updated, user); // Fase 2A2 — preserva exactamente el merge por rol existente
+    if(JSON.stringify(original?.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[])){
+      try{const guardado=await saveProjectViaEndpoint(paraGuardar);setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));return true;}
+      catch(e){alert('No se guardó la OC: '+(e.message||e));return false;}
+    }
     setProjects(prev => prev.map(p => p.id===paraGuardar.id ? paraGuardar : p));
     // LP-2027-DEV-003D: debounce/serialización POR proyecto. Una edición de
     // p1 nunca cancela ni retrasa la de p2; si p1 cambia durante una escritura,

@@ -282,6 +282,7 @@ export async function handleDemoApiRequest(input,init={}){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
       const safe=sanitizeProjectUpdateForRole(original,incoming,user);
       const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
+      for(const o of safe.ordenesCompra||[]){const old=(original?.ordenesCompra||[]).find(x=>x.id===o.id);if(o.ocStateV2==='confirmada'&&old?.ocStateV2==='firma'){const doc=o.signedDocumentV2;const obj=(state.meta.auditStorageObjects||[]).find(x=>x.bucket==='licitapro'&&x.path===doc?.url&&x.mime==='application/pdf'&&x.size>0);if(!obj)return json({ok:false,error:'No existe el PDF firmado en el almacenamiento demo'},409);}}
       upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:projectEconomicsResponseV2(safe,user)});
     }
     if(payload.entity==='vehicle'){
