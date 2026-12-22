@@ -1,3 +1,4 @@
+import {validateOCSaveV2} from '../lib/oc_v2.js';
 import {projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
 // LP-2027-DEV-001 — handlers locales del preview demo. Ninguna red.
 import {
@@ -280,6 +281,7 @@ export async function handleDemoApiRequest(input,init={}){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
       const safe=sanitizeProjectUpdateForRole(original,incoming,user);
+      const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
       upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:projectEconomicsResponseV2(safe,user)});
     }
     if(payload.entity==='vehicle'){

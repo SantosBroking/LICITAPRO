@@ -122,6 +122,8 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
   }
 
   let nuevoProject = sanitizeProjectUpdateForRole(originalProject, incomingClean, appUser);
+  const {validateOCSaveV2}=await import('../src/lib/oc_v2.js');
+  const ocGuard=validateOCSaveV2(originalProject,nuevoProject,appUser);if(!ocGuard.ok)return res.status(409).json({ok:false,error:ocGuard.error});
   if(archiveChanged){
     if(requestedArchived){
       nuevoProject.archived=true;

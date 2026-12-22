@@ -1,3 +1,4 @@
+import {ocAmountsV2} from './oc_v2.js';
 import {getPermissions} from './permissions.js';
 // P03-06 — reglas financieras aprobadas Santiago + Mau.
 // Preview-only hasta autorización productiva separada.
@@ -18,7 +19,8 @@ export function moneyBreakdownFromTotal(total,ivaRate=IVA_RATE_2027){
 
 export function purchaseOrderTotals2027(ordenes=[]){
  let subtotal=0;
- const orders=(ordenes||[]).map(oc=>{
+ const orders=(ordenes||[]).filter(oc=>!oc.ocStateV2||['confirmada','en_expediente'].includes(oc.ocStateV2)).map(oc=>{
+  if(oc.ocStateV2){const x=ocAmountsV2(oc);if(!x.known)throw Error('OC V2 sin base IVA');subtotal+=x.subtotal;return {...oc,baseIva:'IVA explícito por partida',lines:x.lines.map(l=>({...l,...l.breakdown})),subtotal:x.subtotal,iva:x.iva,total:x.total};}
   let ocSubtotal=0;
   const lines=(oc.partidas||[]).map(p=>{
    const cantidad=n(p.cantidad),precioUnit=n(p.precioUnit);
@@ -30,7 +32,7 @@ export function purchaseOrderTotals2027(ordenes=[]){
   subtotal+=ocSubtotal;
   return {...oc,baseIva:'precioUnit sin IVA',lines,...totals};
  });
- return {orders,...moneyBreakdownFromSubtotal(subtotal)};
+ return {orders,subtotal,iva:orders.reduce((s,o)=>s+o.iva,0),total:orders.reduce((s,o)=>s+o.total,0)};
 }
 
 export function returnCashoutCost2027(invoiceSubtotal){
