@@ -47,7 +47,8 @@ const readableReason=(previous,row,ctx)=>{
   const a=previous?.data||previous||{},d=row?.data||row||{};
   const changed=['archivedReason','reason','motivo','commentary','comentario'].find(k=>d[k]!==a[k]&&typeof d[k]==='string'&&d[k].trim());
   const history=canonical(d.statusHistory)!==canonical(a.statusHistory)?d.statusHistory?.at(-1):null;
-  const explicit=ctx.reason||(changed?d[changed]:null)||history?.motivo||history?.reason;
+  const changedOC=(d.ordenesCompra||[]).find(o=>{const prev=(a.ordenesCompra||[]).find(x=>x.id===o.id);return (o.ocHistoryV2||[]).length>(prev?.ocHistoryV2||[]).length;});
+  const explicit=ctx.reason||(changed?d[changed]:null)||history?.motivo||history?.reason||changedOC?.ocHistoryV2?.at(-1)?.reason;
   return typeof explicit==='string'&&explicit.trim()?redact(explicit.trim()):'Motivo no capturado; cambio confirmado';
 };
 let seq=0;

@@ -1,6 +1,8 @@
+import {sanitizeOCV2ForRole} from './oc_v2.js';
 import {getPermissions} from './permissions.js';
 // B3: capture is separated from legacy quote calculation. Never mutate stored data.
 export function projectEconomicsResponseV2(project,user){
+ project=sanitizeOCV2ForRole(project,user);
  if(getPermissions(user).verEconomia)return project;
  const clean=value=>{
   if(Array.isArray(value))return value.map(clean);

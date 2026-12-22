@@ -164,7 +164,7 @@ function workspaceData(){
     // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
     // no-admin recibe sanitización explícita + removeSensitiveKeysDeep como
     // segunda capa, igual que la composición server-side. No amplía acceso.
-    projects:admin?projects.map(p=>projectEconomicsResponseV2(p,user)):sanitizeProjectsForRole(projects,user).map(p=>removeSensitiveKeysDeep(p,user)),
+    projects:admin?projects.map(p=>projectEconomicsResponseV2(p,user)):sanitizeProjectsForRole(projects,user).map(p=>projectEconomicsResponseV2(removeSensitiveKeysDeep(p,user),user)),
     vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user).map(v=>removeSensitiveKeysDeep(v,user)),
     companies:admin?companies:sanitizeCompaniesForRole(companies,user),
     config:admin?config:sanitizeConfigForRole(config,user),

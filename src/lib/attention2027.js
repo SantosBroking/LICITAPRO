@@ -1,3 +1,4 @@
+import {isOcSignerV2} from './oc_v2.js';
 // LP-2027-DEV-002 iteración 2 — capa pura de lectura derivada. Nunca escribe.
 import { FINAL_STATUS, STATUSES } from './constants.js';
 import { computeDocumentHealth } from './document_health.js';
@@ -436,13 +437,13 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
     (p.ordenesCompra||[]).forEach(oc=>{
       if(estadoOperativoOC(oc,ctx)!=='en_firma') return;
       const matched=ctx.inboxItems.find(i=>i.data?.ocId===oc.id||(!i.data?.ocId&&i.data?.documentoFolio===oc.folio));
-      if(matched) return; // el Inbox ya representa este mismo asunto
+      if(matched&&!oc.ocStateV2) return; // legacy solamente; OC V2 es fuente única
       const signer=clean(oc.firmanteEmail)||clean(oc.responsableEmail)||clean(oc.firmante);
-      if(!signer||!sameIdentity(signer,user)) return;
+      if(oc.ocStateV2?!isOcSignerV2(user):(!signer||!sameIdentity(signer,user))) return;
       addUnique(map,workItem({
         key:'oc:'+p.id+':'+oc.id,bucket:'Autorizar',society,projectId:p.id,projectName:p.name,
-        title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:'OC en firma y el dato existente identifica que te toca firmar.',
-        source:{type:'oc',ref:oc.id},since:oc.fecha,action:pAction(p.id,'docs')
+        title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:oc.ocStateV2?'OC en Firma; puedes firmar como autorizado.':'OC en firma y el dato existente identifica que te toca firmar.',
+        source:{type:'oc',ref:oc.id},since:oc.fecha,action:oc.ocStateV2?{view:'firmas',projId:p.id}:pAction(p.id,'docs')
       }));
     });
   });

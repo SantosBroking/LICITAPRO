@@ -787,9 +787,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // Total de OCs -- SOLO admin (precioUnit es costo interno, mismo criterio
   // que sanitizeOrdenCompraForRole ya aplica). Para empleado queda null y
   // la card simplemente no muestra el monto.
-  const ccTotalOCs = isAdmin
-    ? ccOCs.reduce((s,oc)=>s+(oc.partidas||[]).reduce((s2,p)=>s2+(Number(p.precioUnit)||0)*(Number(p.cantidad)||0),0),0)
-    : null;
+  const committedOCs=ccOCs.filter(o=>['confirmada','en_expediente'].includes(o.ocStateV2));
+  const ccTotalOCs = isAdmin&&ccOCs.every(o=>o.ocStateV2)&&committedOCs.every(o=>ocAmountsV2(o).known)?committedOCs.reduce((sum,o)=>sum+ocAmountsV2(o).total,0):null;
   const ccCot = project.cotizacion || {};
   const ccNumPartidas  = (ccCot.partidas||[]).filter(p=>p.activo && (p.cantidad||0)>0).length;
   const ccNumEquipo    = (ccCot.equipo||[]).filter(e=>e.usar).length;
@@ -942,7 +941,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       ),
       h('div', { className:'metric' },
         h('div', { className:'section-label', style:{ marginBottom:6 } }, isAdmin ? 'Total en OCs' : 'Documentos'),
-        h('div', { style:{ fontSize:18, fontWeight:600, lineHeight:1.2 } }, isAdmin ? fmt(ccTotalOCs) : ccNumDocs),
+        h('div', { style:{ fontSize:18, fontWeight:600, lineHeight:1.2 } }, isAdmin ? (ccTotalOCs===null?'IVA/estado por confirmar':fmt(ccTotalOCs)) : ccNumDocs),
         h('div', { style:{ fontSize:11, color:'var(--t2)', marginTop:4 } }, isAdmin ? 'Suma de órdenes generadas' : (ccNumDocs===1?'archivo cargado':'archivos cargados')),
       ),
       h('div', { className:'metric' },
@@ -1012,7 +1011,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       h('button', { onClick:()=>setTab('operacion') }, 'Ir a Operación'),
       h('button', { onClick:()=>setTab('docs') }, 'Ir a Expediente'),
       h('button', { onClick:()=>setShowExportarExp(true) }, 'Exportar expediente'),
-      h('button', { onClick:()=>{ setTab('operacion'); setShowOC(true); } }, '+ Generar OC'),
+      isAdmin&&h('button', { onClick:()=>{ setTab('operacion'); setShowOC(true); } }, '+ Generar OC'),
       h('button', { onClick:()=>onNav('inbox') }, 'Ver aprobaciones'),
     ),
     // Tabs — filtradas con canProjectTab(t.id, user) desde permissions.js.
@@ -1251,7 +1250,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           });
           printOrdenCompra({ project:{...project,ocProveedor:{name:oc.proveedor,rfc:oc.proveedorRfc,address:oc.proveedorAddress},cotizacion:{...cot2,agenciaProveedor:oc.proveedor}}, partidas:parts, condiciones:oc.condiciones||[], folio:oc.folio, companyObj:company });
         };
-        const cambiarOC=(oc,to)=>{try{const reason=['cancelada','borrador'].includes(to)?prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio):'';if(reason===null)return;updProject(transitionOCV2(project,oc.id,to,user,{reason}));}catch(e){alert(e.message);}};
+        const cambiarOC=(oc,to)=>{try{const reason=['cancelada','borrador','sustituida'].includes(to)?prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio):'';if(reason===null)return;let replacementId=null;if(to==='sustituida'){const choices=(project.ordenesCompra||[]).filter(o=>o.id!==oc.id&&o.ocStateV2==='borrador'&&!o.sustituye&&!o.sustituida_por);if(!choices.length)throw Error('Crea primero la OC nueva en borrador');const idx=prompt('Elige la OC sustituta:\n'+choices.map((o,i)=>(i+1)+'. '+o.folio).join('\n'));if(idx===null)return;replacementId=choices[Number(idx)-1]?.id;if(!replacementId)throw Error('Selección inválida');}updProject(transitionOCV2(project,oc.id,to,user,{reason,replacementId}));}catch(e){alert(e.message);}};
         const equipo = usuariosActivosDetalle;
         const enviarAprobacion = async (oc) => {
           // Fase mini Firmas/OC: una Orden de Compra siempre contiene
@@ -1341,7 +1340,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             h('div', { style:{ fontSize:13, fontWeight:600 } }, '🛒 Órdenes de Compra'),
             ocsList.length>0 && h('div', { style:{ fontSize:11.5, color:'var(--t2)' } },
               ocsList.length, ocsList.length===1?' orden':' órdenes',
-              esJefeDetalle ? ' · '+fmt(ccTotalOCs) : '',
+              esJefeDetalle ? ' · '+(ccTotalOCs===null?'IVA/estado por confirmar':fmt(ccTotalOCs)) : '',
             ),
           ),
           ocsList.length>0 && h('div', { style:{ fontSize:11.5, color:'var(--t2)', marginBottom:12 } },
@@ -1380,6 +1379,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
                     esJefeDetalle&&oc.ocStateV2==='borrador'&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                     esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                     esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
+                    esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
+                    esJefeDetalle&&oc.ocStateV2==='firma'&&h('button',{onClick:()=>onNav('firmas')},'Firmar / devolver'),
                     !oc.ocStateV2&&h('span',null,'Estado por validar'),
                   ),
                 )
@@ -1412,7 +1413,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
                 esJefeDetalle&&oc.ocStateV2==='borrador'&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                 esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                 esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
-                !oc.ocStateV2&&h('span',null,'Estado por validar'),
+                esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
+                    esJefeDetalle&&oc.ocStateV2==='firma'&&h('button',{onClick:()=>onNav('firmas')},'Firmar / devolver'),
+                    !oc.ocStateV2&&h('span',null,'Estado por validar'),
               ),
             )),
           ),
@@ -1965,7 +1968,8 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
       }),
       condiciones: conds,
     };
-    const ocs = [...(project.ordenesCompra||[]).filter(o=>o.id!==folio), nuevaOC];
+    if((project.ordenesCompra||[]).some(o=>o.id===folio)){alert('Folio ya existe, recarga el proyecto');return;}
+    const ocs = [...(project.ordenesCompra||[]), nuevaOC];
     onUpdate({ ...project, ocProveedor: prov, ordenesCompra: ocs, ocCondiciones: conds });
     const esJefe = getPermissions(user).isAdmin;
     if (esJefe) {

@@ -21,6 +21,7 @@ export function isOcSignerV2(user){
 }
 export function transitionOCV2(project,ocId,to,user,{reason='',signedDocument=null,replacementId=null,at=new Date().toISOString()}={}){
  const rows=project.ordenesCompra||[],oc=rows.find(o=>o.id===ocId);
+ if(!Number.isFinite(Date.parse(at)))throw Error('Fecha de transición inválida');
  if(!oc||!OC_STATES_V2.includes(oc.ocStateV2))throw Error('OC histórica: validar estado antes de modificar');
  if(!allowed[oc.ocStateV2].includes(to))throw Error('Transición no permitida');
  if(user?.role!=='admin'||user.active===false)throw Error('Administrador requerido');
@@ -29,7 +30,7 @@ export function transitionOCV2(project,ocId,to,user,{reason='',signedDocument=nu
  if(['borrador','cancelada','sustituida'].includes(to)&&!String(reason).trim())throw Error('Motivo obligatorio');
  if(to==='confirmada'&&(!isOcSignerV2(user)||!signedDocument?.url||!signedDocument?.name))throw Error('Firmante autorizado y documento firmado requeridos');
  const replacement=rows.find(x=>x.id===replacementId);
- if(to==='sustituida'&&(!replacement||replacement.id===ocId||replacement.ocStateV2!=='borrador'||replacement.sustituye||replacement.sustituida_por))throw Error('Selecciona una OC nueva en borrador sin vínculo previo');
+ if(to==='sustituida'&&(!replacement||replacement.id===ocId||replacement.ocStateV2!=='borrador'||replacement.sustituye||replacement.sustituida_por||!ocAmountsV2(replacement).known))throw Error('Selecciona una OC nueva en borrador sin vínculo previo');
  const event={actorId:user.id,actorName:user.name||user.email,at,from:oc.ocStateV2,to,reason:String(reason).trim()||'Transición confirmada',signedDocument:to==='confirmada'?signedDocument:null};
  const next={...oc,ocStateV2:to,ocHistoryV2:[...(oc.ocHistoryV2||[]),event]};
  if(to==='confirmada')next.signedDocumentV2={...signedDocument,version:(oc.signedDocumentV2?.version||0)+1};
@@ -37,25 +38,49 @@ export function transitionOCV2(project,ocId,to,user,{reason='',signedDocument=nu
  return {...project,ordenesCompra:rows.map(o=>o.id===ocId?next:to==='sustituida'&&o.id===replacementId?{...o,sustituye:ocId}:o)};
 }
 // Existing signed evidence and orders are never dropped, even by generic project save.
+const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+const same=(a,b)=>stable(a)===stable(b);
+function validPrices(o){
+ return ocAmountsV2(o).known&&(o.partidas||[]).every(p=>{
+  const b=ocPriceV2(p.precioUnit,p.cantidad,p.ivaBasis,p.ivaRate??.16);
+  return b&&['subtotal','iva','total'].every(k=>p[k]===undefined||p[k]===b[k]);
+ });
+}
 export function validateOCSaveV2(before,after,user){
  const old=before?.ordenesCompra||[],next=after?.ordenesCompra||[];
+ const fail=error=>({ok:false,error});
+ if(new Set(next.map(x=>x.id)).size!==next.length||next.some(x=>!x.id))return fail('Identificador de OC inválido o duplicado');
+ if(old.some(x=>!next.some(n=>n.id===x.id)))return fail('No se permite eliminar órdenes de compra');
+ const transitions=old.filter(o=>o.ocStateV2&&next.find(n=>n.id===o.id).ocStateV2!==o.ocStateV2);
+ let expected=before;
+ if(transitions.length>1)return fail('Una transición de OC por guardado');
+ if(transitions.length){
+  const o=transitions[0],n=next.find(x=>x.id===o.id),e=n.ocHistoryV2?.at(-1);
+  if(!e?.at||!e?.actorId)return fail('Falta evidencia de transición');
+  try{expected=transitionOCV2(before,o.id,n.ocStateV2,user,{reason:e.reason,signedDocument:e.signedDocument,replacementId:n.sustituida_por,at:e.at});}catch(err){return fail(err.message);}
+  if(!same(expected.ordenesCompra,next))return fail('Transición, vínculo o historial alterado');
+  return {ok:true};
+ }
  for(const o of old){
   const n=next.find(x=>x.id===o.id);
-  if(!n)return {ok:false,error:'No se permite eliminar órdenes de compra'};
-  if(!o.ocStateV2&&JSON.stringify(o)!==JSON.stringify(n))return {ok:false,error:'OC histórica requiere validación V-01–V-03'};
-  if(o.ocStateV2&&JSON.stringify(o)!==JSON.stringify(n)){
-   const e=n.ocHistoryV2?.at(-1);
-   if(o.ocStateV2===n.ocStateV2){
-    if(o.ocStateV2!=='borrador'||o.createdByV2!==user.id)return {ok:false,error:'OC fuera de borrador no editable'};
-   }else{
-    try{const expected=transitionOCV2(before,o.id,n.ocStateV2,user,{reason:e?.reason,signedDocument:e?.signedDocument,replacementId:n.sustituida_por,at:e?.at}).ordenesCompra.find(x=>x.id===o.id);
-     if(JSON.stringify(expected)!==JSON.stringify(n))return {ok:false,error:'Transición o historial de OC alterado'};
-    }catch(err){return {ok:false,error:err.message};}
-   }
-  }
+  if(same(o,n))continue;
+  if(!o.ocStateV2)return fail('OC histórica requiere validación V-01–V-03');
+  if(o.ocStateV2!=='borrador'||o.createdByV2!==user?.id||user.role!=='admin'||!validPrices(n))return fail('OC fuera de borrador no editable');
+  for(const k of ['id','folio','createdByV2','ocStateV2','ocHistoryV2','signedDocumentV2','sustituye','sustituida_por'])if(!same(n[k],o[k]))return fail('Metadato inmutable: '+k);
  }
  for(const n of next.filter(n=>!old.some(o=>o.id===n.id))){
-  if(user?.role!=='admin'||n.ocStateV2!=='borrador'||n.createdByV2!==user.id||!ocAmountsV2(n).known)return {ok:false,error:'Nueva OC requiere borrador, creador e IVA explícito'};
+  if(user?.role!=='admin'||n.ocStateV2!=='borrador'||n.createdByV2!==user.id||!validPrices(n)||!Array.isArray(n.ocHistoryV2)||n.ocHistoryV2.length||n.signedDocumentV2||n.sustituye||n.sustituida_por)return fail('Nueva OC requiere borrador, creador e IVA explícito');
  }
  return {ok:true};
 }
+// Don't expose new monetary fields or signed OC documents to operational users.
+export function sanitizeOCV2ForRole(project,user){
+ if(!project||user?.role==='admin')return project;
+ return {...project,ordenesCompra:(project.ordenesCompra||[]).map(o=>{
+  if(!o.ocStateV2)return o;
+  const {signedDocumentV2,ocHistoryV2,...rest}=o;
+  const partidas=(o.partidas||[]).map(({precioUnit,subtotal,iva,total,breakdown,...p})=>p);
+  return {...rest,partidas,ocHistoryV2:(ocHistoryV2||[]).map(({signedDocument,reason,...event})=>event)};
+ })};
+}
+export function ocSignerCapabilityV2(id,ids){return !!id&&String(ids||'').split(',').map(s=>s.trim()).filter(Boolean).includes(id);}

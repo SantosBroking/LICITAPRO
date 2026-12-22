@@ -27,3 +27,11 @@ test('B4 source OC overrides conflicting Inbox and immutable transitions',()=>{
  const x=transitionOCV2(e,'oc','cancelada',s,{reason:'Cancelación demo'});
  assert.equal(x.ordenesCompra[0].signedDocumentV2.name,'file.pdf');
 });
+
+test('B4 substitution is reciprocal and rejects forged history',()=>{
+ const other={...draft,id:'replacement',createdByV2:'demo-luis-eduardo'};
+ const p=transitionOCV2({ordenesCompra:[draft,other]},'oc','firma',s);
+ const q=transitionOCV2(p,'oc','sustituida',s,{reason:'Reemplazo',replacementId:other.id});
+ assert.equal(q.ordenesCompra[0].sustituida_por,'replacement');assert.equal(q.ordenesCompra[1].sustituye,'oc');assert.equal(validateOCSaveV2(p,q,s).ok,true);
+ const forged=structuredClone(q);delete forged.ordenesCompra[1].sustituye;assert.equal(validateOCSaveV2(p,forged,s).ok,false);
+});

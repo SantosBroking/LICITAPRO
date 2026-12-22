@@ -78,11 +78,11 @@ export async function buildAppUser(authUser) {
   const permissions = {};
   if (profile.economics_read !== null && profile.economics_read !== undefined) permissions.economics_read = profile.economics_read === true;
   if (profile.economics_write !== null && profile.economics_write !== undefined) permissions.economics_write = profile.economics_write === true;
-  let approverExclusive=false;
-  if(IS_PRODUCTION){try{const r=await fetch('/api/get-workspace-data?identity_only=1',{headers:await getSessionAuthHeaders()});const j=await r.json();approverExclusive=r.ok&&j.approverExclusive===true;}catch(e){console.warn('[B3] Facultades no disponibles');}}
+  let approverExclusive=false,ocSigner=false;
+  if(IS_PRODUCTION){try{const r=await fetch('/api/get-workspace-data?identity_only=1',{headers:await getSessionAuthHeaders()});const j=await r.json();approverExclusive=r.ok&&j.approverExclusive===true;ocSigner=r.ok&&j.ocSigner===true;}catch(e){console.warn('[B3] Facultades no disponibles');}}
   return {
     id: authUser.id,
-    approverExclusive,
+    approverExclusive,ocSigner,
     workspaceId: WORKSPACE_ID, // compatibilidad temporal — ver nota arriba
     name: profile.name,
     email: profile.email || authUser.email,
