@@ -127,6 +127,34 @@ try{
  const events=await page.evaluate(()=>import('/src/demo/client.js').then(m=>m.readDemoAudit().filter(x=>x.entityId==='b5-ui-cycle'&&x.changes.some(c=>c.field==='data.status')).length));
  assert.equal(events,11);
  console.log('B5 UI PASS: full project lifecycle with audit and both closure confirmations.');
+ // B6: exercise actual PDF builder in browser; unrelated global fiscal config must never appear.
+ const pdf=await page.evaluate(async()=>{
+  const {buildCotizacionClienteHTML}=await import('/src/lib/pdf_export.js');
+  const {calcCotizacion}=await import('/src/lib/calc.js');
+  const {getDemoState}=await import('/src/demo/client.js');
+  const p=getDemoState().tables.projects.find(x=>x.id==='demo-broking-01').data;
+  const cot={...p.cotizacion,partidas:(p.cotizacion?.partidas||[]).map(x=>({...x,vehiculoId:'',foto:''})),equipo:[],emitterIdV2:'demo-company-sathri',desgloseComercial:{enabled:false}};
+  const logo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jW8sAAAAASUVORK5CYII=';
+  const companyObj={id:'demo-company-sathri',name:'SATHRI',razonSocial:'SATHRI-B6-EMISORA',rfc:'B6-RFC-SATHRI',address:'DOMICILIO-B6-SATHRI',correo:'b6@example.invalid',logo,pdfFooterV2:'PIE-B6-SATHRI'};
+  const args={project:p,cot,calc:calcCotizacion(cot),config:{empresa:{rfc:'GLOBAL-FALLBACK-B6'}},companyObj};
+  const result=await buildCotizacionClienteHTML(args);
+  let rejected=false;try{await buildCotizacionClienteHTML({...args,companyObj:{...companyObj,rfc:''}});}catch(e){rejected=e.message.includes('RFC');}
+  return {html:result.html,rejected};
+ });
+ assert.ok(pdf.html.includes('B6-RFC-SATHRI')&&pdf.html.includes('PIE-B6-SATHRI')&&pdf.html.includes('DOMICILIO-B6-SATHRI'));assert.ok(!pdf.html.includes('GLOBAL-FALLBACK-B6'));assert.ok(pdf.rejected);
+ await nav('Directorio');await page.getByText('Directorio de empresas',{exact:true}).waitFor();
+ await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
+ await page.getByText('Mis recordatorios privados',{exact:true}).waitFor();
+ await page.getByPlaceholder('Recordatorio',{exact:true}).fill('B6-RECORDATORIO-PRIVADO');
+ await page.getByRole('button',{name:'Guardar recordatorio',exact:true}).click();
+ await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).waitFor();
+ await switchProfile('demo-mauricio-admin');await nav('Directorio');
+ await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
+ await page.getByText('Mis recordatorios privados',{exact:true}).waitFor();
+ assert.equal(await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).count(),0);
+ await switchProfile('demo-santiago');await nav('Directorio');await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
+ await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).waitFor();
+ console.log('B6 UI PASS: issuer-specific PDF, no global fallback, private reminders isolated by profile.');
  assert.equal(errors.length,0,errors.join('; '));
  assert.equal(blocked.length,0,'unexpected network attempts: '+blocked.join(', '));
  console.log('B3 UI PASS — actual React DOM on exact candidate; simulated profiles, exclusive approval and Inbox; no remote data.');

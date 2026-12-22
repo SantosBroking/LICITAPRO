@@ -825,7 +825,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     setBasesAiMsg(campos.length ? '✅ Datos extraídos de las bases: ' + campos.join(', ') : 'No se detectaron datos en el PDF.');
   };
 
-  if(showEdit) return h(ProjectForm, { project, companies, config, user, projects, onSaveConfig, onSave:async(updated)=>{ await onSave(updated); setShowEdit(false); }, onCancel:()=>setShowEdit(false) });
+  if(showEdit) return h(ProjectForm, { project, companies, config, user, projects, onSaveConfig, onSave:async(updated)=>{ const ok=await onSave(updated);if(ok!==false)setShowEdit(false);return ok; }, onCancel:()=>setShowEdit(false) });
   if(selVehicle) return h(VehicleDetail, {
     vehicle:vehicles.find(v=>v.id===selVehicle), project, company,
     onNav:(view,id)=>{ if(view==='project_detail'){setSelVehicle(null);setTab('vehiculos');}else onNav(view,id); },

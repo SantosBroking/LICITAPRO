@@ -1,4 +1,4 @@
-import {resolveQuoteIssuerV2} from '../lib/company_directory_v2.js';
+import {resolveQuoteIssuerV2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // LP-2027-DEV-003A/003B — cotizador vigente + versiones congeladas admin-only en Preview.
 import { h, useState } from '../lib/core.js';
 import CotizacionTab from './Cotizacion.js';
@@ -312,7 +312,7 @@ export default function QuoteWorkspace2027({
         ),
         h('label',{style:{fontSize:11,color:'var(--t2)'}},'Sociedad',
           h('select',{value:record.sociedad||'',onChange:e=>onUpdateStandalone(record.id,{sociedad:e.target.value}),style:{marginTop:4}},
-            h('option',{value:''},'— Seleccionar —'),h('option',{value:'BROKING'},'BROKING'),h('option',{value:'SATHRI'},'SATHRI')
+            h('option',{value:''},'— Seleccionar —'),record.sociedad&&!companyDirectoryV2(companies||[]).some(c=>c.name===record.sociedad)&&h('option',{value:record.sociedad},record.sociedad+' · por validar'),companyDirectoryV2(companies||[]).map(c=>h('option',{key:c.id,value:c.name},c.name))
           )
         )
       ),

@@ -490,11 +490,11 @@ export async function buildCotizacionClienteHTML({ project, cot, calc, config, c
   <div class="empresa-info" style="display:flex;align-items:flex-start;gap:14px;flex:1;min-width:0;padding-right:20px">
     ${logoResuelto ? `<img src="${logoResuelto}" style="height:60px;width:auto;max-width:120px;flex-shrink:0;object-fit:contain;background:#ffffff;padding:3px;border-radius:4px" />` : ''}
     <div style="min-width:0">
-      <div style="font-size:12px;font-weight:700;color:#1a1917;margin-bottom:3px;line-height:1.3">${emp.nombreComercial||emp.razonSocial||'LICITAPRO'}</div>
-      <div style="font-size:9.5px;line-height:1.45">${emp.razonSocial||''}</div>
-      <div style="font-size:9.5px;line-height:1.45">${emp.rfc||''}</div>
-      <div style="font-size:9.5px;line-height:1.45">${emp.direccion||''}</div>
-      <div style="font-size:9.5px;line-height:1.45">${emp.telefono||''} ${emp.correo?'• '+emp.correo:''}</div>
+      <div style="font-size:12px;font-weight:700;color:#1a1917;margin-bottom:3px;line-height:1.3">${esc(emp.nombreComercial||emp.razonSocial||'LICITAPRO')}</div>
+      <div style="font-size:9.5px;line-height:1.45">${esc(emp.razonSocial||'')}</div>
+      <div style="font-size:9.5px;line-height:1.45">${esc(emp.rfc||'')}</div>
+      <div style="font-size:9.5px;line-height:1.45">${esc(emp.direccion||'')}</div>
+      <div style="font-size:9.5px;line-height:1.45">${esc(emp.telefono||'')} ${emp.correo?'• '+esc(emp.correo):''}</div>
     </div>
   </div>
   <div class="cot-title" style="flex-shrink:0">
@@ -673,15 +673,15 @@ ${(cot.condicionesLista||[]).length > 0 ? `<div style="background:#f6f6f4;paddin
 </div>` : ''}
 
 <div class="firma">
-  <div class="firma-line">${emp.responsable||'_______________________'}<br>${emp.cargo||'Responsable comercial'}<br>${emp.nombreComercial||'LICITAPRO'}</div>
+  <div class="firma-line">${esc(emp.responsable||'_______________________')}<br>${esc(emp.cargo||'Responsable comercial')}<br>${esc(emp.nombreComercial||'LICITAPRO')}</div>
   <div class="firma-line">_______________________<br>Representante autorizado<br>${project.dependencia||'Cliente'}</div>
 </div>
 
 <div class="footer" style="flex-direction:column;gap:6px;align-items:stretch">
   <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #e0ddd8;padding-top:10px">
     <div style="font-size:9px;color:#6b6862;line-height:1.5">
-      <strong style="color:#1a1917">${emp.razonSocial||'LICITAPRO'}</strong>${emp.rfc?` &nbsp;·&nbsp; RFC: ${emp.rfc}`:''}<br>
-      ${emp.direccion||''}${emp.telefono?`<br>Tel: ${emp.telefono}`:''}${emp.correo?` &nbsp;·&nbsp; ${emp.correo}`:''}<br>${esc(emp.pie)}
+      <strong style="color:#1a1917">${esc(emp.razonSocial||'LICITAPRO')}</strong>${emp.rfc?` &nbsp;·&nbsp; RFC: ${esc(emp.rfc)}`:''}<br>
+      ${esc(emp.direccion||'')}${emp.telefono?`<br>Tel: ${esc(emp.telefono)}`:''}${emp.correo?` &nbsp;·&nbsp; ${esc(emp.correo)}`:''}<br>${esc(emp.pie)}
     </div>
     <div style="font-size:9px;color:#a0998f;text-align:right">Generado: ${new Date().toLocaleDateString('es-MX')}</div>
   </div>

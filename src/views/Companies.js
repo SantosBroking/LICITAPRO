@@ -1,7 +1,7 @@
 import {directoryReminderV2} from '../lib/supabase.js';
 import {COMPANY_RELATIONS_V2,companyDirectoryV2} from '../lib/company_directory_v2.js';
 // Companies.js — Empresas licitantes
-import { h, useState, useRef } from '../lib/core.js';
+import { h, useState, useRef, useEffect } from '../lib/core.js';
 import { uploadFileToStorage, isBase64 } from '../lib/supabase.js';
 import { sendReminderEmail, getRecipients } from '../lib/email_reminders.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
