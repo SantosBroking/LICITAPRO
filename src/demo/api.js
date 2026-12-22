@@ -1,4 +1,4 @@
-import {validateProjectStatusSaveV2} from '../lib/project_status_v2.js';
+import {validateProjectStatusSaveV2,copyStatusEvidenceV2} from '../lib/project_status_v2.js';
 import {validateOCSaveV2} from '../lib/oc_v2.js';
 import {projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
 // LP-2027-DEV-001 — handlers locales del preview demo. Ninguna red.
@@ -281,7 +281,7 @@ export async function handleDemoApiRequest(input,init={}){
   if(path==='/api/save-project'){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
-      const safe=sanitizeProjectUpdateForRole(original,incoming,user);
+      const safe=copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,incoming,user),incoming);
       const statusGuard=validateProjectStatusSaveV2(original,safe,user);if(!statusGuard.ok)return json({ok:false,error:statusGuard.error},409);
       const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
       for(const o of safe.ordenesCompra||[]){const old=(original?.ordenesCompra||[]).find(x=>x.id===o.id);if(o.ocStateV2==='confirmada'&&old?.ocStateV2==='firma'){const doc=o.signedDocumentV2;const obj=(state.meta.auditStorageObjects||[]).find(x=>x.bucket==='licitapro'&&x.path===doc?.url&&x.mime==='application/pdf'&&x.size>0);if(!obj)return json({ok:false,error:'No existe el PDF firmado en el almacenamiento demo'},409);}}

@@ -44,3 +44,8 @@ export function validateProjectFormV2(p){
  }
  return errors;
 }
+
+// Copy only evidence after the frozen sanitizer. The endpoint validates it against authenticated actor and persisted history.
+export function copyStatusEvidenceV2(safe,incoming){
+ return Object.prototype.hasOwnProperty.call(incoming||{},'statusHistory')?{...safe,statusHistory:incoming.statusHistory}:safe;
+}

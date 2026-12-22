@@ -102,6 +102,31 @@ try{
  await inbox();await page.getByText(new RegExp(ocId+'.*Confirmada')).first().waitFor({state:'visible'});
  await nav('Mi trabajo');await page.getByRole('button',{name:'Mi cola',exact:true}).click();assert.equal(await page.getByText(new RegExp(ocId)).count(),0);
  console.log('B4 UI PASS: OC disappears from Firmas and pending work, Inbox reads confirmed state.');
+ // B5 browser: create isolated prospect, advance through actual UI and verify double closure.
+ const projectName='B5 CICLO UI DEMO';
+ await page.evaluate(async name=>{
+  const r=await fetch('/api/save-project',{method:'POST',body:JSON.stringify({entity:'project',payload:{id:'b5-ui-cycle',name,status:'prospecto',tipoOperacion:'Venta privada',montoEstimado:1000}})});
+  const j=await r.json();if(!j.ok)throw Error(j.error);
+ },projectName);
+ await page.reload({waitUntil:'domcontentloaded'});await switchProfile('demo-santiago');await nav('Proyectos');
+ const control=page.getByLabel('Estado de '+projectName,{exact:true}).filter({visible:true}).first();
+ await control.waitFor({state:'visible'});
+ const accept=d=>d.accept();
+ page.removeAllListeners('dialog');page.on('dialog',accept);
+ for(const to of ['analisis','preparacion','aclaraciones','presentada','evaluacion','ganada','contrato','entrega','facturado','cobrado']){
+  await control.selectOption(to);
+  await page.waitForFunction(s=>import('/src/demo/client.js').then(m=>m.getDemoState().tables.projects.find(x=>x.id==='b5-ui-cycle').data.status===s),to);
+  await control.waitFor({state:'visible'});
+ }
+ assert.equal(await control.locator('option[value="cerrado"]').count(),0);
+ const row5=control.locator('..');
+ await row5.getByText('Confirmaciones de cierre',{exact:true}).click();
+ await row5.getByLabel('Operación terminada').check();assert.equal(await control.locator('option[value="cerrado"]').count(),0);
+ await row5.getByLabel('Cierre financiero confirmado').check();await control.selectOption('cerrado');
+ await page.waitForFunction(()=>import('/src/demo/client.js').then(m=>m.getDemoState().tables.projects.find(x=>x.id==='b5-ui-cycle').data.status==='cerrado'));
+ const events=await page.evaluate(()=>import('/src/demo/client.js').then(m=>m.readDemoAudit().filter(x=>x.entityId==='b5-ui-cycle'&&x.changes.some(c=>c.field==='data.status')).length));
+ assert.equal(events,11);
+ console.log('B5 UI PASS: full project lifecycle with audit and both closure confirmations.');
  assert.equal(errors.length,0,errors.join('; '));
  assert.equal(blocked.length,0,'unexpected network attempts: '+blocked.join(', '));
  console.log('B3 UI PASS — actual React DOM on exact candidate; simulated profiles, exclusive approval and Inbox; no remote data.');

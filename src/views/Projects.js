@@ -802,7 +802,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const updRespuesta = (id,r) => updProject({...project,preguntas:(project.preguntas||[]).map(q=>q.id===id?{...q,respuesta:r}:q)});
 
   // Cambiar estatus del proyecto y registrarlo en la actividad (para seguimiento)
-  const cambiarEstatus = (nuevoStatus) => {
+  const cambiarEstatusLegacyUnused = (nuevoStatus) => {
     if (nuevoStatus === project.status) return;
     const stAnt = STATUSES.find(s=>s.id===project.status);
     const stNue = STATUSES.find(s=>s.id===nuevoStatus);

@@ -499,7 +499,7 @@ const PROJECT_OPERATIONAL_UPDATE_FIELDS = [
   // per se -- esos conceptos pueden diferir y requieren evidencia propia
   // (ver FRONTERA JURÍDICA del governance).
   'empresaLicitante',
-  'status', 'statusHistory', 'tipoProcedimiento', 'productType', 'responsable', 'montoEstimado', 'probability',
+  'status', 'tipoProcedimiento', 'productType', 'responsable', 'montoEstimado', 'probability',
   'description', 'observaciones',
   // Fase 3C-1: folioProyecto es el folio interno maestro (distinto de
   // numLicitacion, que sigue siendo el número oficial externo de la
