@@ -60,7 +60,7 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
-  const appUser = { role: profile.role, email: profile.email || authUser.email || '', name: profile.name || '' };
+  const appUser = { id:authUser.id, role: profile.role, email: profile.email || authUser.email || '', name: profile.name || '' };
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) { body = null; } }
@@ -94,7 +94,7 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
     return res.status(500).json({ ok:false, error:'No se pudo procesar la sanitización de datos' });
   }
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':appUser.id };
 
   // ── Leer el proyecto ACTUAL de la base ANTES de escribir ──
   let originalProject = null;
@@ -217,7 +217,7 @@ async function handleSaveVehicle(res, appUser, serviceKey, incomingVehicle) {
     return res.status(500).json({ ok:false, error:'No se pudo procesar la sanitización de datos' });
   }
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':appUser.id };
 
   // ── Leer el vehículo ACTUAL de la base ANTES de escribir ──
   let originalVehicle = null;

@@ -57,7 +57,7 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
-  const appUser = { role: profile.role };
+  const appUser = { id:authUser.id, role: profile.role };
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) { body = null; } }
@@ -91,7 +91,7 @@ async function handleSaveCompany(res, appUser, serviceKey, incomingCompany) {
     return res.status(500).json({ ok:false, error:'No se pudo procesar la sanitización de datos' });
   }
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':appUser.id };
 
   // ── Leer la empresa ACTUAL de la base ANTES de escribir ──
   let originalCompany = null;
@@ -160,7 +160,7 @@ async function handleSaveConfig(res, appUser, serviceKey, incomingConfig) {
     return res.status(500).json({ ok:false, error:'No se pudo procesar la sanitización de datos' });
   }
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':appUser.id };
 
   // ── Leer config ACTUAL de la base ANTES de escribir -- nunca confiar en ──
   // ── lo que el cliente diga que es "original".                        ──

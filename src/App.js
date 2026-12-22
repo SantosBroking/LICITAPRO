@@ -6,6 +6,7 @@ import { calcCotizacion } from './lib/calc.js'; // Fase 0C — solo se USA, calc
 import { getPermissions, canView, sanitizeView, canProjectTab, sanitizeProjectTab, sanitizeSubTab } from './lib/permissions.js'; // Fase 1C — permisos centralizados
 import { sanitizeProjectsForRole, sanitizeVehiclesForRole, sanitizeProjectUpdateForRole, sanitizeVehicleUpdateForRole } from './lib/data_sanitize.js'; // Fase 2A2 — sanitización React profunda
 import { uid, NOW } from './lib/utils.js';
+import { loadAuditPageV2 } from './lib/supabase.js';
 import { sendMonthlyReminders, shouldSendMonthlyReminder, currentMonthKey } from './lib/email_reminders.js';
 
 import AuthScreen  from './views/Auth.js';
@@ -16,7 +17,7 @@ import { ProjectsList, ProjectForm, ProjectDetail } from './views/Projects.js';
 import { Reports, Settings, AuditLogView } from './views/Admin.js';
 import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
-import { IS_DEMO, IS_PREVIEW_EXISTING } from './lib/runtime.js';
+import { IS_DEMO, IS_PREVIEW_EXISTING, IS_PRODUCTION } from './lib/runtime.js';
 import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData, subscribeDemoAudit } from './demo/client.js';
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
@@ -434,12 +435,8 @@ export default function App() {
     } catch(e) {}
   }, [view, projId, projTab, subTabs, user, navPersistenceReady, navReadyUserKey, projects, loading, projectsReady]);
 
-  const log = useCallback((u, action, entity, entityId, details='') => {
-    if(IS_DEMO)return; // B2: la escritura confirmada alimenta el registro único.
-    const entry = { id:uid('log'), timestamp:NOW(), userId:u?.id||'local', userName:u?.email||'Usuario', action, entity, entityId, details };
-    setAudit(prev => [entry,...prev].slice(0,500));
-    saveAuditLog(entry, u?.id).catch(()=>{});
-  }, []);
+  // Compatibilidad de callbacks legacy: la bitácora registra escrituras confirmadas en su origen.
+  const log = useCallback(()=>{},[]);
 
   const nav = useCallback((dest, id, tab) => {
     if (dest === 'project_detail') {
@@ -724,7 +721,7 @@ export default function App() {
     firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
     reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
-    audit:          h(AuditLogView,  { audit }),
+    audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null }),
     inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 

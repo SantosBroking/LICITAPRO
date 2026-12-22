@@ -479,21 +479,28 @@ export function Settings({ config, user, onSave }) {
   );
 }
 
-export function AuditLogView({ audit }) {
+export function AuditLogView({ audit, loadPage }) {
+  const [remoteAudit,setRemoteAudit]=useState(null);
+  const [remoteMore,setRemoteMore]=useState(false);
+  const [remoteBusy,setRemoteBusy]=useState(false);
+  const [remoteError,setRemoteError]=useState('');
+  const refreshRemote=async(offset=0)=>{if(!loadPage)return;setRemoteBusy(true);setRemoteError('');try{const r=await loadPage(offset);setRemoteAudit(prev=>offset?[...(prev||[]),...r.items]:r.items);setRemoteMore(r.hasMore);}catch(e){setRemoteError(e.message);}finally{setRemoteBusy(false);}};
+  useEffect(()=>{if(loadPage)refreshRemote(0);},[loadPage]);
+  const auditSource=loadPage?(remoteAudit||[]):audit;
   const [search, setSearch] = useState('');
   const [entity, setEntity] = useState('all');
   const [page, setPage]     = useState(0);
   const [showTests,setShowTests]=useState(false);
   const PAGE_SIZE = 50;
   const visible = useMemo(() => {
-    let list=[...audit].filter(a=>showTests||a.es_prueba!==true);
+    let list=[...auditSource].filter(a=>showTests||a.es_prueba!==true);
     if(search){const q=search.toLowerCase();list=list.filter(a=>(a.action||'').toLowerCase().includes(q)||(a.userName||'').toLowerCase().includes(q)||(a.details||'').toLowerCase().includes(q));}
     if(entity!=='all')list=list.filter(a=>a.entity===entity);
     return list;
-  },[audit,search,entity,showTests]);
+  },[auditSource,search,entity,showTests]);
   const page_items = visible.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
   const pages = Math.ceil(visible.length/PAGE_SIZE);
-  const entities = [...new Set(audit.map(a=>a.entity).filter(Boolean))];
+  const entities = [...new Set(auditSource.map(a=>a.entity).filter(Boolean))];
   const [migRunning, setMigRunning] = useState(false);
   const [migStatus, setMigStatus]   = useState('');
   const [migDone,   setMigDone]     = useState(false);
@@ -598,6 +605,8 @@ export function AuditLogView({ audit }) {
 
   return h('div', null,
     h('div', { style:{ fontSize:20, fontWeight:500, marginBottom:16 } }, 'Bitácora de auditoría'),
+    remoteError&&h('div',{style:{color:'var(--red)'}},remoteError),
+    loadPage&&h('div',{style:{display:'flex',gap:8,marginBottom:10}},h('button',{disabled:remoteBusy,onClick:()=>{setPage(0);refreshRemote(0);}},'Actualizar bitácora'),remoteMore&&h('button',{disabled:remoteBusy,onClick:()=>refreshRemote((remoteAudit||[]).length)},'Cargar registros anteriores'),remoteBusy&&h('span',null,'Cargando…')),
     h('div', { style:{ display:'flex', gap:8, marginBottom:14, flexWrap:'wrap' } },
       h('input', { value:search, onChange:e=>{setSearch(e.target.value);setPage(0);}, placeholder:'Buscar...', style:{ maxWidth:240 } }),
       h('select', { value:entity, onChange:e=>{setEntity(e.target.value);setPage(0);} },

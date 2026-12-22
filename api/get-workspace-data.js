@@ -60,9 +60,10 @@ module.exports = async function handler(req, res) {
   // en package.json, que no se toca) y data_sanitize.js/permissions.js son
   // ESM. Probado: Node 22.x resuelve esto sin error (con una advertencia de
   // rendimiento por reparseo, no un fallo) -- ver reporte de diagnóstico.
-  let sanitizeProjectForRole, sanitizeVehicleForRole, removeSensitiveKeysDeep, sanitizeCompaniesForRole, sanitizeConfigForRole;
+  let sanitizeProjectForRole, sanitizeVehicleForRole, removeSensitiveKeysDeep, sanitizeCompaniesForRole, sanitizeConfigForRole, visibleAuditEntries;
   try {
     const mod = await import('../src/lib/data_sanitize.js');
+    ({visibleAuditEntries}=await import('../src/lib/audit_v2.js'));
     sanitizeProjectForRole = mod.sanitizeProjectForRole;
     sanitizeVehicleForRole = mod.sanitizeVehicleForRole;
     removeSensitiveKeysDeep = mod.removeSensitiveKeysDeep;
@@ -85,6 +86,18 @@ module.exports = async function handler(req, res) {
       if (!r.ok) { console.error(`[get-workspace-data] ${table} error HTTP ${r.status}`); return []; }
       return await r.json();
     } catch(e) { console.error(`[get-workspace-data] ${table} excepción:`, e.message); return []; }
+  }
+  // Mismo endpoint; paginación de la bitácora, sin añadir una función Vercel.
+  if(String(req.query?.audit_only||'')==='1'){
+    if(!isAdmin)return res.status(403).json({ok:false,error:'Bitácora reservada'});
+    const offset=Number(req.query?.offset||0);
+    if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return res.status(400).json({ok:false,error:'Página inválida'});
+    try {
+      const r=await fetch(`${SUPA_URL}/rest/v1/audit_log?user_id=eq.${WORKSPACE_ID}&select=data&order=created_at.desc,id.desc&limit=100&offset=${offset}`,{headers:restHeaders});
+      if(!r.ok)return res.status(502).json({ok:false,error:'No se pudo leer la bitácora'});
+      const raw=await r.json();
+      return res.status(200).json({ok:true,items:visibleAuditEntries(raw,{...appUser,active:profile.active}),hasMore:raw.length===100});
+    }catch(e){return res.status(502).json({ok:false,error:'No se pudo leer la bitácora'});}
   }
   function dedupById(arr) {
     const seen = new Set();
@@ -111,7 +124,7 @@ module.exports = async function handler(req, res) {
   const vehicles  = dedupById(vehiclesRaw.map(r => r.data));
   const companies = dedupById(companiesRaw.map(r => r.data));
   const config    = (configRaw && configRaw[0] && configRaw[0].data) || null;
-  const auditLog  = auditRaw.map(r => r.data);
+  const auditLog  = visibleAuditEntries(auditRaw,{...appUser,active:profile.active});
 
   // ── Decisión: companies y config -- microfix (mensaje siguiente a Commit 3) ──
   // HALLAZGO real de escaneo (no supuesto): companies[].objetoSocial,

@@ -87,6 +87,7 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
+  profile={...profile,id:authUser.id};
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) { body = null; } }
   if (!body || typeof body !== 'object') return res.status(400).json({ ok:false, error:'Falta el cuerpo de la solicitud' });
@@ -118,7 +119,7 @@ module.exports = async function handler(req, res) {
   if (!id) return res.status(400).json({ ok:false, error:'Falta id del pendiente' });
   if (!ESTATUS_VALIDOS.includes(status)) return res.status(400).json({ ok:false, error:'Estatus no válido' });
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':profile.id };
 
   // Leer el pendiente actual para poder ANEXAR al historial, no reemplazarlo.
   let original;
@@ -193,7 +194,7 @@ async function handleMarkSeen(res, profile, serviceKey, markSeenBody) {
   const { ids, all } = markSeenBody;
   if (!all && !Array.isArray(ids)) return res.status(400).json({ ok:false, error:'Falta ids (arreglo) o all:true dentro de mark_seen' });
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':profile.id };
   const isAdmin = profile.role === 'admin';
 
   // ── Determinar qué ids se van a marcar ──
@@ -272,7 +273,7 @@ async function handleComment(res, profile, serviceKey, commentBody) {
   if (!id || typeof id !== 'string') return res.status(400).json({ ok:false, error:'Falta id del pendiente' });
   if (!message || typeof message !== 'string' || !message.trim()) return res.status(400).json({ ok:false, error:'Falta el mensaje del comentario' });
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':profile.id };
   const isAdmin = profile.role === 'admin';
 
   let original;
@@ -339,7 +340,7 @@ async function handleFirma(res, profile, serviceKey, firmaBody) {
   const { id } = firmaBody;
   if (!id || typeof id !== 'string') return res.status(400).json({ ok:false, error:'Falta id del pendiente' });
 
-  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}` };
+  const restHeaders = { apikey:serviceKey, Authorization:`Bearer ${serviceKey}`, 'X-LP-Audit-Actor':profile.id };
   const isAdmin = profile.role === 'admin';
 
   let original;

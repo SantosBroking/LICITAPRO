@@ -444,9 +444,15 @@ export async function actualizarFirmaInboxItem(id, campos) {
   return json.item;
 }
 
-export async function saveAuditLog(entry, userId) {
-  if (!userId) return;
-  await sb.from('audit_log').insert({ id: entry.id, user_id: userId, data: entry }).catch(()=>{});
+// B2: la tabla se escribe por el trigger transaccional, nunca desde formularios.
+// La activación productiva exige que B16 instale y compruebe el trigger primero.
+export async function saveAuditLog(){return;}
+export async function loadAuditPageV2(offset=0){
+  if(!IS_PRODUCTION)throw new Error('El historial demo usa su almacén local');
+  const res=await fetch('/api/get-workspace-data?audit_only=1&offset='+encodeURIComponent(offset),{headers:await getSessionAuthHeaders()});
+  const json=await res.json();
+  if(!res.ok||!json.ok)throw new Error(json.error||'No se pudo leer la bitácora');
+  return json;
 }
 
 // Fase 0C — Opción B: guarda el resultado financiero calculado (calcCotizacion)

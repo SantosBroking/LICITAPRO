@@ -30,8 +30,9 @@ function diff(before,after,path=[],out=[]){
     const identifiable=a=>Array.isArray(a)&&a.every(x=>plain(x)&&x.id!=null)&&new Set(a.map(x=>String(x.id))).size===a.length;
     if(identifiable(before)&&identifiable(after)&&!sensitive(key)){
       const a=new Map(before.map(x=>[String(x.id),x])),b=new Map(after.map(x=>[String(x.id),x]));
+      const initialLength=out.length;
       for(const id of new Set([...a.keys(),...b.keys()]))diff(a.get(id),b.get(id),[...path,'['+id+']'],out);
-      if(out.length===0&&canonical(before)!==canonical(after))out.push({field:path.join('.')||'registro',before:redact(before,key),after:redact(after,key)});
+      if(out.length===initialLength&&canonical(before)!==canonical(after))out.push({field:path.join('.')||'registro',before:redact(before,key),after:redact(after,key)});
     }else out.push({field:path.join('.')||'registro',before:redact(before,key),after:redact(after,key),beforePresent:before!==undefined,afterPresent:after!==undefined});
   }
   return out;
