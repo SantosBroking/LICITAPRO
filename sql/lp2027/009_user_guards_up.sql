@@ -83,7 +83,7 @@ do $$ begin
 end $$;
 -- Existing project JSON is read as a whole by PostgREST: administrators
 -- without Economy access use the sanitized operational endpoint instead.
-do $ begin
+do $$ begin
  if not exists(select 1 from pg_policies where schemaname='public' and tablename='projects' and policyname='lp_v2_economics_direct_read') then
   create policy lp_v2_economics_direct_read on public.projects as restrictive for select to authenticated
    using(exists(select 1 from public.user_profiles p where p.id=auth.uid() and p.active and p.role='admin' and (coalesce(p.economics_write,true) or coalesce(p.economics_read,false))));
@@ -97,5 +97,5 @@ do $ begin
   alter policy lp_v2_economics_direct_update on public.projects using(exists(select 1 from public.user_profiles p where p.id=auth.uid() and p.active and p.role='admin' and coalesce(p.economics_write,true))) with check(exists(select 1 from public.user_profiles p where p.id=auth.uid() and p.active and p.role='admin' and coalesce(p.economics_write,true)));
   alter policy lp_v2_economics_direct_insert on public.projects with check(exists(select 1 from public.user_profiles p where p.id=auth.uid() and p.active and p.role='admin' and coalesce(p.economics_write,true)));
  end if;
-end $;
+end $$;
 commit;
