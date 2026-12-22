@@ -9,3 +9,5 @@ Pendiente: pruebas de integración real, protección transaccional concurrente d
 SQL 009 propuesta: bloqueo serializado del último administrador, autoelevación y RLS de solicitudes exclusivas. Debe instalarse únicamente en B16 con respaldo y autorización; CI efímero prueba concurrencia y reversión. La revisión de permisos económicos de acceso directo a otras tablas y la unificación de alias visibles siguen pendientes.
 
 La captura finance2027 se filtra en la respuesta de lectura/guardado según permiso individual; las escrituras operativas sin permiso conservan la captura original y la lectura directa de JSON se restringe en SQL 009. Alias: solo presentación, tabla ficticia de ejemplo; mapeo de identidades reales pendiente V-10. No se cambia ningún nombre histórico en almacenamiento.
+
+Browser smoke: existing public GitHub runner, local static source at the exact candidate, fictitious profiles only, no Vercel or database credentials. Remote Preview still verified separately by commit and HTTP isolation.

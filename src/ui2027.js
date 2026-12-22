@@ -294,7 +294,7 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
   );
 }
 
-export function Work2027({projects,companies,user,profiles,attention,inboxItems,societyFilter,onUpdateProject,onNav,onSeenChange}) {
+export function Work2027({projects,companies,user,profiles,attention,inboxItems,societyFilter,onUpdateProject,onNav,onSeenChange,inboxReady,inboxError,identityAliases=[]}) {
   const [tab,setTab]=usePersistentTab2027('work',user,['queue','inbox','firmas'],'queue');
   const [viewAs,setViewAs]=useState(user?.email||user?.name||'');
   const [selectedAuthId,setSelectedAuthId]=useState(null);
@@ -337,7 +337,7 @@ export function Work2027({projects,companies,user,profiles,attention,inboxItems,
     ),
     readOnly&&tab==='queue'&&h('div',{style:{fontSize:11,color:'var(--t2)',marginBottom:10}},'Vista de otro integrante — solo lectura.'),
     tab==='firmas'?h(FirmasView,{projects,companies,user,onUpdateProject,onNav}):
-    tab==='inbox'?h(Inbox,{user,onNav,projects,onSeenChange}):
+    tab==='inbox'?h(Inbox,{key:user?.id,user,onNav,projects,sharedItems:inboxReady?inboxItems:null,sharedError:inboxError,onRefresh:onSeenChange,identityAliases}):
     h('div',null,
       selectedAuth&&h(AuthorizationDecision2027,{
         item:selectedAuth,inboxItems,projects,user,readOnly,onRefresh:onSeenChange,onClose:()=>setSelectedAuthId(null)

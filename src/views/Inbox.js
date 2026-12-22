@@ -49,7 +49,7 @@ function BadgePrioridad({ prioridad }) {
 }
 
 export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh, identityAliases=[] }) {
-  const items=sharedItems; // única respuesta de App para lista, contador y atención
+  const items=Array.isArray(sharedItems)?sharedItems:null; // única respuesta de App para lista, contador y atención
   const [error, setError] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos');
   const [filtroTipo, setFiltroTipo] = useState('todos');
