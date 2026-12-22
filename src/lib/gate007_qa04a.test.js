@@ -13,7 +13,7 @@ test('Gate 007: cada consulta a economics_read/write está listada en RUNBOOK', 
   assert.match(runbook, /## Gate 007/);
   const candidates = [...readdirSync(new URL('api/', root)).filter(f=>f.endsWith('.js')).map(f=>'api/'+f), 'src/lib/supabase.js'];
   const dependents = candidates.filter(f => queriesColumn(read(f)));
-  assert.deepEqual(dependents.sort(), ['api/admin-users.js','api/get-workspace-data.js','src/lib/supabase.js']);
+  assert.deepEqual(dependents.sort(), ['api/admin-users.js','api/get-workspace-data.js','api/save-project.js','src/lib/supabase.js']);
   for (const f of dependents) assert.ok(runbook.includes('`'+f+'`'), f+' no está registrado en el Gate 007');
   assert.match(runbook, /No\*\* se ejecuta automáticamente `007_economics_permissions_down\.sql`/);
 });
