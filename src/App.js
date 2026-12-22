@@ -512,14 +512,14 @@ export default function App() {
       // admin) crea un proyecto NUEVO (original === undefined significa
       // que no existía antes de este guardado). Referencia liviana, nunca
       // un snapshot del proyecto.
-      if (!original && !getPermissions(user).isAdmin) {
+      if (!original) {
         try {
           await createInboxItem({
             type: 'proyecto_nuevo',
             title: 'Nuevo proyecto: "'+(guardado.name||'proyecto sin nombre')+'"',
             message: 'Creado por '+(user?.email||user?.name||'un empleado')+'.',
             project_id: guardado.id,
-            data: { proyectoNombre: guardado.name||'' },
+            data: { proyectoNombre: guardado.name||'', accionSolicitada:'aprobar' },
           });
         } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
       }

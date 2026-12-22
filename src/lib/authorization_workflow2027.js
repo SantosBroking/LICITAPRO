@@ -1,5 +1,5 @@
 // LP-2027-DEV-003C — estados derivados DF-001 sobre Inbox; nunca escribe versiones.
-import { PREVIEW_AUTHORIZERS_2027 } from './authorizers2027.js';
+import { PREVIEW_AUTHORIZERS_2027, SINGLE_APPROVAL_POLICY_V2, DEMO_APPROVER_EMAIL_V2 } from './authorizers2027.js';
 
 export const AUTHORIZATION_INBOX_TYPES_2027=Object.freeze([
   'autorizar_participacion','validar_oferta_financiera','aprobar_oferta'
@@ -58,7 +58,7 @@ export function offerAuthorizationState2027(quoteUid,versionNumber,inboxItems=[]
   const cycles=offerAuthorizationCycles2027(quoteUid,inboxItems);
   const matching=cycles.filter(c=>c.versionNumber===Number(versionNumber));
   const cycle=matching[matching.length-1]||null;
-  if(!cycle) return {state:'no_solicitada',cycle:null,approved:[],missing:['Mau','Santiago','Thiago']};
+  if(!cycle) return {state:'no_solicitada',cycle:null,approved:[],missing:['Santiago']};
   const terminal=cycle.items.find(i=>i.status==='rechazado'||i.status==='cambios_solicitados');
   if(terminal) return {
     state:terminal.status==='rechazado'?'rechazada':'devuelta',
@@ -70,6 +70,12 @@ export function offerAuthorizationState2027(quoteUid,versionNumber,inboxItems=[]
 
   const integrity=cycle.versionIntegrity;
   const sameIntegrity=i=>i.data?.versionIntegrity===integrity;
+  if(cycle.items.some(i=>i.data?.approvalPolicy===SINGLE_APPROVAL_POLICY_V2)){
+    const only=cycle.items.find(i=>i.type==='aprobar_oferta'&&i.data?.approvalPolicy===SINGLE_APPROVAL_POLICY_V2&&sameIntegrity(i)&&norm(i.assigned_to)===DEMO_APPROVER_EMAIL_V2);
+    const approved=only?.status==='aprobado'&&decisionEntry(only)?.por===DEMO_APPROVER_EMAIL_V2;
+    return {state:approved?'autorizada_para_presentacion':'en_aprobacion',cycle,approved:approved?['Santiago']:[],missing:approved?[]:['Santiago']};
+  }
+  // Los ciclos históricos conservan sus decisiones y su regla anterior; no se reescriben.
   const mau=cycle.items.find(i=>i.type==='validar_oferta_financiera'&&sameIntegrity(i));
   if(!mau||mau.status!=='aprobado') return {state:'en_validacion_financiera',cycle,approved:[],missing:['Mau']};
 

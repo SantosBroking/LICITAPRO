@@ -176,6 +176,7 @@ async function handleSaveConfig(res, appUser, serviceKey, incomingConfig) {
   }
 
   const nuevaConfig = sanitizeConfigUpdateForRole(originalConfig, incomingConfig, appUser);
+  if(nuevaConfig?.notif){nuevaConfig.notif={...nuevaConfig.notif};delete nuevaConfig.notif.resendKey;}
 
   // ── Escribir -- upsert SOLO de la columna `data`, mismo workspace fijo ──
   // que ya usa api/get-workspace-data.js (nunca aceptado del cliente).

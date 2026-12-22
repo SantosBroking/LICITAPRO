@@ -124,25 +124,17 @@ test('DF-001 preview: secuencia completa usa identidad exacta, misma versión y 
 
   const v=getDemoState().tables.quote_versions.find(x=>x.quoteUid==='33333333-3333-4333-8333-333333333333'&&x.number===1);
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'request_offer',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity}})});
-  j=await r.json(); assert.equal(j.ok,true); const mauId=j.item.id;
-
+  j=await r.json(); assert.equal(j.ok,true); const approvalId=j.item.id;
+  assert.equal(j.item.assigned_to,'santiago@demo.local');assert.equal(j.item.type,'aprobar_oferta');
+  for(const profile of ['demo-mau','demo-thiago','demo-mauricio-admin','demo-luis-eduardo']){
+    setDemoProfile(profile);
+    r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:approvalId,decision:'aprobado'}})});
+    assert.equal(r.status,403,profile);
+  }
   setDemoProfile('demo-santiago');
-  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:mauId,decision:'aprobado'}})});
-  assert.equal(r.status,403);
-
-  setDemoProfile('demo-mau');
-  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:mauId,decision:'aprobado'}})});
-  j=await r.json(); assert.equal(j.ok,true);
-  let state=getDemoState(), approvals=state.tables.inbox_items.filter(x=>x.type==='aprobar_oferta'&&x.data?.quoteUid===v.quoteUid&&x.data?.versionNumber===1);
-  assert.equal(approvals.length,2);
-  const san=approvals.find(x=>x.assigned_to==='santiago@demo.local'),thi=approvals.find(x=>x.assigned_to==='thiago@demo.local');
-
-  setDemoProfile('demo-santiago');
-  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:san.id,decision:'aprobado'}})});
+  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:approvalId,decision:'aprobado'}})});
   assert.equal(r.status,200);
-  setDemoProfile('demo-thiago');
-  r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:thi.id,decision:'aprobado'}})});
-  assert.equal(r.status,200);
+  let state=getDemoState();
 
   setDemoProfile('demo-santiago');
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'register_presentation',projectId:'demo-broking-01',quoteUid:v.quoteUid,versionNumber:1,versionIntegrity:v.integrity,note:'Presentación demo'}})});
@@ -192,7 +184,7 @@ test('DF-001 bloquea alteración de integridad, generic status bypass y oculta a
   const state=getDemoState(),stored=state.tables.inbox_items.find(x=>x.id===id);
   stored.data.versionIntegrity='alterado';
   setDemoState(state);
-  setDemoProfile('demo-mau');
+  setDemoProfile('demo-santiago');
   r=await handleDemoApiRequest('/api/inbox-update',{method:'POST',body:JSON.stringify({authorization:{action:'decide',itemId:id,decision:'aprobado'}})});
   assert.equal(r.status,409);
 

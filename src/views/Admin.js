@@ -233,7 +233,7 @@ export function Settings({ config, user, onSave }) {
   };
 
   const toggleActivoUsuario = (u) => actualizarUsuario(u.id, { active: !u.active });
-  const cambiarRolUsuario   = (u, nuevoRol) => actualizarUsuario(u.id, { role: nuevoRol });
+  const cambiarRolUsuario = (u,nuevoRol)=>nuevoRol==='admin'?actualizarUsuario(u.id,{role:nuevoRol,economics_read:false,economics_write:false}):actualizarUsuario(u.id,{role:nuevoRol,economics_read:false,economics_write:false});
   const modoEconomiaUsuario = u => {
     const p=u.permissions||{};
     const read=Object.prototype.hasOwnProperty.call(p,'economics_read')?p.economics_read:u.economics_read;
@@ -410,9 +410,9 @@ export function Settings({ config, user, onSave }) {
       h('div', { style:{ marginTop:24, paddingTop:20, borderTop:'1px solid var(--b1)' } },
         h('div', { style:{ fontSize:13, fontWeight:600, marginBottom:8 } }, '📧 Notificaciones por correo'),
         h('div', { style:{ fontSize:11, color:'var(--t2)', marginBottom:12 } }, 'API Key de Resend (resend.com) para enviar recordatorios mensuales a los contadores de cada empresa. El recordatorio se envía automáticamente el día 1 de cada mes.'),
-        h(Inp, { label:'Resend API Key', value:(cfg.notif||{}).resendKey||'', type:'password', onChange:v=>setCfg(c=>({...c,notif:{...(c.notif||{}),resendKey:v}})) }),
+        h('div',{style:{fontSize:12,color:'var(--t2)'}},'Credencial de correo administrada exclusivamente en el servidor.'),
         h(Inp, { label:'Correo remitente (debe estar verificado en Resend)', value:(cfg.notif||{}).fromEmail||'', onChange:v=>setCfg(c=>({...c,notif:{...(c.notif||{}),fromEmail:v}})), placeholder:'notificaciones@tudominio.com' }),
-        h('div', { style:{ fontSize:10, color:'var(--t3)', marginTop:4 } }, '🔒 Tu API key se guarda encriptada. Obtén tu key en resend.com/api-keys'),
+        h('div', { style:{ fontSize:10, color:'var(--t3)', marginTop:4 } }, 'No se muestra ni se captura la llave en la aplicación.'),
       ),
       ),
       ),
@@ -421,7 +421,7 @@ export function Settings({ config, user, onSave }) {
         h('div', { style:{ fontSize:14, fontWeight:600, marginBottom:4 } }, '👥 Usuarios'),
         h('div', { style:{ fontSize:12, color:'var(--t2)', marginBottom:16 } }, 'Activa, desactiva o cambia el rol de las cuentas reales. El alta de una cuenta nueva se hace por ahora directo en Supabase (contacta a soporte técnico).'),
         // QA-04A / R-02 (QA-D5a/D5b): el override de Economía en un Admin solo limita la edición de la captura financiera; no es frontera de seguridad.
-        h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:12 } }, 'Economía: a usuarios Empleado no se les puede otorgar acceso. En usuarios Admin, «Lectura (captura no editable)» solo impide editar la captura financiera; un Admin conserva la gestión de usuarios, por lo que no es una garantía de seguridad (autoridad sobre permisos financieros pendiente: QA-D5b).'),
+        h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:12 } }, 'Los permisos de Economía se asignan por persona. Nadie puede elevar sus propios permisos. El rol de administrador no concede la facultad de aprobación exclusiva.'),
         usuariosError && h('div', { style:{ marginBottom:12, padding:'10px 14px', background:'#FCEBEB', color:'#791F1F', borderRadius:'var(--r)', fontSize:12 } }, usuariosError),
         usuariosLoading && h('div', { style:{ fontSize:12, color:'var(--t2)' } }, 'Cargando usuarios...'),
         !usuariosLoading && usuarios && usuarios.length>0 && h('div', { style:{ marginBottom:8 } },

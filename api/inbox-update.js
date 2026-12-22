@@ -137,6 +137,11 @@ module.exports = async function handler(req, res) {
   // LP-2027-DEV-003D: los tipos DF-001 dejan de heredar el privilegio de "cualquier admin".
   // Los tipos no DF-001 siguen exactamente por el camino legacy debajo.
   let df001=false;
+  if(original.type==='proyecto_nuevo'||DF001_FACULTY[original.type]){
+    if(!process.env.LP_APPROVER_USER_ID||authUser.id!==process.env.LP_APPROVER_USER_ID)return res.status(403).json({ok:false,error:'Solo el aprobador exclusivo puede decidir'});
+    if(['aprobado','rechazado','cerrado'].includes(original.status))return res.status(409).json({ok:false,error:'Decisión final'});
+    if(!DF001_DECISIONES.has(status))return res.status(400).json({ok:false,error:'Decisión no válida'});
+  }
   if (DF001_FACULTY[original.type]) {
     const check=await validateDf001Decision({
       profile:{...profile,active:true},item:original,db:commercialRestDb(serviceKey)

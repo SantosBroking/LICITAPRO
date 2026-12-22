@@ -7,9 +7,9 @@ import { projectSociety } from './navigation2027.js';
 import { ATTENTION_THRESHOLDS } from './attention_thresholds.js';
 import { isAuthorizationInbox2027, isCurrentAuthorizationItem2027 } from './authorization_workflow2027.js';
 
-const APPROVAL_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
+const APPROVAL_TYPES=new Set(['proyecto_nuevo','aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
 const APPROVAL_ACTIONS=new Set(['aprobar','revisar','confirmar','firmar']);
-const AUTHORIZE_TYPES=new Set(['aprobar_precio','aprobar_factura_proveedor','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
+const AUTHORIZE_TYPES=new Set(['proyecto_nuevo','aprobar_precio','aprobar_factura_proveedor','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
 const AUTHORIZE_ACTIONS=new Set(['aprobar','firmar']);
 const REVIEW_TYPES=new Set(['cotizacion_revision','revisar_documento','documento_cargado','duda_admin']);
 const REVIEW_ACTIONS=new Set(['revisar','comentar','confirmar']);
@@ -123,6 +123,8 @@ export function selectUserDecisions(inboxItems=[],user,projects=[]) {
     if(!open(i)||!isApprovalInbox(i)) return false;
     if(isAuthorizationInbox2027(i)&&!isCurrentAuthorizationItem2027(i,inboxItems)) return false;
     const assigned=clean(i.assigned_to);
+    if(i.type==='proyecto_nuevo')return user.role==='admin'&&user.email==='santiago@demo.local';
+    if(isAuthorizationInbox2027(i)&&user.email!=='santiago@demo.local')return false;
     return assigned?sameIdentity(assigned,user):user.role==='admin';
   }).map(i=>{
     const p=projectById(projects,i.project_id);
@@ -335,7 +337,8 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
 
   (inboxItems||[]).filter(i=>openForWork(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems))).forEach(i=>{
     const p=projectById(projects,i.project_id),society=p?projectSociety(p):null;
-    const assigned=sameIdentity(i.assigned_to,user),unassignedAdmin=!clean(i.assigned_to)&&isAdmin;
+    const exclusive=i.type==='proyecto_nuevo'||isAuthorizationInbox2027(i);
+    const assigned=exclusive?(isAdmin&&user.email==='santiago@demo.local'&&(!i.assigned_to||i.assigned_to===user.email)):sameIdentity(i.assigned_to,user),unassignedAdmin=!exclusive&&!clean(i.assigned_to)&&isAdmin;
     const created=sameIdentity(i.created_by,user),assignedOther=otherPerson(i.assigned_to,user);
     const action=lower(i.data?.accionSolicitada),firmaStatus=i.data?.firmaStatus;
     const base={

@@ -124,6 +124,7 @@ module.exports = async function handler(req, res) {
   const vehicles  = dedupById(vehiclesRaw.map(r => r.data));
   const companies = dedupById(companiesRaw.map(r => r.data));
   const config    = (configRaw && configRaw[0] && configRaw[0].data) || null;
+  if(config?.notif){config.notif={...config.notif};delete config.notif.resendKey;}
   const auditLog  = visibleAuditEntries(auditRaw,{...appUser,active:profile.active});
 
   // ── Decisión: companies y config -- microfix (mensaje siguiente a Commit 3) ──

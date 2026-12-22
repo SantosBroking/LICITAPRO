@@ -330,7 +330,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
               // ── Botones admin genéricos -- ya NO se muestran para
               // firma_documento (reemplazados por la fila específica de
               // arriba) ──
-              isAdmin && item.type !== 'firma_documento' && !ESTATUS_FINALES.includes(item.status) && h('div', { onClick:e=>e.stopPropagation() },
+              isAdmin && item.type !== 'firma_documento' && (item.type!=='proyecto_nuevo'||user?.email==='santiago@demo.local') && !['autorizar_participacion','validar_oferta_financiera','aprobar_oferta'].includes(item.type) && !ESTATUS_FINALES.includes(item.status) && h('div', { onClick:e=>e.stopPropagation() },
                 h('input', { placeholder:'Comentario (opcional)', value:comentarios[item.id]||'', onChange:e=>setComentarios(p=>({...p,[item.id]:e.target.value})), style:{ fontSize:12, padding:'6px 10px', width:'100%', marginBottom:8, border:'1px solid var(--b2)', borderRadius:6, boxSizing:'border-box' } }),
                 h('div', { style:{ display:'flex', gap:8, flexWrap:'wrap' } },
                   h('button', { disabled:busyId===item.id, onClick:()=>accionar(item.id,'aprobado'), style:{ fontSize:12, padding:'6px 12px', background:'var(--green)', color:'#fff', border:'none', borderRadius:6, cursor:'pointer' } }, 'Aprobar'),
