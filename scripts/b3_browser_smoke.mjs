@@ -147,11 +147,13 @@ try{
  await page.getByText('Mis recordatorios privados',{exact:true}).waitFor();
  await page.getByPlaceholder('Recordatorio',{exact:true}).fill('B6-RECORDATORIO-PRIVADO');
  await page.getByRole('button',{name:'Guardar recordatorio',exact:true}).click();
+ await page.waitForFunction(()=>import('/src/demo/client.js').then(m=>(m.getDemoState().meta.directoryRemindersV2||[]).some(r=>r.owner_id==='demo-santiago'&&r.data.text==='B6-RECORDATORIO-PRIVADO')));
+ await page.getByText('Guardado solo para ti',{exact:true}).waitFor();
  await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).waitFor();
  await switchProfile('demo-mauricio-admin');await nav('Directorio');
  await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
  await page.getByText('Mis recordatorios privados',{exact:true}).waitFor();
- assert.equal(await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).count(),0);
+ const otherReminders=await page.evaluate(async()=>{const r=await fetch('/api/save-company',{method:'POST',body:JSON.stringify({entity:'directory_reminder',payload:{action:'list'}})});return r.json();});assert.equal(otherReminders.ok,true);assert.ok(!otherReminders.reminders.some(r=>r.data.text==='B6-RECORDATORIO-PRIVADO'));assert.equal(await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).count(),0);
  await switchProfile('demo-santiago');await nav('Directorio');await page.getByText('SATHRI',{exact:true}).filter({visible:true}).last().click();
  await page.getByText('B6-RECORDATORIO-PRIVADO · Sin fecha',{exact:true}).waitFor();
  console.log('B6 UI PASS: issuer-specific PDF, no global fallback, private reminders isolated by profile.');
