@@ -1,3 +1,4 @@
+import {actorLabelV2,DEMO_HISTORY_ALIASES_V2} from '../lib/actor_identity_v2.js';
 import { isExclusiveApproverV2 } from '../lib/authorizers2027.js';
 import { h, useState, useEffect, useRef } from '../lib/core.js';
 import { updateInboxItem, markInboxSeen, createInboxItem, commentOnInboxItem, actualizarFirmaInboxItem, uploadFileToStorage, abrirArchivo } from '../lib/supabase.js';
@@ -47,7 +48,7 @@ function BadgePrioridad({ prioridad }) {
   return h('span', { style:{ fontSize:10, padding:'2px 9px', borderRadius:10, background:col.bg, color:col.tx, fontWeight:600, whiteSpace:'nowrap' } }, (INBOX_PRIORIDAD_LABELS[prioridad]||prioridad).toUpperCase());
 }
 
-export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh }) {
+export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh, identityAliases=[] }) {
   const items=sharedItems; // única respuesta de App para lista, contador y atención
   const [error, setError] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos');
@@ -275,7 +276,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
                     h('span', null, (proyecto ? normalizeProjectName(proyecto.name) : (item.project_id || 'sin proyecto')),
                       (proyecto && proyecto.folioProyecto) ? ' ('+proyecto.folioProyecto+')' : ''),
                     h('span', { className:'sep' }, ' · '),
-                    h('span', null, (item.created_by||'—')),
+                    h('span', null, actorLabelV2(item.created_by,identityAliases)),
                     h('span', { className:'sep' }, ' · '),
                     h('span', null, item.created_at ? new Date(item.created_at).toLocaleString('es-MX') : '—'),
                   ),
@@ -292,7 +293,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
                 item.data?.accionSolicitada && h('div', null, 'Acción solicitada: ', h('b', null, INBOX_ACCION_LABELS[item.data.accionSolicitada]||item.data.accionSolicitada)),
                 item.data?.referenciaLabel && h('div', null, 'Referencia: ', h('b', null, item.data.referenciaLabel)),
                 item.data?.dueDate && h('div', null, 'Fecha límite: ', h('b', null, item.data.dueDate)),
-                item.assigned_to && h('div', null, 'Asignado a: ', h('b', null, item.assigned_to)),
+                item.assigned_to && h('div', null, 'Asignado a: ', h('b', null, actorLabelV2(item.assigned_to,identityAliases))),
               ),
               // Fase 3D-B2 -- bloque especial, EXCLUSIVO de items
               // type==='firma_documento'. Nunca muestra nada financiero --

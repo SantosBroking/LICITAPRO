@@ -1,3 +1,5 @@
+import {economicsUserV2,projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
+import {getPermissions} from '../lib/permissions.js';
 // LP-2027-DEV-001 — cliente Supabase simulado para runtime demo.
 import { createInitialDemoState, DEMO_STATE_VERSION } from './fixtures.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
@@ -219,6 +221,8 @@ class DemoQuery {
       const visible=new Map(visibleAuditEntries(state.tables.audit_log||[],actor).map(x=>[x.id,x]));
       state.tables.audit_log=(state.tables.audit_log||[]).filter(r=>visible.has(r.id)).map(r=>({...r,data:visible.get(r.id)}));
     }
+    const economicsActor=economicsUserV2(effectiveAuditActor(state));
+    if(this.table==='projects'&&economicsActor.role==='admin'&&this.operation!=='select'&&!getPermissions(economicsActor).editarEconomia)return {data:[],error:{message:'Usa el endpoint operativo; escritura económica no autorizada'},count:0};
     if(this.table==='user_profiles'&&this.operation!=='select')return {data:[],error:{message:'Usa el endpoint de gestión de usuarios'},count:0};
     if (this.table==='quotes_standalone' && getActiveDemoProfile()?.role!=='admin') {
       return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
@@ -250,7 +254,7 @@ class DemoQuery {
     if (Number.isFinite(this.limitValue)) matched=matched.slice(0,this.limitValue);
 
     if (this.operation==='select') {
-      const data=matched.map(r=>projectFields(r,this.fields));
+      const data=matched.map(r=>projectFields(this.table==='projects'&&r.data?{...r,data:projectEconomicsResponseV2(r.data,economicsActor)}:r,this.fields));
       return {data:this.singleMode?(data[0]||null):data,error:null};
     }
 

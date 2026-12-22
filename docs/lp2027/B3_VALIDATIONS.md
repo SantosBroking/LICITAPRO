@@ -7,3 +7,5 @@ La llave Resend no se captura en la UI. Verificar que no existan copias legadas 
 Pendiente: pruebas de integración real, protección transaccional concurrente del último admin, verificación de accesos directos y revisión manual de la UI.
 
 SQL 009 propuesta: bloqueo serializado del último administrador, autoelevación y RLS de solicitudes exclusivas. Debe instalarse únicamente en B16 con respaldo y autorización; CI efímero prueba concurrencia y reversión. La revisión de permisos económicos de acceso directo a otras tablas y la unificación de alias visibles siguen pendientes.
+
+La captura finance2027 se filtra en la respuesta de lectura/guardado según permiso individual; las escrituras operativas sin permiso conservan la captura original y la lectura directa de JSON se restringe en SQL 009. Alias: solo presentación, tabla ficticia de ejemplo; mapeo de identidades reales pendiente V-10. No se cambia ningún nombre histórico en almacenamiento.

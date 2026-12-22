@@ -153,8 +153,9 @@ module.exports = async function handler(req, res) {
 
   // inbox_items (incluido DF-001) NO forma parte de get-workspace-data.
   // Se carga por /api/inbox-list; por tanto un empleado nunca recibe DF-001 desde este endpoint.
+  const {projectEconomicsResponseV2}=await import('../src/lib/economics_access_v2.js');
   const data = isAdmin
-    ? { projects, vehicles, companies, config, auditLog }
+    ? { projects:projects.map(p=>projectEconomicsResponseV2(p,appUser)), vehicles, companies, config, auditLog }
     : {
         // Fase 2E1 — Commit 2: el hallazgo de `ordenesCompra` (precioUnit
         // sin sanear, equivalente a costoMSMS) ya se cerró en la fuente

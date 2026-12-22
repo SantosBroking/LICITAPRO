@@ -1,3 +1,4 @@
+import {actorLabelV2,DEMO_HISTORY_ALIASES_V2} from '../lib/actor_identity_v2.js';
 // Admin.js — Reportes, Configuración y Bitácora
 import { h, useState, useMemo, useEffect } from '../lib/core.js';
 import { STATUSES, DEFAULT_CONFIG } from '../lib/constants.js';
@@ -479,7 +480,7 @@ export function Settings({ config, user, onSave }) {
   );
 }
 
-export function AuditLogView({ audit, loadPage }) {
+export function AuditLogView({ audit, loadPage, identityAliases=[] }) {
   const [remoteAudit,setRemoteAudit]=useState(null);
   const [remoteMore,setRemoteMore]=useState(false);
   const [remoteBusy,setRemoteBusy]=useState(false);
@@ -627,7 +628,7 @@ export function AuditLogView({ audit, loadPage }) {
               h('tbody', null, page_items.map((a,i) =>
                 h('tr', { key:i, style:{ borderBottom:'.5px solid var(--b3)' } },
                   h('td', { style:{ padding:'9px 6px', whiteSpace:'nowrap', color:'var(--t2)' } }, new Date(a.timestamp).toLocaleString('es-MX',{timeZone:'America/Mexico_City'})),
-                  h('td', { style:{ padding:'9px 6px', fontWeight:500 } }, a.userName||'—'),
+                  h('td', { style:{ padding:'9px 6px', fontWeight:500 } }, actorLabelV2(a.userName,identityAliases)),
                   h('td', { style:{ padding:'9px 6px' } }, a.action||'—'),
                   h('td', { style:{ padding:'9px 6px', fontSize:11, color:'var(--blue)' } }, a.entity||'—'),
                   h('td',{style:{padding:'9px 6px',color:'var(--t2)',minWidth:220}},

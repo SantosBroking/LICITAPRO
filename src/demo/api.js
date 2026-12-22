@@ -1,3 +1,4 @@
+import {projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
 // LP-2027-DEV-001 — handlers locales del preview demo. Ninguna red.
 import {
   sanitizeProjectsForRole, sanitizeVehiclesForRole, sanitizeCompaniesForRole,
@@ -162,7 +163,7 @@ function workspaceData(){
     // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
     // no-admin recibe sanitización explícita + removeSensitiveKeysDeep como
     // segunda capa, igual que la composición server-side. No amplía acceso.
-    projects:admin?projects:sanitizeProjectsForRole(projects,user).map(p=>removeSensitiveKeysDeep(p,user)),
+    projects:admin?projects.map(p=>projectEconomicsResponseV2(p,user)):sanitizeProjectsForRole(projects,user).map(p=>removeSensitiveKeysDeep(p,user)),
     vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user).map(v=>removeSensitiveKeysDeep(v,user)),
     companies:admin?companies:sanitizeCompaniesForRole(companies,user),
     config:admin?config:sanitizeConfigForRole(config,user),
@@ -279,7 +280,7 @@ export async function handleDemoApiRequest(input,init={}){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
       const safe=sanitizeProjectUpdateForRole(original,incoming,user);
-      upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:safe});
+      upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:projectEconomicsResponseV2(safe,user)});
     }
     if(payload.entity==='vehicle'){
       const incoming=payload.payload||{}, original=dataRows(state,'vehicles').find(x=>x.id===incoming.id);

@@ -1,3 +1,4 @@
+import {DEMO_HISTORY_ALIASES_V2} from './lib/actor_identity_v2.js';
 // App.js — Estado global, navegación y CRUD
 import { h, useState, useEffect, useRef, useCallback } from './lib/core.js';
 import { DEFAULT_CONFIG } from './lib/constants.js';
@@ -721,8 +722,8 @@ export default function App() {
     firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
     reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
-    audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null }),
-    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread }),
+    audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
+    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 
