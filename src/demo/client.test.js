@@ -19,7 +19,8 @@ test('cliente demo soporta cadenas Supabase usadas por LicitaPro', async () => {
   r=await sb.from('companies').select('*').eq('id','demo-company-broking').maybeSingle();
   assert.equal(r.data.updated_at,'demo');
 
-  await sb.from('audit_log').insert({id:'a1',user_id:'demo-workspace-lp2027',data:{ok:true}});
+  r=await sb.from('audit_log').insert({id:'a1',user_id:'demo-workspace-lp2027',data:{ok:true}});
+  assert.ok(r.error,'no se permite fabricar entradas de bitácora');
   await sb.from('project_financials').upsert({project_id:'demo-broking-01',data:{x:1}});
   r=await sb.from('project_financials').select('*').eq('project_id','demo-broking-01').maybeSingle();
   assert.equal(r.data.data.x,1);

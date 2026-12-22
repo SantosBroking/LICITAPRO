@@ -2,11 +2,13 @@
 import { createInitialDemoState, DEMO_STATE_VERSION } from './fixtures.js';
 import { DEMO_PROFILES, DEMO_DEFAULT_PROFILE_ID } from './profiles.js';
 import { isAuthorizationInbox2027 } from '../lib/authorization_workflow2027.js';
+import { buildAuditEntries, visibleAuditEntries } from '../lib/audit_v2.js';
 
 export const DEMO_STORAGE_KEY = 'lp_demo_v1';
 
 let memoryState = null;
 const authListeners = new Set();
+const auditListeners = new Set();
 
 function clone(v){ return v == null ? v : JSON.parse(JSON.stringify(v)); }
 function deepFreeze(v){
@@ -62,8 +64,9 @@ export function normalizeDemoStateVersion(state){
 }
 
 function persist(state) {
-  memoryState = clone(state);
-  if (storageAvailable()) localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+  const serialized=JSON.stringify(state);
+  if (storageAvailable()) localStorage.setItem(DEMO_STORAGE_KEY, serialized);
+  memoryState = JSON.parse(serialized);
   return state;
 }
 
@@ -89,10 +92,32 @@ export function getDemoState() {
   return freezeVersionRows(persist(createInitialDemoState()));
 }
 
-export function setDemoState(state){ return persist(state); }
+function effectiveAuditActor(state){
+  const id=state.meta?.activeProfileId||DEMO_DEFAULT_PROFILE_ID;
+  return (state.tables?.user_profiles||[]).find(p=>p.id===id)||DEMO_PROFILES.find(p=>p.id===id);
+}
+export function readDemoAudit(){
+  const state=getDemoState();
+  return visibleAuditEntries(state.tables.audit_log||[],effectiveAuditActor(state));
+}
+export function subscribeDemoAudit(listener){
+  auditListeners.add(listener);
+  listener(readDemoAudit());
+  return ()=>auditListeners.delete(listener);
+}
+function notifyAudit(){for(const listener of auditListeners){try{listener(readDemoAudit());}catch(e){console.error('[Audit] listener:',e);}}}
+export function setDemoState(state,context={}){
+  const previous=getDemoState();
+  const events=buildAuditEntries(previous,state,effectiveAuditActor(previous),context);
+  // El historial nunca se reemplaza con valores provenientes del formulario.
+  state.tables.audit_log=[...(previous.tables.audit_log||[]),...events.map(data=>({id:data.id,user_id:'demo-workspace-lp2027',created_at:data.timestamp,data}))];
+  const result=persist(state);
+  if(events.length)notifyAudit();
+  return result;
+}
 
 export function resetDemoData() {
-  return persist(createInitialDemoState());
+  const result=persist(createInitialDemoState());notifyAudit();return result;
 }
 
 export function getActiveDemoProfile() {
@@ -120,6 +145,7 @@ export function setDemoProfile(profileId) {
   const state=getDemoState();
   state.meta.activeProfileId=profile.id;
   persist(state);
+  notifyAudit();
   emitAuth('SIGNED_IN');
   return profile;
 }
@@ -175,6 +201,12 @@ class DemoQuery {
   delete(opts={}){ this.operation='delete'; this.countMode=opts?.count||null; return this; }
   async execute(){
     const state=getDemoState();
+    if(this.table==='audit_log'){
+      const actor=effectiveAuditActor(state);
+      if(this.operation!=='select'||actor?.role!=='admin'||actor.active===false)return {data:this.singleMode?null:[],error:{message:'bitácora reservada; solo el registrador automático escribe'},count:0};
+      const visible=new Map(visibleAuditEntries(state.tables.audit_log||[],actor).map(x=>[x.id,x]));
+      state.tables.audit_log=(state.tables.audit_log||[]).filter(r=>visible.has(r.id)).map(r=>({...r,data:visible.get(r.id)}));
+    }
     if (this.table==='quotes_standalone' && getActiveDemoProfile()?.role!=='admin') {
       return {data:this.singleMode?null:[],error:{message:'no autorizado'},count:0};
     }
@@ -211,13 +243,13 @@ class DemoQuery {
     if (this.operation==='insert') {
       const values=Array.isArray(this.payload)?this.payload:[this.payload];
       const inserted=values.map(v=>({created_at:v.created_at||new Date().toISOString(),...clone(v)}));
-      table.push(...inserted); persist(state);
+      table.push(...inserted); setDemoState(state,{source:'demo-client'});
       return {data:clone(inserted),error:null,count:inserted.length};
     }
 
     if (this.operation==='update') {
       for (const row of matched) Object.assign(row,clone(this.payload));
-      persist(state);
+      setDemoState(state,{source:'demo-client'});
       return {data:clone(matched),error:null,count:matched.length};
     }
 
@@ -232,7 +264,7 @@ class DemoQuery {
         else { table.push(clone(value)); idx=table.length-1; }
         changed.push(table[idx]);
       }
-      persist(state);
+      setDemoState(state,{source:'demo-client'});
       return {data:clone(changed),error:null,count:changed.length};
     }
 
@@ -241,7 +273,7 @@ class DemoQuery {
       const before=table.length;
       state.tables[this.table]=table.filter(r=>!doomed.has(r));
       const count=before-state.tables[this.table].length;
-      persist(state);
+      setDemoState(state,{source:'demo-client'});
       return {data:null,error:null,...(this.countMode?{count}: {})};
     }
 
@@ -284,8 +316,19 @@ const storage={
   from(bucket){
     if (!bucket) throw new Error('[DEMO] Bucket requerido');
     return {
-      async upload(path,fileOrBlob){ return {data:{path},error:null}; },
-      async remove(paths){ return {data:(paths||[]).map(name=>({name})),error:null}; },
+      async upload(path,fileOrBlob){
+        const state=getDemoState(),id=bucket+'/'+path,rows=state.meta.auditStorageObjects||[];
+        const row={id,bucket,path,size:fileOrBlob?.size??null,mime:fileOrBlob?.type||null,uploadedAt:new Date().toISOString()};
+        state.meta.auditStorageObjects=[...rows.filter(x=>x.id!==id),row];
+        setDemoState(state,{source:'storage-demo',reason:'Carga de archivo simulada'});
+        return {data:{path},error:null};
+      },
+      async remove(paths){
+        const state=getDemoState(),ids=new Set((paths||[]).map(p=>bucket+'/'+p));
+        state.meta.auditStorageObjects=(state.meta.auditStorageObjects||[]).filter(x=>!ids.has(x.id));
+        setDemoState(state,{source:'storage-demo',reason:'Retiro de referencia simulada'});
+        return {data:(paths||[]).map(name=>({name})),error:null};
+      },
       async createSignedUrl(path){ return {data:{signedUrl:'data:application/octet-stream;base64,'},error:null}; },
     };
   }

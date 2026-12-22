@@ -483,13 +483,14 @@ export function AuditLogView({ audit }) {
   const [search, setSearch] = useState('');
   const [entity, setEntity] = useState('all');
   const [page, setPage]     = useState(0);
+  const [showTests,setShowTests]=useState(false);
   const PAGE_SIZE = 50;
   const visible = useMemo(() => {
-    let list=[...audit];
+    let list=[...audit].filter(a=>showTests||a.es_prueba!==true);
     if(search){const q=search.toLowerCase();list=list.filter(a=>(a.action||'').toLowerCase().includes(q)||(a.userName||'').toLowerCase().includes(q)||(a.details||'').toLowerCase().includes(q));}
     if(entity!=='all')list=list.filter(a=>a.entity===entity);
     return list;
-  },[audit,search,entity]);
+  },[audit,search,entity,showTests]);
   const page_items = visible.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
   const pages = Math.ceil(visible.length/PAGE_SIZE);
   const entities = [...new Set(audit.map(a=>a.entity).filter(Boolean))];
@@ -603,6 +604,7 @@ export function AuditLogView({ audit }) {
         h('option', { value:'all' }, '— Todas las entidades —'),
         entities.map(e=>h('option',{key:e,value:e},e))
       ),
+      h('label',{style:{display:'flex',alignItems:'center',gap:6}},h('input',{type:'checkbox',checked:showTests,onChange:e=>{setShowTests(e.target.checked);setPage(0);}}),'Mostrar registros de prueba'),
       h('span', { style:{ fontSize:12, color:'var(--t2)', alignSelf:'center' } }, visible.length,' registros'),
     ),
     visible.length===0
@@ -611,15 +613,19 @@ export function AuditLogView({ audit }) {
           h('div', { style:{ overflowX:'auto' } },
             h('table', { style:{ fontSize:12 } },
               h('thead', null, h('tr', { style:{ borderBottom:'.5px solid var(--b3)' } },
-                ['Fecha','Usuario','Acción','Entidad','Detalles'].map(hd=>h('td',{key:hd,style:{padding:'8px 6px',color:'var(--t2)',fontSize:11}},hd))
+                ['Fecha y hora','Usuario','Acción','Entidad','Motivo y cambios'].map(hd=>h('td',{key:hd,style:{padding:'8px 6px',color:'var(--t2)',fontSize:11}},hd))
               )),
               h('tbody', null, page_items.map((a,i) =>
                 h('tr', { key:i, style:{ borderBottom:'.5px solid var(--b3)' } },
-                  h('td', { style:{ padding:'9px 6px', whiteSpace:'nowrap', color:'var(--t2)' } }, new Date(a.timestamp).toLocaleString('es-MX')),
+                  h('td', { style:{ padding:'9px 6px', whiteSpace:'nowrap', color:'var(--t2)' } }, new Date(a.timestamp).toLocaleString('es-MX',{timeZone:'America/Mexico_City'})),
                   h('td', { style:{ padding:'9px 6px', fontWeight:500 } }, a.userName||'—'),
                   h('td', { style:{ padding:'9px 6px' } }, a.action||'—'),
                   h('td', { style:{ padding:'9px 6px', fontSize:11, color:'var(--blue)' } }, a.entity||'—'),
-                  h('td', { style:{ padding:'9px 6px', color:'var(--t2)', maxWidth:280, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' } }, a.details||'—'),
+                  h('td',{style:{padding:'9px 6px',color:'var(--t2)',minWidth:220}},
+                    h('div',null,a.reason||'Sin motivo histórico'),
+                    a.es_prueba===true&&h('div',null,'Registro de prueba'),
+                    a.entityId&&h('div',{style:{fontSize:11}},a.entityId),
+                    Array.isArray(a.changes)&&a.changes.length?h('details',null,h('summary',null,a.changes.length+' cambio(s)'),...a.changes.map((c,k)=>h('div',{key:k,style:{marginTop:8}},h('strong',null,c.field),h('div',null,'Antes: ',h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},c.beforePresent===false?'No existía':JSON.stringify(c.before,null,2))),h('div',null,'Después: ',h('pre',{style:{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}},c.afterPresent===false?'No existe':JSON.stringify(c.after,null,2)))))):h('div',null,a.details||'—')),
                 )
               ))
             )

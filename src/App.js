@@ -17,7 +17,7 @@ import { Reports, Settings, AuditLogView } from './views/Admin.js';
 import { Inbox } from './views/Inbox.js';
 import FirmasView from './views/Firmas.js';
 import { IS_DEMO, IS_PREVIEW_EXISTING } from './lib/runtime.js';
-import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData } from './demo/client.js';
+import { DEMO_PROFILES, getActiveDemoProfile, setDemoProfile, resetDemoData, subscribeDemoAudit } from './demo/client.js';
 import { NAV_2027_MAIN, NAV_2027_ADMIN, NAV_2027_MOBILE, SOCIETY_OPTIONS, isNavigation2027Enabled, filterProjectsBySociety, filterVehiclesBySociety } from './lib/navigation2027.js';
 import { Home2027, Work2027, Commercial2027, Inventory2027 } from './ui2027.js';
 import { archiveRecord2027, restoreRecord2027, activeRecords2027, archivedRecords2027 } from './lib/archive2027.js';
@@ -144,6 +144,7 @@ export default function App() {
   const [companies, setCompanies] = useState([]);
   const [config,    setConfig]    = useState(DEFAULT_CONFIG);
   const [audit,     setAudit]     = useState([]);
+  useEffect(()=>{if(IS_DEMO&&user?.id)return subscribeDemoAudit(setAudit);},[user?.id]);
   const _urlParams = (() => { try { return new URLSearchParams(window.location.search); } catch(e){ return new URLSearchParams(); } })();
   const _viewInicial = _urlParams.get('view') || 'dashboard';
   const [view,      setView]      = useState(_viewInicial);
@@ -434,6 +435,7 @@ export default function App() {
   }, [view, projId, projTab, subTabs, user, navPersistenceReady, navReadyUserKey, projects, loading, projectsReady]);
 
   const log = useCallback((u, action, entity, entityId, details='') => {
+    if(IS_DEMO)return; // B2: la escritura confirmada alimenta el registro único.
     const entry = { id:uid('log'), timestamp:NOW(), userId:u?.id||'local', userName:u?.email||'Usuario', action, entity, entityId, details };
     setAudit(prev => [entry,...prev].slice(0,500));
     saveAuditLog(entry, u?.id).catch(()=>{});
