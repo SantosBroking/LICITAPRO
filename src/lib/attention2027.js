@@ -227,7 +227,7 @@ export function selectStalledSignals(projects=[],inboxItems=[],now=new Date()) {
       if(actual===undefined||need===undefined||actual>=need) return;
       out.push(signal({
         id:'S3:'+p.id+':'+field,kind:'stalled',society:projectSociety(p),projectId:p.id,projectName:p.name,
-        title:(p.name||p.id)+' — '+label+' vencida sin avance',
+        title:(p.name||p.id)+' — '+(field==='fechaFallo'?'Fallo vencido: actualizar estado':label+' vencida sin avance'),
         cause:'Fecha de '+label.toLowerCase()+' vencida el '+date+' · estatus: '+statusLabel(p.status)+'.',
         source:{type:'project_status',ref:field+'|'+p.status},person:projectPerson(p),dueDate:date,severity:'critical',action:pAction(p.id,'resumen')
       }));

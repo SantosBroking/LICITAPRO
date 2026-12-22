@@ -1,3 +1,4 @@
+import {transitionProjectV2} from '../lib/project_status_v2.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetDemoData,getDemoState,setDemoState,setDemoProfile,createDemoClient,readDemoAudit,subscribeDemoAudit } from './client.js';
@@ -8,7 +9,7 @@ test('B2: cambios confirmados de proyecto, empresa, vehículo, config, Inbox y f
  resetDemoData();const sb=createDemoClient();let count=0;
  const unsubscribe=subscribeDemoAudit(rows=>count=rows.length);
  const p=getDemoState().tables.projects[0].data;
- await post('/api/save-project',{entity:'project',payload:{...p,status:'ganada',montoEstimado:123456}});
+ await post('/api/save-project',{entity:'project',payload:{...transitionProjectV2(p,'ganada',{id:'demo-santiago',name:'Santiago',role:'admin'},{confirmed:true}),montoEstimado:123456}});
  const audit=readDemoAudit();const event=audit.find(x=>x.entity==='projects'&&x.entityId===p.id);
  assert.equal(event.userId,'demo-santiago');assert.ok(event.timestamp);assert.ok(event.reason);
  const status=event.changes.find(c=>c.field==='data.status');assert.equal(status.before,p.status);assert.equal(status.after,'ganada');

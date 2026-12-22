@@ -14,12 +14,13 @@ export const STATUSES = [
   {id:'entrega',      label:'En entrega',             color:'#0D9DB5',bg:'#D8F0F5',tx:'#054954'},
   {id:'facturado',    label:'Facturado',              color:'#2D7F4A',bg:'#DEF0E2',tx:'#15401F'},
   {id:'cobrado',      label:'Cobrado',                color:'#1D9E75',bg:'#C8E9D9',tx:'#085041'},
+  {id:'cerrado', label:'Cerrado', color:'#475569',bg:'#E2E8F0',tx:'#334155'},
   {id:'perdida',      label:'Perdida',                color:'#E24B4A',bg:'#FCEBEB',tx:'#791F1F'},
   {id:'cancelada',    label:'Cancelada',              color:'#888780',bg:'#F1EFE8',tx:'#444441'},
 ];
 
-export const KANBAN_COLS  = ['prospecto','analisis','preparacion','aclaraciones','presentada','evaluacion','ganada','contrato','entrega','facturado'];
-export const FINAL_STATUS = ['cobrado','perdida','cancelada'];
+export const KANBAN_COLS  = ['prospecto','analisis','preparacion','aclaraciones','presentada','evaluacion','ganada','contrato','entrega','facturado','cobrado','cerrado','perdida','cancelada'];
+export const FINAL_STATUS = ['cobrado','cerrado','perdida','cancelada'];
 
 export const TIPOS_PROCEDIMIENTO = [
   'Licitación pública nacional','Licitación pública internacional',
