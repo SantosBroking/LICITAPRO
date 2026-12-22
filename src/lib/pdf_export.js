@@ -1026,7 +1026,7 @@ ${partidas.map(p => `
         ['IVA acreditable (costos)',fmt(ivaAcreditable)],
         ['IVA sobrante',fmt(ivaSobrante)],
         ['IVA pagado al SAT',fmt(ivaAlSAT)],
-        ...(ivaSelectivo ? [['IVA a utilidad',fmt(ivaAUtilidad)]] : []),
+        ...(ivaSelectivo ? [['Supuesto interno del IVA (no tratamiento fiscal)',fmt(ivaAUtilidad)]] : []),
       ].map(([l,v])=>`
       <tr><td style="color:#6b6862">${l}</td><td class="right">${v}</td></tr>`).join('')}
     </table>

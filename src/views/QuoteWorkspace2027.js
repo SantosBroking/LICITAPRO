@@ -27,8 +27,8 @@ const TAB_LINKS=[
 ];
 const SUMMARY_ROWS=[
   ['Venta total','ventaTotal',fmt],['Venta sin IVA','ventaSIVA',fmt],['IVA','ivaVenta',fmt],
-  ['Costo total c/IVA','costoTotalCIVA',fmt],['Utilidad bruta','utilBruta',fmt],['Utilidad neta','utilNeta',fmt],
-  ['Margen','margen',pctS],['Margen neto','margenNeto',pctS],['Retornos','totalRetornos',fmt],
+  ['Costo total c/IVA','costoTotalCIVA',fmt],['Utilidad antes de IVA','utilBruta',fmt],['Utilidad proyectada interna (supuesto)','utilNeta',fmt],
+  ['Margen sobre costo','margen',pctS],['Margen proyectado sobre costo','margenNeto',pctS],['Retornos','totalRetornos',fmt],
   ['Fianzas','totalFianzas',fmt],['Unidades','unidades',v=>String(v??0)]
 ];
 
@@ -285,7 +285,7 @@ export default function QuoteWorkspace2027({
       h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap'}},
         h('div',null,
           h('button',{onClick:onBack,style:{fontSize:11,minHeight:40,marginBottom:6}},'← Comercial'),
-          h('div',{className:'page-title'},cot.folio||'Sin folio'),
+          h('div',{className:'page-title'},cot.folio||'Sin folio'),project?.folioProyecto&&h('div',{style:{fontSize:12}},'Folio proyecto: '+project.folioProyecto),
           h('div',{style:{fontSize:12,color:'var(--t2)',marginTop:3}},title+' · '+society+' · '+(standalone?(record.linkedProjectId?'Vinculada':'Independiente'):'Vinculada')),
           h('div',{style:{fontSize:10,color:'var(--t3)',marginTop:3}},'Borrador editable · etiqueta '+(cot.version||'V1')+(cot.quoteUid?' · identidad '+cot.quoteUid.slice(0,8):' · quoteUid se asigna al primer congelamiento'))
         ),
