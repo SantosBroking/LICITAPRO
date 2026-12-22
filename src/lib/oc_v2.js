@@ -49,6 +49,7 @@ function validPrices(o){
 export function validateOCSaveV2(before,after,user){
  const old=before?.ordenesCompra||[],next=after?.ordenesCompra||[];
  const fail=error=>({ok:false,error});
+ for(const doc of (before?.firmas||[]).filter(d=>d.tipo==='oc'&&d.archivoFirmado)){const kept=(after?.firmas||[]).find(x=>x.id===doc.id);if(!kept||!same(kept.archivoFirmado,doc.archivoFirmado))return fail('No se puede eliminar o reemplazar un documento OC firmado histórico');}
  if(new Set(next.map(x=>x.id)).size!==next.length||next.some(x=>!x.id))return fail('Identificador de OC inválido o duplicado');
  if(old.some(x=>!next.some(n=>n.id===x.id)))return fail('No se permite eliminar órdenes de compra');
  const transitions=old.filter(o=>o.ocStateV2&&next.find(n=>n.id===o.id).ocStateV2!==o.ocStateV2);
@@ -102,4 +103,12 @@ export function ocComparisonV2(project={}){
  const total=pending?null:money(committed.reduce((s,o)=>s+cents(ocAmountsV2(o).total),0));
  const amount=project.montoEstimado==null||project.montoEstimado===''||!Number.isFinite(Number(project.montoEstimado))?null:Number(project.montoEstimado);
  return {amount,total,difference:amount===null||total===null?null:money(cents(amount)-cents(total)),pending};
+}
+
+export function editOCDraftV2(project,ocId,user,lines,provider){
+ const order=(project.ordenesCompra||[]).find(o=>o.id===ocId);
+ if(!order||order.ocStateV2!=='borrador'||order.createdByV2!==user?.id||user.role!=='admin')throw Error('Solo el creador puede editar un borrador');
+ if(!Array.isArray(lines)||!lines.length)throw Error('Captura al menos una partida');
+ const partidas=lines.map(l=>{const b=ocPriceV2(l.precioUnit,l.cantidad,l.ivaBasis,l.ivaRate??.16);if(!b)throw Error('Precio, cantidad e IVA obligatorios');return {...l,...b};});
+ return {...project,ordenesCompra:project.ordenesCompra.map(o=>o.id===ocId?{...o,partidas,proveedor:String(provider||'').trim()||o.proveedor}:o)};
 }

@@ -1,4 +1,4 @@
-import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2} from '../lib/oc_v2.js';
+import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2,editOCDraftV2} from '../lib/oc_v2.js';
 import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
 import { CATALOG_IMAGES } from '../lib/catalog_images.js'; // Fase 3E-0.1 — foto de equipo en OC
@@ -1253,6 +1253,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           });
           printOrdenCompra({ project:{...project,ocProveedor:{name:oc.proveedor,rfc:oc.proveedorRfc,address:oc.proveedorAddress},cotizacion:{...cot2,agenciaProveedor:oc.proveedor}}, partidas:parts, condiciones:oc.condiciones||[], folio:oc.folio, companyObj:company });
         };
+        const editarBorrador=async oc=>{try{const provider=prompt('Proveedor de '+oc.folio,oc.proveedor||'');if(provider===null)return;const lines=[];for(const l of oc.partidas||[]){const label=l.vehiculo||l.descripcion||l.id;const qty=prompt('Cantidad: '+label,String(l.cantidad));if(qty===null)return;const price=prompt('Precio unitario capturado: '+label,String(l.precioUnit));if(price===null)return;const basis=prompt('IVA de '+label+' — escribe incluido o mas',l.ivaBasis==='incluye_iva'?'incluido':'mas');if(basis===null)return;lines.push({...l,cantidad:qty,precioUnit:price,ivaBasis:basis.trim().toLowerCase()==='incluido'?'incluye_iva':basis.trim().toLowerCase()==='mas'?'mas_iva':''});}await updProject(editOCDraftV2(project,oc.id,user,lines,provider));}catch(e){alert(e.message);}};
         const cambiarOC=(oc,to)=>{try{const reason=['cancelada','borrador','sustituida'].includes(to)?prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio):'';if(reason===null)return;let replacementId=null;if(to==='sustituida'){const choices=(project.ordenesCompra||[]).filter(o=>o.id!==oc.id&&o.ocStateV2==='borrador'&&!o.sustituye&&!o.sustituida_por);if(!choices.length)throw Error('Crea primero la OC nueva en borrador');const idx=prompt('Elige la OC sustituta:\n'+choices.map((o,i)=>(i+1)+'. '+o.folio).join('\n'));if(idx===null)return;replacementId=choices[Number(idx)-1]?.id;if(!replacementId)throw Error('Selección inválida');}updProject(transitionOCV2(project,oc.id,to,user,{reason,replacementId}));}catch(e){alert(e.message);}};
         const equipo = usuariosActivosDetalle;
         const enviarAprobacion = async (oc) => {
@@ -1380,6 +1381,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', color: estadoExpedienteOC(oc)==='En expediente'?'var(--green)':'var(--t2)' } }, estadoExpedienteOC(oc)),
                   h('td', { style:{ padding:'9px 8px', whiteSpace:'nowrap' } },
                     h('button', { style:{ fontSize:11, color:'var(--blue)', padding:'3px 8px' }, onClick:()=>reimprimir(oc) }, '📄 Reimprimir'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>editarBorrador(oc)},'Editar borrador'),
                     esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                     esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                     esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
@@ -1414,7 +1416,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
               vehTxt(oc) && h('div', { style:{ fontSize:11, color:'var(--t2)', marginBottom:10, lineHeight:1.5 } }, vehTxt(oc)),
               h('div',{className:'mobile-secondary-actions'},
                 h('button',{onClick:()=>reimprimir(oc)},'PDF'),
-                esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
+                esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>editarBorrador(oc)},'Editar borrador'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
                 esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
                 esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
                 esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),

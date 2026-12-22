@@ -49,3 +49,13 @@ test('B4 same record drives all approval surfaces; no double-count for stale Inb
  assert.deepEqual(ocComparisonV2(q),{amount:700000,total:620900,difference:79100,pending:false});
  assert.equal(ocReviewRowsV2([q])[0].price,620900);
 });
+
+import {editOCDraftV2} from './oc_v2.js';
+test('B4 creator edits draft; frozen order and signed legacy evidence cannot be modified',()=>{
+ const p={ordenesCompra:[draft],firmas:[{id:'old',tipo:'oc',archivoFirmado:{url:'old.pdf'}}]};
+ const n=editOCDraftV2(p,'oc',s,[{...draft.partidas[0],cantidad:2}],'Demo proveedor');
+ assert.equal(n.ordenesCompra[0].partidas[0].total,1241800);assert.equal(validateOCSaveV2(p,n,s).ok,true);
+ assert.throws(()=>editOCDraftV2(p,'oc',{...s,id:'other'},draft.partidas));
+ assert.throws(()=>editOCDraftV2(transitionOCV2(p,'oc','firma',s),'oc',s,draft.partidas));
+ assert.equal(validateOCSaveV2(p,{...p,firmas:[]},s).ok,false);
+});
