@@ -1,9 +1,9 @@
-// LP-V2 B1 — única fuente para indicadores comerciales (V-12 propuesto).
+// LP-V2 B1 — única fuente para indicadores comerciales (V-12 aprobado).
 import { CANONICAL_GROUPS, canonicalProjectGroup, isMetricRecord } from './project_groups.js';
 export const DASHBOARD_WON_STATUSES=Object.freeze(['ganadas','ejecucion','cobradas','cerradas'].flatMap(g=>CANONICAL_GROUPS[g]));
 export const KPI_DEFINITIONS=Object.freeze({
   pipeline:'Oportunidades activas aún no adjudicadas; suma de montos estimados. Excluye pruebas y archivados.',
-  won:'Fallo favorable y estados posteriores, incluidas cerradas. Montos estimados si no hay adjudicación verificada.',
+  won:'Fallo favorable y estados posteriores, incluidas cerradas. Monto adjudicado registrado; si falta, monto estimado identificado como tal.',
   conversion:'Ganadas ÷ (ganadas + perdidas); excluye canceladas. Mismo universo y periodo de selección.',
   execution:'Proyectos en entrega o facturados.',
   active:'Pipeline, adjudicadas y en ejecución; excluye cobradas, cerradas, perdidas, canceladas y pruebas.'

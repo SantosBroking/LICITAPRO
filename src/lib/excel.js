@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────
 // excel.js  —  Exportación a Excel (usa window.XLSX global)
 // ─────────────────────────────────────────────────────────────
-import { STATUSES, FINAL_STATUS } from './constants.js';
+import { STATUSES } from './constants.js';
+import { isMetricRecord } from './project_groups.js';
 import { getDashboardMetrics, KPI_DEFINITIONS } from './dashboard_metrics.js';
 import { fmt, daysUntil, alertLevel, TODAY } from './utils.js';
 
@@ -179,17 +180,18 @@ export const shAuditoria = (audit) => ({
 });
 
 export const shSumEjecutivo = (projects, vehicles, companies) => {
-  const d   = TODAY();
   const m=getDashboardMetrics(projects,vehicles);
+  const metricVehicles=vehicles.filter(isMetricRecord);
+  const metricProjects=m.projects;
   const ac=m.activeProjects,won=m.wonProjects,lost=m.lostProjects,cancel=m.groups.canceladas,conv=m.conversionRate;
-  const vTotal  = vehicles.length;
-  const facGob  = vehicles.filter(v => v.facturaGobierno?.folio).length;
-  const cobrado = vehicles.filter(v => v.facturaGobierno?.statusPago === 'Cobrada').length;
-  const entregados = vehicles.filter(v => v.statusEntrega === 'Entregado').length;
-  const totalAFact  = vehicles.reduce((s, v) => s + (v.precioTotal||0), 0);
-  const yaFact      = vehicles.filter(v => v.facturaGobierno?.folio)
+  const vTotal  = m.totalVehicles;
+  const facGob  = vTotal-m.unbilledVehicles;
+  const cobrado = metricVehicles.filter(v => v.facturaGobierno?.statusPago === 'Cobrada').length;
+  const entregados = metricVehicles.filter(v => v.statusEntrega === 'Entregado').length;
+  const totalAFact  = metricVehicles.reduce((s, v) => s + (v.precioTotal||0), 0);
+  const yaFact      = metricVehicles.filter(v => v.facturaGobierno?.folio)
                               .reduce((s, v) => s + (v.facturaGobierno.total||0), 0);
-  const yaCob       = vehicles.filter(v => v.facturaGobierno?.statusPago === 'Cobrada')
+  const yaCob       = metricVehicles.filter(v => v.facturaGobierno?.statusPago === 'Cobrada')
                               .reduce((s, v) => s + (v.facturaGobierno.total||0), 0);
   return {
     name: 'Resumen ejecutivo',
@@ -224,13 +226,13 @@ export const shSumEjecutivo = (projects, vehicles, companies) => {
       ['POR ESTATUS','',''],
       ['Estatus','Proyectos','Monto'],
       ...STATUSES
-        .map(s => { const it=projects.filter(p=>p.status===s.id); return it.length ? [s.label, it.length, it.reduce((sum,p)=>sum+(p.montoEstimado||0),0)] : null; })
+        .map(s => { const it=metricProjects.filter(p=>p.status===s.id); return it.length ? [s.label, it.length, it.reduce((sum,p)=>sum+(p.montoEstimado||0),0)] : null; })
         .filter(Boolean),
       ['',''],
       ['POR DEPENDENCIA','',''],
       ['Dependencia','Proyectos','Monto'],
-      ...[...new Set(projects.map(p=>p.dependencia).filter(Boolean))]
-        .map(dep => { const it=projects.filter(p=>p.dependencia===dep); return [dep, it.length, it.reduce((sum,p)=>sum+(p.montoEstimado||0),0)]; }),
+      ...[...new Set(metricProjects.map(p=>p.dependencia).filter(Boolean))]
+        .map(dep => { const it=metricProjects.filter(p=>p.dependencia===dep); return [dep, it.length, it.reduce((sum,p)=>sum+(p.montoEstimado||0),0)]; }),
     ],
   };
 };

@@ -26,3 +26,25 @@ test('B1: conversión 7 ganadas,13 perdidas,11 canceladas = 35%',()=>{
  assert.equal(canonicalProjectGroup({status:'contrato'}),'ganadas');
  assert.equal(canonicalProjectGroup({status:'facturado'}),'ejecucion');
 });
+
+import { shSumEjecutivo } from './excel.js';
+import { businessDaysUntil } from './business_dates.js';
+import { getProjectDateAlerts } from './date_alerts.js';
+
+test('B1: resumen Excel y tablero comparten universo, pipeline, conversión y vehículos',()=>{
+ const projects=[{id:'p',status:'prospecto',montoEstimado:100,dependencia:'Demo'},{id:'w',status:'ganada',montoEstimado:200},{id:'l',status:'perdida',montoEstimado:300},{id:'c',status:'cancelada',montoEstimado:400},{id:'t',status:'prospecto',es_prueba:true,montoEstimado:900},{id:'a',status:'prospecto',archived:true,montoEstimado:500}];
+ const vehicles=[{id:'v',facturaGobierno:{folio:'F-1'}},{id:'x',es_prueba:true},{id:'y',archived:true}];
+ const m=getDashboardMetrics(projects,vehicles),rows=shSumEjecutivo(projects,vehicles,[]).data;
+ const row=name=>rows.find(r=>r[0]===name);
+ assert.deepEqual(row('Pipeline'),['Pipeline',m.competingProjects.length,m.pipelineAmount]);
+ assert.equal(row('Proyectos totales')[1],m.projects.length);
+ assert.equal(row('Tasa de conversión')[1],m.conversionRate+'%');
+ assert.equal(row('Vehículos totales')[1],m.totalVehicles);
+ assert.equal(row('Facturados al cliente')[1],'1/1');
+ assert.equal(rows.filter(r=>r[0]==='Prospecto')[0][1],1);
+});
+test('B1: fecha ausente no se inventa y alerta civil conserva -3 días',()=>{
+ assert.equal(businessDaysUntil(undefined,'2026-12-21'),null);
+ const alerts=getProjectDateAlerts({fechaFallo:'2026-12-18'},{now:'2026-12-22T03:00:00Z'});
+ assert.equal(alerts.length,1);assert.equal(alerts[0].days,-3);assert.equal(alerts[0].level,'r');
+});

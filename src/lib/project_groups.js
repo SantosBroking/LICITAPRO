@@ -9,7 +9,7 @@ export function projectInGroup(project, group) {
   return !!project && !!PROJECT_GROUPS[group] && PROJECT_GROUPS[group].includes(project.status);
 }
 
-// B1: propuesta E-02/V-12 en preview; no cambia las claves almacenadas.
+// B1: clasificación E-02/V-12 aprobada; no cambia las claves almacenadas.
 export const CANONICAL_GROUPS=Object.freeze({
   pipeline:PROJECT_GROUPS.proyecciones,
   ganadas:Object.freeze(['ganada','contrato']),

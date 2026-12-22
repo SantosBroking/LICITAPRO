@@ -16,6 +16,7 @@ export function businessDate(value=new Date()){
   return p.year+'-'+p.month+'-'+p.day;
 }
 export function businessDaysUntil(value,now=new Date()){
+  if(value===undefined||value===null||value==='')return null;
   const a=businessDate(value),b=businessDate(now);
   if(!a||!b)return null;
   return (Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/DAY;
