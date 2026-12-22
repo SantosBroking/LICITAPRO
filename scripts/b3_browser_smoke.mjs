@@ -32,7 +32,7 @@ try{
   blocked.push(u.hostname+u.pathname);return route.abort();
  });
  const page=await context.newPage();
- page.on('pageerror',e=>errors.push(e.message));
+ page.on('pageerror',e=>{errors.push(e.message);console.log('BROWSER ERROR:',e.message);});
  page.on('dialog',d=>d.dismiss());
  const switchProfile=async(id)=>{
   const selector=page.locator('select').filter({has:page.locator('option[value="demo-santiago"]')}).first();
