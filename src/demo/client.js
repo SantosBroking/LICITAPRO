@@ -133,7 +133,8 @@ export function resetDemoData() {
 
 export function getActiveDemoProfile() {
   const state=getDemoState();
-  return DEMO_PROFILES.find(p=>p.id===state.meta?.activeProfileId) || DEMO_PROFILES.find(p=>p.id===DEMO_DEFAULT_PROFILE_ID);
+  const seed=DEMO_PROFILES.find(p=>p.id===state.meta?.activeProfileId)||DEMO_PROFILES.find(p=>p.id===DEMO_DEFAULT_PROFILE_ID);
+  return {...seed,...(state.tables?.user_profiles||[]).find(p=>p.id===seed.id)};
 }
 
 function sessionFor(profile=getActiveDemoProfile()) {

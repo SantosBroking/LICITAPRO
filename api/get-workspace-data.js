@@ -46,6 +46,9 @@ module.exports = async function handler(req, res) {
     return res.status(403).json({ ok:false, error:'Rol no reconocido' });
   }
 
+  if(String(req.query?.identity_only||'')==='1'){
+    return res.status(200).json({ok:true,approverExclusive:profile.role==='admin'&&!!process.env.LP_APPROVER_USER_ID&&authUser.id===process.env.LP_APPROVER_USER_ID});
+  }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 

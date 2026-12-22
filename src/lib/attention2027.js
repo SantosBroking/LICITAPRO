@@ -5,6 +5,7 @@ import { getProjectDateAlerts, daysUntilAt } from './date_alerts.js';
 import { estadoOperativoOC } from './oc_estado.js';
 import { projectSociety } from './navigation2027.js';
 import { ATTENTION_THRESHOLDS } from './attention_thresholds.js';
+import { isExclusiveApproverV2, SINGLE_APPROVAL_POLICY_V2 } from './authorizers2027.js';
 import { isAuthorizationInbox2027, isCurrentAuthorizationItem2027 } from './authorization_workflow2027.js';
 
 const APPROVAL_TYPES=new Set(['proyecto_nuevo','aprobar_precio','aprobar_factura_proveedor','cotizacion_revision','revisar_documento','duda_admin','autorizar_participacion','validar_oferta_financiera','aprobar_oferta']);
@@ -123,15 +124,14 @@ export function selectUserDecisions(inboxItems=[],user,projects=[]) {
     if(!open(i)||!isApprovalInbox(i)) return false;
     if(isAuthorizationInbox2027(i)&&!isCurrentAuthorizationItem2027(i,inboxItems)) return false;
     const assigned=clean(i.assigned_to);
-    if(i.type==='proyecto_nuevo')return user.role==='admin'&&user.email==='santiago@demo.local';
-    if(isAuthorizationInbox2027(i)&&user.email!=='santiago@demo.local')return false;
+    if(i.type==='proyecto_nuevo'||isAuthorizationInbox2027(i))return isExclusiveApproverV2(user);
     return assigned?sameIdentity(assigned,user):user.role==='admin';
   }).map(i=>{
     const p=projectById(projects,i.project_id);
     return signal({
       id:'D1:'+i.id,kind:'decision',society:p?projectSociety(p):null,projectId:i.project_id||undefined,projectName:p?.name,
       title:i.title||i.data?.proyectoNombre||'Decisión pendiente',
-      cause:'Inbox abierto solicita '+(clean(i.data?.accionSolicitada)||i.type)+'; estatus '+i.status+'.',
+      cause:isAuthorizationInbox2027(i)&&i.type!=='autorizar_participacion'&&i.data?.approvalPolicy!==SINGLE_APPROVAL_POLICY_V2?'Ciclo histórico pendiente de revisión V-11; no se decide automáticamente.':'Inbox abierto solicita '+(clean(i.data?.accionSolicitada)||i.type)+'; estatus '+i.status+'.',
       source:{type:'inbox',ref:i.id},person:i.assigned_to||user.email||user.name,since:i.updated_at||i.created_at,
       dueDate:i.data?.dueDate||undefined,severity:i.data?.prioridad==='urgente'?'critical':'high',
       roleScope:user.role==='admin'?'admin':'self',inboxPriority:i.data?.prioridad,action:{view:'inbox',inboxId:i.id}
@@ -338,7 +338,7 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
   (inboxItems||[]).filter(i=>openForWork(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems))).forEach(i=>{
     const p=projectById(projects,i.project_id),society=p?projectSociety(p):null;
     const exclusive=i.type==='proyecto_nuevo'||isAuthorizationInbox2027(i);
-    const assigned=exclusive?(isAdmin&&user.email==='santiago@demo.local'&&(!i.assigned_to||i.assigned_to===user.email)):sameIdentity(i.assigned_to,user),unassignedAdmin=!exclusive&&!clean(i.assigned_to)&&isAdmin;
+    const assigned=exclusive?isExclusiveApproverV2(user):sameIdentity(i.assigned_to,user),unassignedAdmin=!exclusive&&!clean(i.assigned_to)&&isAdmin;
     const created=sameIdentity(i.created_by,user),assignedOther=otherPerson(i.assigned_to,user);
     const action=lower(i.data?.accionSolicitada),firmaStatus=i.data?.firmaStatus;
     const base={
@@ -349,6 +349,9 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
     };
 
     const returned=(i.status==='cambios_solicitados'||i.status==='rechazado');
+    if(isAuthorizationInbox2027(i)&&i.type!=='autorizar_participacion'&&i.data?.approvalPolicy!==SINGLE_APPROVAL_POLICY_V2&&assigned&&!returned){
+      addUnique(map,workItem({...base,bucket:'Revisar',cause:'Ciclo histórico pendiente de revisión V-11; no autorizar automáticamente.'}));return;
+    }
     const authorizeNormal=!returned&&(assigned||unassignedAdmin)&&(AUTHORIZE_TYPES.has(i.type)||AUTHORIZE_ACTIONS.has(action));
     const authorizeFirma=i.type==='firma_documento'&&!returned&&(
       (firmaStatus==='pendiente_firma'&&assigned) ||

@@ -139,7 +139,7 @@ test('bandejas cubren firma Inbox, proyecto asignado, OC con firmante y delegado
 });
 
 
-test('DF-001: Mi trabajo solo pone en Autorizar el ciclo vigente y solo al assigned_to',()=>{
+test('B3: ciclo histórico se revisa por Santiago, ciclo nuevo solo se autoriza por Santiago',()=>{
   const p={id:'p',name:'P',company:'BROKING',responsable:'Santiago',status:'preparacion'};
   const mk=(id,type,assigned,version,cycle,status='pendiente',started='2027-01-01')=>({
     id,type,status,project_id:'p',assigned_to:assigned,created_by:'santiago@demo.local',created_at:started,updated_at:started,
@@ -149,11 +149,14 @@ test('DF-001: Mi trabajo solo pone en Autorizar el ciclo vigente y solo al assig
   const current=mk('new','validar_oferta_financiera','mau@demo.local',2,'c2','pendiente','2027-01-02');
   const items=[old,current];
   const mau={name:'Mau',email:'mau@demo.local',role:'admin'};
-  const santiago={name:'Santiago',email:'santiago@demo.local',role:'admin'};
+  const santiago={id:'demo-santiago',name:'Santiago',email:'santiago@demo.local',role:'admin'};
   const q=buildWorkQueue2027({projects:[p],inboxItems:items,user:mau});
-  assert.equal(q.buckets.Autorizar.filter(x=>x.source?.type==='inbox').length,1);
-  assert.equal(q.buckets.Autorizar.find(x=>x.source?.type==='inbox')?.source.ref,'new');
-  assert.equal(selectUserDecisions(items,mau,[p]).length,1);
-  assert.equal(selectUserDecisions(items,santiago,[p]).length,0);
+  assert.equal(q.buckets.Autorizar.filter(x=>x.source?.type==='inbox').length,0);
+  assert.equal(selectUserDecisions(items,mau,[p]).length,0);
+  assert.equal(selectUserDecisions(items,santiago,[p]).length,1);
+  assert.equal(buildWorkQueue2027({projects:[p],inboxItems:items,user:santiago}).buckets.Revisar.find(x=>x.source?.type==='inbox')?.source.ref,'new');
+  const newCycle=mk('v3','aprobar_oferta',santiago.email,3,'c3','pendiente','2027-01-03');
+  newCycle.data.approvalPolicy='santiago-only-v2';
+  assert.equal(buildWorkQueue2027({projects:[p],inboxItems:[...items,newCycle],user:santiago}).buckets.Autorizar.find(x=>x.source?.type==='inbox')?.source.ref,'v3');
   assert.equal(selectWaitingAuthorizations([p],items,santiago).filter(x=>x.source?.type==='inbox').length,1);
 });

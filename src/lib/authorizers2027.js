@@ -7,6 +7,10 @@ export const DEMO_APPROVER_EMAIL_V2='santiago@demo.local';
 export function isDemoApproverV2(user){
   return user?.role==='admin'&&user.active!==false&&user.id===DEMO_APPROVER_ID_V2&&String(user.email||'').toLowerCase()===DEMO_APPROVER_EMAIL_V2;
 }
+// La capacidad productiva solo se obtiene del endpoint de identidad autenticado.
+export function isExclusiveApproverV2(user,runtime=RUNTIME){
+  return runtime==='production'?user?.role==='admin'&&user.approverExclusive===true:isDemoApproverV2(user);
+}
 export const AUTHORIZERS_DEPENDENCY_2027='autorizadores no configurados — dependencia productiva';
 
 export const AUTHORIZATION_FACULTIES_2027=Object.freeze({

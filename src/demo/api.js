@@ -155,7 +155,8 @@ function workspaceData(){
   const projects=dataRows(state,'projects');
   const vehicles=dataRows(state,'vehicles');
   const companies=dataRows(state,'companies');
-  const config=state.tables.config?.[0]?.data||{};
+  const config=structuredClone(state.tables.config?.[0]?.data||{});
+  if(config.notif)delete config.notif.resendKey;
   const audit=readDemoAudit();
   return {
     // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
