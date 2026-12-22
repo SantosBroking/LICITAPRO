@@ -1,0 +1,2 @@
+# B5 candidato inicial
+Cerrado, grupos V12, confirmaciones y motivo, doble cierre, formulario y Kanban. Cero es pendiente de estimar. V01/V03/V04/V05 sin aplicar. V02 aprobada, archivo fuera del repositorio. Pendientes CI, navegador, persistencia y guardas SQL. Production no autorizada.

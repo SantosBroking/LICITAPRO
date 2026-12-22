@@ -1,3 +1,5 @@
+import {availableProjectStatusesV2,transitionProjectV2,validateProjectFormV2,statusLabelV2,HISTORY_STATES} from '../lib/project_status_v2.js';
+import {CANONICAL_GROUPS} from '../lib/project_groups.js';
 import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2,editOCDraftV2} from '../lib/oc_v2.js';
 import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
@@ -54,6 +56,18 @@ import QuoteEmissionPreflight2027 from './QuoteEmissionPreflight2027.js';
 // agrupa Documentos + Bases + Preguntas como sub-pestañas internas.
 const PROJ_TABS = [{id:'resumen',l:'Resumen'},{id:'cotizacion',l:'Cotización'},{id:'operacion',l:'Operación'},{id:'docs',l:'Expediente'}];
 
+function ProjectStatusControlV2({project,user,onChange}){
+ const [operation,setOperation]=useState(false),[finance,setFinance]=useState(false),[busy,setBusy]=useState(false);
+ const change=async to=>{
+ if(to===project.status||!confirm(project.name+': cambiar de '+statusLabelV2(project.status)+' a '+statusLabelV2(to)+'?'))return;
+ let reason='';if(['perdida','cancelada'].includes(to)||['perdida','cancelada'].includes(project.status)){reason=prompt('Motivo del cambio');if(!reason?.trim())return;}
+ setBusy(true);try{await onChange(transitionProjectV2(project,to,user,{reason,confirmed:true,operation,finance}));}catch(e){alert(e.message);}finally{setBusy(false);setOperation(false);setFinance(false);}
+ };
+ return h('div',{onClick:e=>e.stopPropagation()},
+ h('select',{value:project.status||'',disabled:busy,onChange:e=>change(e.target.value),'aria-label':'Estado de '+project.name},!STATUSES.some(s=>s.id===project.status)&&h('option',{value:project.status||''},statusLabelV2(project.status)),availableProjectStatusesV2(project,user,{operation,finance}).map(s=>h('option',{key:s.id,value:s.id},s.label))),
+ user?.role==='admin'&&['ganada','contrato','entrega','facturado','cobrado'].includes(project.status)&&h('details',null,h('summary',null,'Confirmaciones de cierre'),h('label',null,h('input',{type:'checkbox',checked:operation,onChange:e=>setOperation(e.target.checked)}),'Operación terminada'),h('label',null,h('input',{type:'checkbox',checked:finance,onChange:e=>setFinance(e.target.checked)}),'Cierre financiero confirmado')));
+}
+const GROUPS_V2={...GRUPOS,...CANONICAL_GROUPS,historico:HISTORY_STATES};
 export function ProjectsList({ projects, vehicles, archivedProjects=[], archivedVehicles=[], onRestoreProject, onRestoreVehicle, onNav, onUpdate, user }) {
   const [view, setView]     = useState('table');
   const [search, setSearch] = useState('');
@@ -102,18 +116,18 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
   // helper compartido esProyectoPerdido (normalizado) -- para los datos
   // reales de hoy ('perdida'/'cancelada') el resultado es idéntico a
   // GRUPOS.cerradas.includes(p.status), solo más resiliente a variantes.
-  const esCerrado = p => esProyectoPerdido(p.status);
+  const esCerrado = p => p.status==='cerrado'||esProyectoPerdido(p.status);
   const visible = useMemo(() => {
     let list=[...projects];
-    if(grupo!=='todos')list=list.filter(p=>(GRUPOS[grupo]||[]).includes(p.status));
+    if(grupo!=='todos')list=list.filter(p=>(GROUPS_V2[grupo]||[]).includes(p.status));
     return aplicarFiltros(list);
   },[projects,search,status,empresa,categoria,sort,grupo,soloMios]);
 
   const activos  = useMemo(()=>aplicarFiltros(visible.filter(p=>!esCerrado(p))),[visible]);
   const cerrados = useMemo(()=>aplicarFiltros(visible.filter(esCerrado)),[visible]);
 
-  const grpCount = id => id==='todos' ? projects.length : projects.filter(p=>(GRUPOS[id]||[]).includes(p.status)).length;
-  const kanbanCols = grupo==='todos' ? KANBAN_COLS : (GRUPOS[grupo]||KANBAN_COLS);
+  const grpCount = id => id==='todos' ? projects.length : projects.filter(p=>(GROUPS_V2[id]||[]).includes(p.status)).length;
+  const kanbanCols = grupo==='todos' ? KANBAN_COLS : (GROUPS_V2[grupo]||KANBAN_COLS);
   const visibleMetrics=getDashboardMetrics(visible,[]);
 
   const archivedCount=archivedProjects.length+archivedVehicles.length;
@@ -162,7 +176,7 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
       ),
     ),
     h('div', { style:{ display:'flex', gap:6, marginBottom:14, flexWrap:'wrap' } },
-      [['proyecciones','📈 Proyecciones'],['nuestros','✅ Ya nuestros'],['cerradas','Cerradas'],['todos','Todos']].map(g=>
+      [['pipeline','Pipeline'],['ganadas','Ganadas'],['ejecucion','En ejecución'],['cobradas','Cobradas'],['cerradas','Cerradas'],['perdidas','Perdidas'],['canceladas','Canceladas'],['historico','Histórico'],['todos','Todos']].map(g=>
         h('button', { key:g[0], className: grupo===g[0]?'bp':'', onClick:()=>setGrupo(g[0]), style:{ fontSize:12, padding:'6px 14px' } }, g[1]+' ('+grpCount(g[0])+')')
       )
     ),
@@ -211,33 +225,7 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
         ['PROYECTO','DEPENDENCIA','EMPRESA','MONTO','ESTADO','FALLO',''].map(hd=>h('th',{key:hd,style:{padding:'10px 8px',color:'var(--t3)',fontSize:11,fontWeight:600,letterSpacing:'.4px',textAlign:'left',whiteSpace:'nowrap',borderBottom:'1px solid var(--b1)'}},hd))
       ));
       const esJefe = getPermissions(user).isAdmin;
-      const cambiarEstatus = async (p, nuevoStatus) => {
-        if (nuevoStatus === p.status) return;
-        const stAnt = STATUSES.find(s=>s.id===p.status);
-        const stNue = STATUSES.find(s=>s.id===nuevoStatus);
-        const quien = user?.name || user?.email || 'Usuario';
-        const entrada = { de:p.status, a:nuevoStatus, por:quien, fecha:new Date().toISOString().slice(0,16).replace('T',' ') };
-        const actualizado = { ...p, status:nuevoStatus, statusHistory:[...(p.statusHistory||[]), entrada] };
-        onUpdate && onUpdate(actualizado);
-        // Si quien cambia NO es el jefe (es un empleado), avisar al jefe
-        if (!esJefe) {
-          try {
-            await avisarCambioEstatus({
-              proyectoNombre:p.name, estatusAnterior:stAnt?.label||p.status, estatusNuevo:stNue?.label||nuevoStatus,
-              cambiadoPor:quien, jefeEmail:'santiago@brokingroup.com', linkApp:'https://licitapro-beta.vercel.app/?view=project_detail&project='+p.id,
-            });
-          } catch(e) { console.warn(e); }
-        }
-      };
-      const statusSelect = (p, maxW) => {
-        const stRow=STATUSES.find(s=>s.id===p.status);
-        return h('select', {
-          value:p.status,
-          onClick:e=>e.stopPropagation(),
-          onChange:e=>{ e.stopPropagation(); cambiarEstatus(p, e.target.value); },
-          style:{ fontSize:12, fontWeight:600, padding:'4px 8px', borderRadius:'var(--r)', border:'1px solid '+(stRow?stRow.color:'var(--b1)'), background:stRow?stRow.bg:'var(--bg2)', color:stRow?stRow.tx:'var(--t1)', cursor:'pointer', maxWidth:maxW||170 }
-        }, STATUSES.map(s=>h('option',{key:s.id,value:s.id,style:{background:'#fff',color:'#18181b'}}, s.label)));
-      };
+      const statusSelect = p=>h(ProjectStatusControlV2,{key:p.id+':'+p.status,project:p,user,onChange:onUpdate});
       // Fila de tabla (desktop)
       const renderRow = p => {
         const alF=alertLevel(p.fechaFallo);
@@ -311,7 +299,7 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
         // que se despliega.
         cerrados.length>0 && h('div', { style:{ marginTop:16 } },
           h('button', { onClick:()=>setMostrarCerradas(m=>!m), style:{ fontSize:12, color:'var(--t2)', background:'transparent', border:'1px solid var(--b2)', borderRadius:'var(--r)', padding:'6px 12px', cursor:'pointer' } },
-            (mostrarCerradas?'▾ ':'▸ ')+'Cerradas — perdidas y canceladas ('+cerrados.length+')'),
+            (mostrarCerradas?'▾ ':'▸ ')+'Histórico — cerradas, perdidas y canceladas ('+cerrados.length+')'),
           mostrarCerradas && h('div', { className:'card', style:{ marginTop:8, opacity:.85 } }, tablaCard(cerrados, '')),
         ),
       );
@@ -320,16 +308,17 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
       h('div', { style:{ display:'flex', gap:12, minWidth:'max-content', paddingBottom:12 } },
         kanbanCols.map(colId => {
           const s=STATUSES.find(x=>x.id===colId), cols=visible.filter(p=>p.status===colId);
+          const folded=HISTORY_STATES.includes(colId)&&grupo==='todos';
           return h('div', { key:colId, style:{ width:220, flexShrink:0 } },
             h('div', { style:{ fontSize:11, fontWeight:600, textTransform:'uppercase', letterSpacing:.5, color:s?.tx||'var(--t2)', background:s?.bg||'var(--bg2)', padding:'6px 12px', borderRadius:'var(--r)', marginBottom:8 } }, s?.label||colId,' (',cols.length,')'),
-            cols.map(p => h('div', { key:p.id, className:'card', style:{ marginBottom:8, cursor:'pointer', fontSize:13 }, onClick:()=>onNav('project_detail',p.id) },
+            h(folded?'details':'div',null,folded&&h('summary',null,'Ver '+cols.length+' proyectos'),cols.map(p => h('div', { key:p.id, className:'card', style:{ marginBottom:8, cursor:'pointer', fontSize:13 }, onClick:()=>onNav('project_detail',p.id) },
               h('div', { style:{ fontWeight:500, marginBottom:4, lineHeight:1.3, textTransform:'uppercase' } }, p.name),
               p.folioProyecto && h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:4 } }, p.folioProyecto),
               categoriaProyecto(p.productType)!=='otro' && h('div', { style:{ fontSize:9, color:'var(--t2)', background:'var(--bg2)', display:'inline-block', padding:'1px 6px', borderRadius:8, marginBottom:4 } }, CATEGORIA_PROYECTO_LABELS[categoriaProyecto(p.productType)]),
               h('div', { style:{ fontSize:11, color:'var(--t2)', marginBottom:6 } }, p.dependencia||'—'),
               h('div', { style:{ fontSize:12, fontWeight:500 } }, fmt(p.montoEstimado)),
               p.fechaFallo && h('div', { style:{ fontSize:10, color:alertLevel(p.fechaFallo)?'var(--red)':'var(--t3)', marginTop:4 } }, 'Fallo: ',p.fechaFallo),
-            )),
+            ))),
           );
         })
       )
@@ -340,7 +329,8 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
 export function ProjectForm({ project, initialValues, companies, config, onSave, onCancel, user, onSaveConfig, projects }) {
   const isE = !!project;
   const baseNew={ id:uid('proj'), name:'', dependencia:'', nivelGobierno:'', municipio:'', company:'', empresaLicitante:'', numLicitacion:'', status:'prospecto', tipoProcedimiento:'', productType:'Patrullas y vehículos', responsable:'', montoEstimado:0, probability:50, description:'', observaciones:'', fechaPublicacion:'', fechaAclaraciones:'', fechaPropuesta:'', fechaFallo:'', fechaContrato:'', clienteEmpresaId:'', clienteRfc:'', clienteDomicilio:'', clienteCorreo:'', clienteTelefono:'', notes:[], activity:[], preguntas:[], docs:[], preparation:{}, cotizacion:{}, folioProyecto:'', tipoOperacion:'Licitación pública' };
-  const [p, sP] = useState(project || {...baseNew,...(initialValues||{})});
+  const [p, sP] = useState(project || {...baseNew,...(initialValues||{}),status:'prospecto'});
+  const [formErrors,setFormErrors]=useState({});const fieldError=k=>formErrors[k]&&h('div',{role:'alert',style:{color:'var(--red)',fontSize:12}},formErrors[k]);
   const set = (k,v) => sP(prev=>({...prev,[k]:v}));
   const [basesMsg, setBasesMsg] = useState('');
   // ── Fase 1C: directorio de usuarios activos (user_profiles), reemplaza config.equipo ──
@@ -422,7 +412,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     setBasesMsg(campos.length ? '✅ Datos extraídos: ' + campos.join(', ') + '. Revisa y guarda.' : 'No se detectaron datos. Verifica que el PDF sea de bases de licitación.');
   };
   const doSave = async () => {
-    if(!p.name.trim()){alert('El nombre del proyecto es obligatorio');return;}
+    const errors=validateProjectFormV2(p);setFormErrors(errors);if(Object.keys(errors).length)return;
     // Ajuste solicitado -- el nombre del proyecto se guarda ya en
     // MAYÚSCULAS uniforme (crear y editar comparten este mismo doSave).
     // Solo el nombre -- dependencia/numLicitacion/descripciones/etc. NO
@@ -488,7 +478,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     h('div', { className:'grid-2 mob-1col', style:{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 } },
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Datos principales'),
-        h(Inp, { label:'Nombre del proyecto *', value:p.name, onChange:v=>set('name',v), placeholder:'Equipamiento patrullas SSP' }),
+        h(Inp, { label:'Nombre del proyecto *', value:p.name, onChange:v=>set('name',v), placeholder:'Equipamiento patrullas SSP' }),fieldError('name'),
         // Fase 3C-1 -- clasifica el TIPO del folio interno maestro
         // (LIC/VTA/COM/OTR). No existía ningún campo real que distinguiera
         // esto antes (confirmado: tipoProcedimiento solo describe métodos
@@ -498,7 +488,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
         // criterio que TIPOS_PROCEDIMIENTO/TIPOS_PRODUCTO (Inp no soporta
         // labels separadas del value, así que se usa el string legible
         // directamente como valor almacenado).
-        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),
+        h(Inp, { label:'Tipo de operación', value:p.tipoOperacion||'', onChange:v=>set('tipoOperacion',v), options:['Licitación pública','Venta privada','Compra interna','Otro'] }),fieldError('tipoOperacion'),
         h(Inp, { label:'Nivel de gobierno', value:p.nivelGobierno, onChange:v=>set('nivelGobierno',v), options:[...DEPENDENCIAS_COMUNES,...(config?.customStatuses||[])] }),
         h(Inp, { label:'Dependencia (nombre)', value:p.dependencia, onChange:v=>set('dependencia',v), placeholder:'Dirección de Desarrollo Urbano…' }),
         h(Inp, { label:'Municipio / Ciudad', value:p.municipio||'', onChange:v=>set('municipio',v), placeholder:'Tultitlán, Tlalnepantla…' }),
@@ -531,10 +521,10 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
       h('div', null,
         h('div', { className:'card', style:{ marginBottom:16 } },
           h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Clasificación y estado'),
-          h(Inp, { label:'Estado', value:p.status, onChange:v=>set('status',v), options:STATUSES.map(s=>s.id) }),
+          h('div',null,'Estado: '+statusLabelV2(p.status)+(isE?' · Cámbialo desde General o el listado.':'')),
           h(Inp, { label:'Tipo de procedimiento', value:p.tipoProcedimiento, onChange:v=>set('tipoProcedimiento',v), options:TIPOS_PROCEDIMIENTO }),
           h(Inp, { label:'Tipo de producto', value:p.productType, onChange:v=>set('productType',v), options:[...TIPOS_PRODUCTO,...(config?.customProductTypes||[])] }),
-          h('div', null, h('label', { style:{ display:'block', fontSize:12, color:'var(--t2)', marginBottom:4 } }, 'Monto estimado ($)'), h(NumInput, { value:p.montoEstimado, onChange:v=>set('montoEstimado',v) })),
+          h('div', null, h('label', { style:{ display:'block', fontSize:12, color:'var(--t2)', marginBottom:4 } }, 'Monto estimado ($)'), h(NumInput, { value:p.montoEstimado, onChange:v=>set('montoEstimado',v) }),fieldError('montoEstimado')),
           h('div', { style:{ marginTop:14 } },
             h('label', { style:{ display:'block', fontSize:12, color:'var(--t2)', marginBottom:4 } }, 'Probabilidad: ',p.probability,'%'),
             h('input', { type:'range', min:0, max:100, step:5, value:p.probability, onChange:e=>set('probability',Number(e.target.value)), style:{ width:'100%', accentColor:'var(--blue)' } }),
@@ -569,11 +559,11 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
         h('div', { className:'card' },
           h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:14 } }, 'Fechas clave'),
           h('div', { className:'mob-2col', style:{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 } },
-            h(Inp, { label:'Publicación', value:p.fechaPublicacion, onChange:v=>set('fechaPublicacion',v), type:'date' }),
-            h(Inp, { label:'Aclaraciones', value:p.fechaAclaraciones, onChange:v=>set('fechaAclaraciones',v), type:'date' }),
-            h(Inp, { label:'Presentación', value:p.fechaPropuesta, onChange:v=>set('fechaPropuesta',v), type:'date' }),
-            h(Inp, { label:'Fallo', value:p.fechaFallo, onChange:v=>set('fechaFallo',v), type:'date' }),
-            h(Inp, { label:'Firma contrato', value:p.fechaContrato, onChange:v=>set('fechaContrato',v), type:'date' }),
+            h(Inp, { label:'Publicación', value:p.fechaPublicacion, onChange:v=>set('fechaPublicacion',v), type:'date' }),fieldError('fechaPublicacion'),
+            h(Inp, { label:'Aclaraciones', value:p.fechaAclaraciones, onChange:v=>set('fechaAclaraciones',v), type:'date' }),fieldError('fechaAclaraciones'),
+            h(Inp, { label:'Presentación', value:p.fechaPropuesta, onChange:v=>set('fechaPropuesta',v), type:'date' }),fieldError('fechaPropuesta'),
+            h(Inp, { label:'Fallo', value:p.fechaFallo, onChange:v=>set('fechaFallo',v), type:'date' }),fieldError('fechaFallo'),
+            h(Inp, { label:'Firma contrato', value:p.fechaContrato, onChange:v=>set('fechaContrato',v), type:'date' }),fieldError('fechaContrato'),
           ),
         ),
       ),
@@ -1022,6 +1012,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       : h('div', { style:{ display:'flex', gap:0, marginBottom:20, borderBottom:'1px solid var(--b1)', overflowX:'auto', flexWrap:'nowrap', WebkitOverflowScrolling:'touch', scrollbarWidth:'none', msOverflowStyle:'none' } },
           PROJ_TABS.filter(t=>canProjectTab(t.id, user)).map(t=>h('button',{key:t.id,className:'tab'+(tab===t.id?' active':''),onClick:()=>setTab(t.id),style:{flexShrink:0,whiteSpace:'nowrap'}},t.l))
         ),
+    (!navigation2027||projectSection2027==='general')&&h('div',{className:'card',style:{marginBottom:12}},h('strong',null,'Estado del proyecto'),h(ProjectStatusControlV2,{key:project.id+':'+project.status,project,user,onChange:updProject})),
     navigation2027 && projectSection2027==='general' && h(ProjectMain2027,{
       project,vehicles:pVehicles,inboxItems:inboxProyecto2027,onSection:selectProjectSection2027,user
     }),
@@ -1079,7 +1070,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
               h('span', { style:{ margin:'0 6px', color:'var(--t3)' } }, '→'),
               h('span', { style:{ fontWeight:600, color:stA?.color||'var(--t1)' } }, stA?.label||hh.a),
             ),
-            h('div', { style:{ color:'var(--t3)', fontSize:11 } }, hh.por+' · '+hh.fecha),
+            h('div', { style:{ color:'var(--t3)', fontSize:11 } }, hh.por+' · '+hh.fecha+(hh.motivo?' · '+hh.motivo:'')),
           );
         }),
       ),

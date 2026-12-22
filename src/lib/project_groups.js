@@ -2,7 +2,7 @@
 export const PROJECT_GROUPS = Object.freeze({
   proyecciones: Object.freeze(['prospecto','analisis','preparacion','aclaraciones','presentada','evaluacion']),
   nuestros: Object.freeze(['ganada','contrato','entrega','facturado','cobrado']),
-  cerradas: Object.freeze(['perdida','cancelada']),
+  cerradas: Object.freeze(['cerrado','perdida','cancelada']),
 });
 
 export function projectInGroup(project, group) {
