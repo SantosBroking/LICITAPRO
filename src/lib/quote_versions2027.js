@@ -1,3 +1,4 @@
+import {explicitProjectionDefaultsV2} from './quote_profit_v2.js';
 // LP-2027-DEV-003B — adaptador de versiones congeladas, solo demo.
 import { RUNTIME } from './runtime.js';
 import { getPermissions } from './permissions.js';
@@ -51,7 +52,7 @@ export function createQuoteVersions2027({
     },
     freeze(user,args={}){
       const denied=guard(user); if(denied) return Promise.resolve({...denied,data:null});
-      const draftCot=deepClone2027(args.cot||{});
+      const draftCot=explicitProjectionDefaultsV2(deepClone2027(args.cot||{}));
       if(!draftCot.quoteUid) draftCot.quoteUid=uuidFactory();
       const quoteUid=draftCot.quoteUid;
       return runLocked(quoteUid,async()=>{

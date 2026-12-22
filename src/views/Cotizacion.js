@@ -1,3 +1,4 @@
+import {buildQuoteProfitV2,changeProjectionRatioV2,PROFIT_LABELS_V2} from '../lib/quote_profit_v2.js';
 // Cotizacion.js — Tab de cotización (5 sub-tabs, sin htm)
 import { h, useState, useEffect, useMemo, useCallback } from '../lib/core.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js';
@@ -55,6 +56,7 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
   const cot = useMemo(()=>{
     const c=project.cotizacion||{};
     return {
+      ...c,
       version:c.version||'V1', folio:c.folio||'', municipio:c.municipio||'', fechaCotizacion:c.fechaCotizacion||TODAY(), vigenciaDias:c.vigenciaDias||20,
       condicionesComerciales:c.condicionesComerciales||'', agenciaProveedor:c.agenciaProveedor||'',
       vendedor:c.vendedor||'', vendedorCorreo:c.vendedorCorreo||'',
@@ -72,6 +74,7 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
   },[project.cotizacion]);
 
   const calc = useMemo(()=>calcCotizacion(cot),[cot]);
+  const profitV2=useMemo(()=>buildQuoteProfitV2(cot,calc),[cot,calc]);
 
   const updCot = newCot => {
     const calcN=calcCotizacion(newCot);
@@ -235,10 +238,10 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
 
   const kpis = [
     { label:'Venta c/IVA', val:fmt(calc.ventaTotal), color:'var(--blue)' },
-    { label:'Utilidad bruta', val:fmt(calc.utilBruta), color:calc.utilBruta>0?'var(--green)':'var(--red)' },
-    { label:'Utilidad NETA', val:fmt(calc.utilNeta), color:calc.utilNeta>0?'var(--green)':'var(--red)' },
-    { label:'Margen bruto', val:pctS(calc.margen), color:calc.margen>=.2?'var(--green)':calc.margen>=.1?'var(--amber)':'var(--red)' },
-    { label:'Margen neto', val:pctS(calc.margenNeto), color:calc.margenNeto>=.2?'var(--green)':calc.margenNeto>=.1?'var(--amber)':'var(--red)' },
+    { label:'Utilidad antes de IVA', val:fmt(calc.utilBruta), color:calc.utilBruta>0?'var(--green)':'var(--red)' },
+    { label:'Utilidad proyectada interna*', val:fmt(calc.utilNeta), color:calc.utilNeta>0?'var(--green)':'var(--red)' },
+    { label:'Margen sobre costo', val:pctS(calc.margen), color:calc.margen>=.2?'var(--green)':calc.margen>=.1?'var(--amber)':'var(--red)' },
+    { label:'Margen proyectado sobre costo', val:pctS(calc.margenNeto), color:calc.margenNeto>=.2?'var(--green)':calc.margenNeto>=.1?'var(--amber)':'var(--red)' },
   ];
 
   const activeParts = cot.partidas.filter(p=>p.activo&&p.cantidad>0);
@@ -296,6 +299,8 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
   const moneyFromCents = cents => fmt((Number(cents)||0)/100);
 
   return h('div', null,
+    project.folioProyecto&&h('div',{style:{fontSize:12,marginBottom:8}},'Folio del proyecto: '+project.folioProyecto+' · Folio de cotización: '+(cot.folio||'Sin folio')),
+    h('div',{style:{fontSize:11,color:'var(--t2)',marginBottom:6}},'* Utilidad proyectada interna — supuesto interno, no es tratamiento fiscal.'),
     // KPIs
     h('div', { className:'kpi-strip', style:{ display:'grid', gridTemplateColumns:'repeat(5,1fr)', gap:8, marginBottom:14 } },
       kpis.map(k=>h('div', { key:k.label, className:'metric' },
@@ -926,252 +931,30 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
         ),
       ),
 
-      // ── Pre-cálculo por partida (evita re-calcular en cada celda) ──
-      (() => {
-        const pdata = activeParts.map(p => {
-          const pi = parseInt(p.id.replace('P',''))-1, qty = p.cantidad||0;
-          const vehCIVA = (p.costoMSMS||0)*qty;
-          const vehSIVA = vehCIVA/(1+IVA);
-          const eqCIVA  = cot.equipo.filter(e=>e.usar).reduce((s,e)=>{ const c=(e.cnts&&e.cnts[pi])||0; return s+(e.costoConIVA||0)*c; },0)*qty;
-          const eqSIVA  = cot.equipo.filter(e=>e.usar).reduce((s,e)=>{ const c=(e.cnts&&e.cnts[pi])||0; return s+(e.llevaIVA?(e.costoConIVA||0)/(1+IVA):(e.costoConIVA||0))*c; },0)*qty;
-          const costoUnitSIVA = qty>0 ? vehSIVA/qty + eqSIVA/qty : 0;
-          let pvUnitSIVA = 0;
-          if(p.modoPrecio==='Techo presupuestal') pvUnitSIVA=(p.techo||0)>0?(p.techo||0)/(1+IVA)/qty:costoUnitSIVA;
-          else if(p.modoPrecio==='Utilidad deseada $') pvUnitSIVA=costoUnitSIVA+(p.utilidadDeseada||0);
-          else pvUnitSIVA=costoUnitSIVA*(1+(p.utilidadPct||0));
-          const ventaSIVA = pvUnitSIVA*qty;
-          const ventaCIVA = ventaSIVA*(1+IVA);
-          const utilCoches = ventaSIVA - (vehSIVA+eqSIVA);
-          // costos del trato proporcionales a la venta de esta partida
-          const prop = calc.ventaTotal>0 ? ventaCIVA/calc.ventaTotal : 1/activeParts.length;
-          const ivaPartida = calc.ivaAUtilidad * prop;
-          return { p, qty, vehCIVA, eqCIVA, ventaCIVA, ventaSIVA, utilCoches, prop, ivaPartida };
-        });
-        const costoTrato = (item) => {
-          const val=Number(item.valor||0);
-          if(item.base==='% sobre venta c/IVA') return calc.ventaTotal*val/100;
-          if(item.base==='% sobre venta s/IVA') return calc.ventaSIVA*val/100;
-          if(item.base==='Monto fijo por unidad') return val*calc.unidades;
-          return val;
-        };
-        const costoTratoPart = (item, pd) => {
-          const val=Number(item.valor||0);
-          if(item.base==='% sobre venta c/IVA') return pd.ventaCIVA*val/100;
-          if(item.base==='% sobre venta s/IVA') return pd.ventaSIVA*val/100;
-          if(item.base==='Monto fijo por unidad') return val*(pd.qty||0);
-          return costoTrato(item)*pd.prop;
-        };
-        const retActivos  = cot.retornos.filter(r=>r.activo);
-        const fianzActivas= cot.fianzas.filter(f=>f.activo);
-        const col  = (c,bold,right) => ({ padding: right?'9px 20px':'9px 12px', textAlign:'right', color:c, fontWeight:bold?600:400 });
-        const colH = (c,sz) => ({ padding:'10px 20px', fontWeight:600, fontSize:sz||12, color:c });
-
-        return h('div', { className:'card', style:{ marginBottom:12, overflow:'hidden', padding:0 } },
-          h('div', { style:{ padding:'12px 20px', borderBottom:'.5px solid var(--b1)' } },
-            h('span', { style:{ fontSize:13, fontWeight:500 } }, 'Corrida financiera'),
-          ),
-          // Fase 3I-2f -- la Corrida financiera es una tabla de
-          // CONCEPTO + columnas por partida de vehículo: su valor está
-          // justamente en comparar columnas lado a lado, así que
-          // convertirla a tarjetas destruiría su propósito. Se conserva
-          // como tabla con scroll horizontal CONTROLADO (única excepción
-          // permitida), no como escritorio comprimido. Es admin-only
-          // (pestaña Finanzas) y de lectura, no de captura.
-          h('div', { className:'tbl-scroll', style:{ overflowX:'auto' } },
-            h('table', { style:{ fontSize:12, width:'100%', borderCollapse:'collapse' } },
-              h('thead', null,
-                h('tr', { style:{ borderBottom:'.5px solid var(--b1)' } },
-                  h('th', { style:{ padding:'8px 20px', textAlign:'left', fontSize:11, fontWeight:500, color:'var(--t2)', letterSpacing:'.4px' } }, 'CONCEPTO'),
-                  ...pdata.map(({p})=>h('th', { key:p.id, style:{ padding:'8px 12px', textAlign:'right', fontSize:11, fontWeight:500, color:'var(--blue)', letterSpacing:'.4px' } }, p.id,' ',[p.marca,p.modelo].filter(Boolean).join(' ').slice(0,16),' ×',p.cantidad||0)),
-                  h('th', { style:{ padding:'8px 20px', textAlign:'right', fontSize:11, fontWeight:500, color:'var(--t2)', letterSpacing:'.4px' } }, 'TOTAL'),
-                )
-              ),
-              h('tbody', null,
-                // VENTA
-                h('tr', { style:{ background:'var(--bg2)' } },
-                  h('td', { colSpan:pdata.length+2, style:{ padding:'6px 20px', fontSize:10, fontWeight:600, color:'var(--t2)', letterSpacing:'.4px' } }, 'VENTA'),
-                ),
-                h('tr', { style:{ borderBottom:'.5px solid var(--b1)' } },
-                  h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, 'Venta total c/IVA'),
-                  ...pdata.map(({p,ventaCIVA})=>h('td', { key:p.id, style:col('var(--blue)',true,false) }, fmt(ventaCIVA))),
-                  h('td', { style:col('var(--blue)',true,true) }, fmt(calc.ventaTotal)),
-                ),
-                // COSTOS
-                h('tr', { style:{ background:'var(--bg2)' } },
-                  h('td', { colSpan:pdata.length+2, style:{ padding:'6px 20px', fontSize:10, fontWeight:600, color:'var(--t2)', letterSpacing:'.4px' } }, 'COSTOS'),
-                ),
-                h('tr', null,
-                  h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, 'Vehículos c/IVA'),
-                  ...pdata.map(({p,vehCIVA})=>h('td', { key:p.id, style:col('var(--t2)',false,false) }, fmt(vehCIVA))),
-                  h('td', { style:col('var(--t2)',false,true) }, fmt(calc.costoVehCIVA)),
-                ),
-                h('tr', { style:{ borderBottom:'.5px solid var(--b1)' } },
-                  h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, 'Equipo c/IVA'),
-                  ...pdata.map(({p,eqCIVA})=>h('td', { key:p.id, style:col('var(--t2)',false,false) }, fmt(eqCIVA))),
-                  h('td', { style:col('var(--t2)',false,true) }, fmt(calc.costoEqCIVA)),
-                ),
-                // Utilidad de los coches
-                h('tr', { style:{ borderBottom:'.5px solid var(--b1)', background:'var(--green-bg,#f0fdf4)' } },
-                  h('td', { style:colH('var(--t1)') }, 'Utilidad de los coches'),
-                  ...pdata.map(({p,utilCoches})=>h('td', { key:p.id, style:col(utilCoches>=0?'var(--green)':'var(--red)',true,false) }, fmt(utilCoches))),
-                  h('td', { style:col(calc.utilBruta>=0?'var(--green)':'var(--red)',true,true) }, fmt(calc.utilBruta)),
-                ),
-                // COSTOS DEL TRATO
-                h('tr', { style:{ background:'var(--bg2)' } },
-                  h('td', { colSpan:pdata.length+2, style:{ padding:'6px 20px', fontSize:10, fontWeight:600, color:'var(--t2)', letterSpacing:'.4px' } }, 'COSTOS DEL TRATO'),
-                ),
-                ...retActivos.map(r=>{
-                  const tot=costoTrato(r);
-                  return h('tr', { key:r.id, style:{ borderBottom:'.5px solid var(--b3)' } },
-                    h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, r.nombre, r.base.startsWith('%')?' ('+Number(r.valor||0)+'%)':''),
-                    ...pdata.map(pd=>h('td', { key:pd.p.id, style:col('var(--red)',false,false) }, '−'+fmt(costoTratoPart(r,pd)))),
-                    h('td', { style:col('var(--red)',false,true) }, '−'+fmt(tot)),
-                  );
-                }),
-                ...fianzActivas.map(f=>{
-                  const tot=costoTrato(f);
-                  return h('tr', { key:f.id, style:{ borderBottom:'.5px solid var(--b3)' } },
-                    h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, f.nombre, f.base.startsWith('%')?' ('+Number(f.valor||0)+'%)':''),
-                    ...pdata.map(pd=>h('td', { key:pd.p.id, style:col('var(--red)',false,false) }, '−'+fmt(costoTratoPart(f,pd)))),
-                    h('td', { style:col('var(--red)',false,true) }, '−'+fmt(tot)),
-                  );
-                }),
-                cot.ivaSelectivo !== false && h('tr', { style:{ borderBottom:'.5px solid var(--b1)' } },
-                  h('td', { style:{ padding:'9px 20px', color:'var(--t2)' } }, 'IVA a utilidad ('+Math.round((cot.pctIvaUtil||.5)*100)+'%)'),
-                  ...pdata.map(pd=>h('td', { key:pd.p.id, style:col('var(--green)',false,false) }, '+'+fmt(pd.ivaPartida))),
-                  h('td', { style:col('var(--green)',false,true) }, '+'+fmt(calc.ivaAUtilidad)),
-                ),
-                // Utilidad neta
-                h('tr', { style:{ background:'var(--blue-bg,#eff6ff)' } },
-                  h('td', { style:colH('var(--t1)',14) }, 'Utilidad neta'),
-                  ...pdata.map(pd=>{
-                    const utilNeta=pd.utilCoches
-                      - retActivos.reduce((s,r)=>s+costoTratoPart(r,pd),0)
-                      - fianzActivas.reduce((s,f)=>s+costoTratoPart(f,pd),0)
-                      + pd.ivaPartida;
-                    return h('td', { key:pd.p.id, style:col(utilNeta>=0?'var(--blue)':'var(--red)',true,false) }, fmt(utilNeta));
-                  }),
-                  h('td', { style:col(calc.utilNeta>=0?'var(--blue)':'var(--red)',true,true) }, fmt(calc.utilNeta)),
-                ),
-                h('tr', { style:{ borderTop:'.5px solid var(--b1)' } },
-                  h('td', { style:{ padding:'8px 20px', fontSize:12, color:'var(--t2)' } }, 'Margen neto s/costo'),
-                  ...pdata.map(pd=>h('td', { key:pd.p.id, style:{ padding:'8px 12px', textAlign:'right' } })),
-                  h('td', { style:{ padding:'8px 20px', textAlign:'right', fontSize:12, fontWeight:500, color:calc.margenNeto>=.2?'var(--green)':calc.margenNeto>=.1?'var(--amber)':'var(--red)' } }, pctS(calc.margenNeto)),
-                ),
-              ),
-            ),
-          ),
-        );
-      })(),
-      // ── Desglose de IVA + % al SAT ──────────────────────────
-      (() => { const ivaSel = cot.ivaSelectivo !== false; return h('div', { className:'card', style:{ marginBottom:12 } },
-        h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 } },
-          h('div', { style:{ fontSize:13, fontWeight:500 } }, 'Desglose de IVA'),
-          h('label', { style:{ display:'flex', alignItems:'center', gap:8, cursor:'pointer', fontSize:12, color:'var(--t2)' } },
-            h('input', { type:'checkbox', checked:ivaSel, onChange:e=>updCot({...cot, ivaSelectivo:e.target.checked}), style:{ width:18, height:18, cursor:'pointer' } }),
-            h('span', null, 'IVA selectivo'),
-          ),
+      h('div',{className:'card',style:{marginBottom:12}},
+        h('strong',null,PROFIT_LABELS_V2.projected),
+        h('div',{style:{fontSize:12,color:'var(--t2)',margin:'8px 0'}},'Utilidad antes de IVA + supuesto interno del excedente de IVA. No constituye utilidad contable ni una determinación de impuesto.'),
+        h('div',{style:{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center'}},
+          h('label',null,'Supuesto interno (%) ',h(NumInput,{value:profitV2.ratio*100,onChange:v=>{try{updCot(changeProjectionRatioV2(cot,v));}catch(e){alert(e.message);}},style:{maxWidth:100}})),
+          h('div',null,'Base del supuesto: '+fmt(profitV2.fiscal.legacyProjectionVatBase)),
+          h('div',null,'Importe del supuesto: '+fmt(profitV2.totals.assumption))
         ),
-        !ivaSel && h('div', { style:{ fontSize:11, color:'var(--t3)', marginBottom:10, padding:'8px 10px', background:'var(--bg2)', borderRadius:8 } }, 'IVA natural (16%): todo el IVA sobrante se paga al SAT.'),
-        [['IVA cobrado al cliente',fmt(calc.ivaVenta),'var(--t1)',false,true],
-         ['− IVA acreditable (costos)',fmt(calc.ivaAcreditable),'var(--t2)',false,true],
-         ['IVA sobrante',fmt(calc.ivaSobrante),'var(--t1)',true,true],
-         ['IVA pagado al SAT',fmt(calc.ivaAlSAT),'var(--t2)',false,true],
-         ['IVA a utilidad',fmt(calc.ivaAUtilidad),'var(--green)',false,ivaSel]].filter(([,,,,show])=>show).map(([l,v,c,bold])=>
-          h('div', { key:l, style:{ display:'flex', justifyContent:'space-between', fontSize:12, fontWeight:bold?600:400, padding:'7px 0', borderBottom:'.5px solid var(--b3)' } },
-            h('span', { style:{ color:'var(--t2)' } }, l), h('span', { style:{ color:c, fontWeight:bold?600:500 } }, v),
+        h('div',{style:{overflowX:'auto',marginTop:12}},
+          h('table',{style:{fontSize:12,width:'100%',borderCollapse:'collapse'}},
+            h('thead',null,h('tr',null,['Concepto','Unidades','Venta sin IVA','Costo directo sin IVA','Costos comunes sin IVA','Utilidad antes de IVA','Supuesto interno','Proyección interna total','Proyección por unidad'].map(x=>h('th',{key:x,style:{textAlign:'left',padding:8}},x)))),
+            h('tbody',null,profitV2.rows.map(r=>h('tr',{key:r.id},h('td',{style:{padding:8}},r.label),h('td',null,r.qty||'—'),...[r.saleBeforeVat,r.directCost,r.commonCost,r.profitBeforeVat,r.assumption,r.projectedProfit,r.projectedPerUnit].map((v,i)=>h('td',{key:i,style:{padding:8,textAlign:'right'}},v===null?'—':fmt(v))))),
+            h('tfoot',null,h('tr',{style:{fontWeight:700}},h('td',{style:{padding:8}},'TOTAL'),h('td',null,'—'),h('td',null,fmt(profitV2.totals.saleBeforeVat)),h('td',{colSpan:2},fmt(profitV2.totals.costBeforeVat)),h('td',null,fmt(profitV2.totals.profitBeforeVat)),h('td',null,fmt(profitV2.totals.assumption)),h('td',null,fmt(profitV2.totals.projectedProfit)),h('td',null,'—')))
           )
         ),
-        ivaSel && h('div', { style:{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8, marginTop:12 } },
-          h('div', null, h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, '% al SAT'), h(NumInput, { value:Math.round((cot.pctIvaSat||.5)*100), onChange:v=>updCot({...cot,pctIvaSat:v/100,pctIvaUtil:1-v/100}), style:{ fontSize:12 } })),
-          h('div', null, h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, '% a utilidad'), h(NumInput, { value:Math.round((cot.pctIvaUtil||.5)*100), onChange:v=>updCot({...cot,pctIvaUtil:v/100,pctIvaSat:1-v/100}), style:{ fontSize:12 } })),
-        ),
-      ); })(),
-      h(NavButtons),
-    ),
-
-    // ══ 5. FINANZAS (Unitario) -- mismo id que Corrida financiera arriba,
-    // se renderiza justo después, dentro de la misma sub-pestaña ══
-    tab==='finanzas' && h('div', { style:{ marginTop:24, paddingTop:20, borderTop:'1px solid var(--b1)' } },
-      h('div', { style:{ fontSize:13, fontWeight:600, marginBottom:14, color:'var(--t2)', textTransform:'uppercase', letterSpacing:'.4px' } }, 'Detalle unitario por partida'),
-      activeParts.length===0
-        ? h('div', { style:{ padding:20, color:'var(--t2)', fontSize:13 } }, 'No hay partidas activas con vehículos.')
-        : activeParts.map(p => {
-            const pi = parseInt(p.id.replace('P',''))-1, qty = p.cantidad||1;
-            const vehUnit  = (p.costoMSMS||0);
-            const eqUnit   = cot.equipo.filter(e=>e.usar).reduce((s,e)=>{ const c=(e.cnts&&e.cnts[pi])||0; return s+(e.costoConIVA||0)*c; },0);
-            const costoUnit= vehUnit + eqUnit;
-            // Costos del trato por unidad
-            const ventaTotalCIVA = (() => {
-              const eqSIVA = cot.equipo.filter(e=>e.usar).reduce((s,e)=>{ const c=(e.cnts&&e.cnts[pi])||0; return s+(e.llevaIVA?(e.costoConIVA||0)/(1+IVA):(e.costoConIVA||0))*c; },0)*qty;
-              const vehSIVA = vehUnit*qty/(1+IVA), costoUSIVA = vehSIVA/qty+eqSIVA/qty;
-              let pvUSIVA=0;
-              if(p.modoPrecio==='Techo presupuestal') pvUSIVA=(p.techo||0)>0?(p.techo||0)/(1+IVA)/qty:costoUSIVA;
-              else if(p.modoPrecio==='Utilidad deseada $') pvUSIVA=costoUSIVA+(p.utilidadDeseada||0);
-              else pvUSIVA=costoUSIVA*(1+(p.utilidadPct||0));
-              return pvUSIVA*qty*(1+IVA);
-            })();
-            const prop = calc.ventaTotal>0 ? ventaTotalCIVA/calc.ventaTotal : 1/activeParts.length;
-            const costoTratoPU = (item) => {
-              const val=Number(item.valor||0);
-              let tot=0;
-              if(item.base==='% sobre venta c/IVA') tot=ventaTotalCIVA*val/100;
-              else if(item.base==='% sobre venta s/IVA') tot=ventaTotalCIVA/1.16*val/100;
-              else if(item.base==='Monto fijo por unidad') tot=val*qty;
-              else tot=calc.ventaTotal>0?calc.ventaTotal*(item.base==='% sobre venta c/IVA'?val/100:0)*prop:val*prop;
-              return tot/qty;
-            };
-            const retActivos   = cot.retornos.filter(r=>r.activo);
-            const fianzActivas = cot.fianzas.filter(f=>f.activo);
-            const totalTratoUnit = [...retActivos,...fianzActivas].reduce((s,x)=>s+costoTratoPU(x),0);
-            const ivaUnit = (calc.ivaAUtilidad*prop)/qty;
-            // Precio de venta unitario
-            const eqSIVA = cot.equipo.filter(e=>e.usar).reduce((s,e)=>{ const c=(e.cnts&&e.cnts[pi])||0; return s+(e.llevaIVA?(e.costoConIVA||0)/(1+IVA):(e.costoConIVA||0))*c; },0);
-            const vehSIVA = vehUnit/(1+IVA), costoUSIVA2 = vehSIVA+eqSIVA;
-            let pvUSIVA2=0;
-            if(p.modoPrecio==='Techo presupuestal') pvUSIVA2=(p.techo||0)>0?(p.techo||0)/(1+IVA)/qty:costoUSIVA2;
-            else if(p.modoPrecio==='Utilidad deseada $') pvUSIVA2=costoUSIVA2+(p.utilidadDeseada||0);
-            else pvUSIVA2=costoUSIVA2*(1+(p.utilidadPct||0));
-            const precioVentaUnit = pvUSIVA2*(1+IVA);
-            const utilUnit = precioVentaUnit - costoUnit - totalTratoUnit + ivaUnit;
-            const color = v => v>=0?'var(--green)':'var(--red)';
-            const row = (label, val, c, bold, negativo) => h('div', { key:label,
-              style:{ display:'flex', justifyContent:'space-between', padding: bold?'11px 0':'8px 0',
-                borderBottom:'.5px solid var(--b3)', fontWeight:bold?600:400,
-                background: bold?'var(--bg2)':'transparent', borderRadius: bold?'var(--r)':'0',
-                paddingLeft: bold?8:0, paddingRight: bold?8:0, marginTop: bold?4:0 }},
-              h('span', { style:{ color: bold?'var(--t1)':'var(--t2)', fontSize: bold?13:12 } }, label),
-              h('span', { style:{ color: c||'var(--t1)', fontSize: bold?14:12, fontVariantNumeric:'tabular-nums' } },
-                negativo ? '−'+fmt(Math.abs(val)) : fmt(val)
-              ),
-            );
-            return h('div', { key:p.id, className:'card', style:{ marginBottom:12 } },
-              h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'baseline', marginBottom:12 } },
-                h('div', { style:{ fontSize:13, fontWeight:600 } }, p.id,' · ',[p.marca,p.modelo,p.version].filter(Boolean).join(' ')||'Vehículo sin definir'),
-                h('div', { style:{ fontSize:12, color:'var(--t2)' } }, qty,' unidad(es)'),
-              ),
-              row('Precio de venta unitario c/IVA', precioVentaUnit, 'var(--blue)', false, false),
-              h('div', { style:{ height:8 } }),
-              row('− Costo vehículo c/IVA', vehUnit, 'var(--t2)', false, true),
-              row('− Equipo c/IVA', eqUnit, 'var(--t2)', false, true),
-              ...retActivos.map(r => row('− '+r.nombre+(r.base.startsWith('%')?' ('+r.valor+'%)':''), costoTratoPU(r), 'var(--red)', false, true)),
-              ...fianzActivas.map(f => row('− '+f.nombre+(f.base.startsWith('%')?' ('+f.valor+'%)':''), costoTratoPU(f), 'var(--red)', false, true)),
-              cot.ivaSelectivo !== false && row('+ IVA a utilidad ('+Math.round((cot.pctIvaUtil||.5)*100)+'%)', ivaUnit, 'var(--green)', false, false),
-              h('div', { style:{ height:4 } }),
-              row('Utilidad neta por unidad', utilUnit, color(utilUnit), true, false),
-              h('div', { style:{ display:'flex', gap:20, marginTop:12, paddingTop:10, borderTop:'.5px solid var(--b2)' } },
-                h('div', null,
-                  h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, 'Margen neto s/costo'),
-                  h('div', { style:{ fontSize:13, fontWeight:500, color:utilUnit/(costoUnit||1)>=.1?'var(--green)':'var(--amber)' } },
-                    costoUnit>0 ? pctS(utilUnit/costoUnit) : '—'),
-                ),
-                h('div', null,
-                  h('div', { style:{ fontSize:10, color:'var(--t2)', marginBottom:2 } }, 'Costo total por unidad'),
-                  h('div', { style:{ fontSize:13, fontWeight:500 } }, fmt(costoUnit+totalTratoUnit)),
-                ),
-              ),
-            );
-          }),
+        h('p',{style:{fontSize:11,color:'var(--t2)'}},'Costos comunes prorrateados por venta; montos fijos por unidad, por cantidad. Los subtotales reconcilian con el motor financiero. Puede haber redondeo visual por unidad.'),
+        h('p',null,'Margen sobre costo sin IVA: '+(profitV2.totals.marginOnCost===null?'—':pctS(profitV2.totals.marginOnCost))+' · Margen proyectado sobre costo sin IVA: '+(profitV2.totals.projectedMarginOnCost===null?'—':pctS(profitV2.totals.projectedMarginOnCost)))
+      ),
+      h('div',{className:'card',style:{marginBottom:12}},
+        h('strong',null,PROFIT_LABELS_V2.fiscal),
+        [['Utilidad antes de IVA',profitV2.fiscal.profitBeforeVat],['IVA trasladado',profitV2.fiscal.vatTransferred],['IVA potencialmente acreditable según costos',profitV2.fiscal.vatPotentialCredit],['Diferencia de IVA (sin sumarla a utilidad)',profitV2.fiscal.vatDifference]].map(([l,v])=>h('div',{key:l,style:{display:'flex',justifyContent:'space-between',padding:'8px 0',borderBottom:'.5px solid var(--b3)'}},h('span',null,l),h('strong',null,fmt(v)))),
+        h('p',{style:{fontSize:11,color:'var(--t2)'}},'Estimación informativa. El IVA acreditable efectivo requiere validar CFDI, pago y tratamiento fiscal.'),
+        profitV2.fiscal.serviceVat!==0&&h('p',{style:{fontSize:11,color:'var(--amber)'}},'El motor heredado no incluye el IVA de servicios en la base de proyección interna. La vista informativa sí lo muestra; requiere conciliación fiscal.')
+      ),
       h(NavButtons),
     ),
 
@@ -1180,7 +963,7 @@ export default function CotizacionTab({ project, onUpdate, activeTab, setActiveT
       h('div', { className:'card' },
         h('div', { style:{ fontSize:14, fontWeight:500, marginBottom:4 } }, 'Agente cotizador · Claude'),
         h('div', { style:{ fontSize:12, color:'var(--t2)', marginBottom:12 } },
-          project.name,' · ',calc.unidades,' vehículos · ',fmt(calc.ventaTotal),' · margen bruto ',pctS(calc.margen),' · NETA ',fmt(calc.utilNeta),
+          project.name,' · ',calc.unidades,' vehículos · ',fmt(calc.ventaTotal),' · margen sobre costo ',pctS(calc.margen),' · proyección interna ',fmt(calc.utilNeta),
           cot.equipo.filter(e=>e.usar&&(e.est==='Estimado'||e.est==='Pendiente MSM')).length>0 && h('span', { style:{ color:'var(--amber)' } }, ' · ⚠ ',cot.equipo.filter(e=>e.usar&&(e.est==='Estimado'||e.est==='Pendiente MSM')).length,' costos sin confirmar'),
         ),
         h('div', { style:{ display:'flex', gap:8, marginBottom:10 } },

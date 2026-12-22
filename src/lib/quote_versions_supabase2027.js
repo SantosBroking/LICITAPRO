@@ -1,3 +1,4 @@
+import {explicitProjectionDefaultsV2} from './quote_profit_v2.js';
 // LP-2027-DEV-003D — versiones productivas sobre quote_version; inactivas por bandera.
 import { getPermissions } from './permissions.js';
 import { deepClone2027 } from './integrity2027.js';
@@ -38,7 +39,7 @@ export function createQuoteVersionsSupabase2027({client,enabled=LP2027_COMMERCIA
     },
     async freeze(user,args={}){
       const d=no(user,enabled);if(d)return {...d,data:null};
-      const draftCot=deepClone2027(args.cot||{});
+      const draftCot=explicitProjectionDefaultsV2(deepClone2027(args.cot||{}));
       if(!draftCot.quoteUid)draftCot.quoteUid=uuidFactory();
       const current=await client.from('quote').update({quote_uid:draftCot.quoteUid,draft:draftCot,updated_by:user.id||null})
         .eq('origin','lp2027').eq('id',args.quoteId).select('id,quote_uid').maybeSingle();
