@@ -66,24 +66,26 @@ export function getProjectEconomics2027(project={},deps={},user={}){
 
  const ocs=project.ordenesCompra||[];
  const ocTotals=purchaseOrderTotals2027(ocs);
+ const ocPending=ocTotals.pending.length>0;
+ const ocPendingReason='IVA y/o estado de OC por confirmar (V-01–V-03)';
  const B={
-  ordenes:ocTotals.orders.map(oc=>({id:oc.id||oc.folio||null,folio:oc.folio||null,baseIva:oc.baseIva,
+  ordenes:ocTotals.orders.map(oc=>({id:oc.id||oc.folio||null,folio:oc.folio||null,baseIva:oc.baseIva,state:oc.ocStateV2||null,committed:oc.committed,
     subtotal:oc.subtotal,iva:oc.iva,total:oc.total,
-    lines:(oc.lines||[]).map(p=>({concept:p.descripcion||p.concepto||p.vehiculo||p.id||'Partida',cantidad:p.cantidad,precioUnit:p.precioUnit,subtotal:p.subtotal,iva:p.iva,total:p.total,source:'ordenesCompra[].partidas'}))})),
-  total_comprometido:ocs.length?L(ocTotals.total,'ordenesCompra[].partidas',{reliability:'alta',granularity:'proyecto',note:'precioUnit sin IVA; desglose subtotal + IVA + total',breakdown:{subtotal:ocTotals.subtotal,iva:ocTotals.iva,total:ocTotals.total}}):unavailable('ordenesCompra','No hay órdenes de compra')
+    lines:(oc.lines||[]).map(p=>({concept:p.descripcion||p.concepto||p.vehiculo||p.id||'Partida',cantidad:p.cantidad,precioUnit:p.precioUnit,ivaBasis:p.ivaBasis,subtotal:p.subtotal,iva:p.iva,total:p.total,source:'ordenesCompra[].partidas'}))})),
+  total_comprometido:ocPending?unavailable('ordenesCompra',ocPendingReason):ocTotals.recognized.length?L(ocTotals.total,'ordenesCompra[].partidas',{reliability:'alta',granularity:'proyecto',note:'Solo OC Confirmadas y En expediente; subtotal + IVA = total',breakdown:{subtotal:ocTotals.subtotal,iva:ocTotals.iva,total:ocTotals.total}}):unavailable('ordenesCompra',ocs.length?'Sin OC confirmadas vigentes':'No hay órdenes de compra')
  };
 
  const provider=invoiceTotals(project,deps,'facturaAgencia'),customer=invoiceTotals(project,deps,'facturaGobierno');
  const indirect=ft.indirectCosts;
  const inventorySubtotal=ft.inventoryHistoricalCost?.subtotal||0;
  const inventoryIva=ft.inventoryHistoricalCost?.iva||0;
- const inventoryConflict=inventorySubtotal>0&&ocs.length>0&&finance.inventoryCostReconciled!==true;
+ const inventoryConflict=inventorySubtotal>0&&(ocTotals.recognized.length>0||ocPending)&&finance.inventoryCostReconciled!==true;
  const extraRealSubtotal=(ft.returns?.subtotal||0)+(ft.returnCashoutCost?.subtotal||0)+(ft.bonds?.subtotal||0)+(ft.intercompanyCost?.subtotal||0)+ft.financialCostReal;
  const extraRealIva=(ft.returns?.iva||0)+(ft.returnCashoutCost?.iva||0)+(ft.bonds?.iva||0)+(ft.intercompanyCost?.iva||0);
  const realCostSubtotal=ocTotals.subtotal+inventorySubtotal+(indirect?.subtotal||0)+extraRealSubtotal;
  const realCostBreakdown={subtotal:realCostSubtotal,iva:ocTotals.iva+inventoryIva+(indirect?.iva||0)+extraRealIva,total:ocTotals.total+(ft.inventoryHistoricalCost?.total||0)+(indirect?.total||0)+extraRealSubtotal+extraRealIva};
  const realIncomeSubtotal=ft.realIncomeSubtotal;
- const resultAvailable=!inventoryConflict&&(realIncomeSubtotal>0||realCostSubtotal>0);
+ const resultAvailable=!ocPending&&!inventoryConflict&&(realIncomeSubtotal>0||realCostSubtotal>0);
  const realProfitSubtotal=realIncomeSubtotal-realCostSubtotal;
  const realMargin=(resultAvailable&&realIncomeSubtotal>0)?realProfitSubtotal/realIncomeSubtotal:null;
  const financialClosed=finance.financialCloseConfirmed===true&&!!finance.financialCloseDate;
@@ -93,7 +95,7 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   ingreso_real:ft.realCollections&&ft.realCollections.subtotal>0
     ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',note:'Ingreso reconocido al cobro real',breakdown:ft.realCollections})
     : unavailable('project.finance2027.cashEvents','No hay cobro real con monto y fecha'),
-  costos_reales:inventoryConflict
+  costos_reales:ocPending?unavailable('ordenesCompra',ocPendingReason):inventoryConflict
     ? unavailable('OC + inventario','Requiere confirmar que el inventario histórico no está duplicado en las OC')
     : realCostSubtotal>0
       ? L(realCostBreakdown.total,'ordenesCompra + inventario histórico + project.finance2027',{reliability:'alta',granularity:'proyecto',note:'OC + inventario histórico + costos reales adicionales; no equivale a pagos realizados',breakdown:realCostBreakdown})
@@ -121,12 +123,12 @@ export function getProjectEconomics2027(project={},deps={},user={}){
     : unavailable('project.finance2027.intercompany','Sin ingreso intercompañía'),
   utilidad_real:resultAvailable
     ? L(realProfitSubtotal,'cobros reales + costos reconocidos',{reliability:financialClosed?'alta':'media',granularity:'proyecto',note:financialClosed?'Resultado reconocido al cierre financiero explícito':'PARCIAL — resultado reconocido a la fecha; no equivale a utilidad final'})
-    : unavailable('fuentes reales',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Sin ingreso/costo real suficiente'),
+    : unavailable('fuentes reales',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':ocPending?ocPendingReason:'Sin ingreso/costo real suficiente'),
   utilidad_final:financialClosed&&resultAvailable
     ? L(realProfitSubtotal,'cierre financiero + cobros reales + costos reconocidos',{reliability:'alta',granularity:'proyecto',asOf:finance.financialCloseDate,note:'Utilidad final habilitada por cierre financiero explícito'})
     : unavailable('cierre financiero','Requiere cierre financiero explícito y costos reconciliados'),
   margen_actualizado:realMargin===null
-    ? unavailable('resultado reconocido / ingreso reconocido',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':'Requiere ingreso reconocido')
+    ? unavailable('resultado reconocido / ingreso reconocido',inventoryConflict?'Requiere reconciliar inventario histórico contra OC':ocPending?ocPendingReason:'Requiere ingreso reconocido')
     : L(realMargin,'resultado reconocido / ingreso reconocido',{reliability:financialClosed?'alta':'media',granularity:'proyecto',note:financialClosed?'Margen reconocido al cierre':'PARCIAL — margen reconocido a la fecha'}),
   margen_final:financialClosed&&realMargin!==null
     ? L(realMargin,'utilidad final / ingreso reconocido',{reliability:'alta',granularity:'proyecto',asOf:finance.financialCloseDate,note:'Margen final al cierre financiero'})
@@ -139,11 +141,12 @@ export function getProjectEconomics2027(project={},deps={},user={}){
  const hasRealPayment=ft.realPayments&&ft.realPayments.subtotal>0;
  const captured=v=>v!==null&&v!==undefined&&v!=='';
  const hasPaymentData=finance.cashEvents.some(e=>e.type==='pago'&&(captured(e.estimatedSubtotal)||captured(e.realSubtotal)));
- const obligationKeys=new Set(ocs.flatMap(oc=>[oc?.id,oc?.folio].filter(Boolean).map(String)));
+ const obligationKeys=new Set(ocTotals.recognized.flatMap(oc=>[oc?.id,oc?.folio].filter(Boolean).map(String)));
  const realPaymentRows=finance.cashEvents.filter(e=>e.type==='pago'&&e.realDate&&captured(e.realSubtotal)&&Number(e.realSubtotal)>0);
  const unlinkedRealPayments=realPaymentRows.filter(e=>!e.obligationRef||!obligationKeys.has(String(e.obligationRef)));
  const linkedRealPaymentsSubtotal=realPaymentRows.filter(e=>e.obligationRef&&obligationKeys.has(String(e.obligationRef))).reduce((sum,e)=>sum+Math.max(0,Number(e.realSubtotal)||0),0);
- const payableSubtotal=ocs.length&&unlinkedRealPayments.length===0?Math.max(0,ocTotals.subtotal-linkedRealPaymentsSubtotal):null;
+ const payableSubtotal=!ocPending&&ocTotals.recognized.length&&unlinkedRealPayments.length===0?Math.max(0,ocTotals.subtotal-linkedRealPaymentsSubtotal):null;
+ const payableIva=payableSubtotal===null?null:Math.round(Math.max(0,ocTotals.iva-linkedRealPaymentsSubtotal*.16)*100)/100;
  const D={
   cobranza_real:hasRealCollection
    ? L(ft.realCollections.total,'project.finance2027.cashEvents[cobro].real',{reliability:'alta',granularity:'proyecto',breakdown:ft.realCollections})
@@ -157,11 +160,11 @@ export function getProjectEconomics2027(project={},deps={},user={}){
   saldo_pagos_programados:hasPaymentData
    ? L(ft.scheduledPaymentBalanceSubtotal,'project.finance2027.cashEvents[pago]',{reliability:'media',granularity:'proyecto',note:'Calendario de caja: pagos estimados menos pagos reales; no es CxP'})
    : unavailable('project.finance2027.cashEvents[pago]','No hay pagos programados capturados'),
-  cuentas_por_pagar:!ocs.length
+  cuentas_por_pagar:ocPending?unavailable('ordenesCompra',ocPendingReason):!ocTotals.recognized.length
    ? unavailable('ordenesCompra','No hay obligación reconocida por OC')
    : unlinkedRealPayments.length>0
      ? unavailable('ordenesCompra + pagos vinculados','Hay pagos reales sin vínculo a una OC; CxP no se infiere')
-     : L(payableSubtotal,'ordenesCompra − pagos reales vinculados',{reliability:'alta',granularity:'proyecto',note:'Base sin IVA: obligación reconocida por OC menos pagos reales vinculados a esas OC'}),
+     : L(payableSubtotal,'ordenesCompra − pagos reales vinculados',{reliability:'alta',granularity:'proyecto',note:'Base sin IVA: OC vigentes menos pagos reales vinculados; IVA de pagos según la tasa de captura actual (16 %)',breakdown:{subtotal:payableSubtotal,iva:payableIva,total:Math.round((payableSubtotal+payableIva)*100)/100}}),
   flujo:deps.flowProjection?L(deps.flowProjection,'Flujo.js',{reliability:'baja',granularity:'proyecto',note:'Proyección — no es tesorería real — F08 corregido en Preview bajo P03-06'}):unavailable('Flujo.js','Proyección disponible solo como proyección; no tesorería real'),
  };
  const fundingPrincipal=finance.funding.reduce((s,x)=>s+(Number(x.principal)||0),0);

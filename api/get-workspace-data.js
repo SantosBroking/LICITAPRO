@@ -47,7 +47,8 @@ module.exports = async function handler(req, res) {
   }
 
   if(String(req.query?.identity_only||'')==='1'){
-    return res.status(200).json({ok:true,approverExclusive:profile.role==='admin'&&!!process.env.LP_APPROVER_USER_ID&&authUser.id===process.env.LP_APPROVER_USER_ID});
+    const {ocSignerCapabilityV2}=await import('../src/lib/oc_v2.js');
+    return res.status(200).json({ok:true,approverExclusive:profile.role==='admin'&&!!process.env.LP_APPROVER_USER_ID&&authUser.id===process.env.LP_APPROVER_USER_ID,ocSigner:profile.role==='admin'&&ocSignerCapabilityV2(authUser.id,process.env.LP_OC_SIGNER_IDS)});
   }
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
@@ -169,7 +170,7 @@ module.exports = async function handler(req, res) {
         projects: projects.map(p => {
           const version=p.__serverUpdatedAt||null;
           const clean={...p}; delete clean.__serverUpdatedAt;
-          return {...removeSensitiveKeysDeep(sanitizeProjectForRole(clean, appUser), appUser),__serverUpdatedAt:version};
+          return {...projectEconomicsResponseV2(removeSensitiveKeysDeep(sanitizeProjectForRole(clean, appUser), appUser),appUser),__serverUpdatedAt:version};
         }),
         vehicles: vehicles.map(v => removeSensitiveKeysDeep(sanitizeVehicleForRole(v, appUser), appUser)),
         companies: sanitizeCompaniesForRole(companies, appUser),

@@ -115,7 +115,7 @@ test('editor muestra precio de oferta de cotización como solo lectura cuando ex
 test('economía avanzada calcula utilidad real margen y ROIC con reglas aprobadas',()=>{
  const p={
   id:'advanced-real',cotizacion:{},status:'contrato',
-  ordenesCompra:[{folio:'OC-1',partidas:[{cantidad:1,precioUnit:1000}]}],
+  ordenesCompra:[{ocStateV2:'confirmada',folio:'OC-1',partidas:[{cantidad:1,precioUnit:1000,ivaBasis:'mas_iva'}]}],
   finance2027:{
    cashEvents:[
     {id:'p1',type:'pago',realSubtotal:2000,realDate:'2027-01-01'},
@@ -155,4 +155,9 @@ test('intercompañía siempre queda marcada para eliminación en consolidado',as
  const {normalizeFinance2027}=await import('./finance_model2027.js');
  const f=normalizeFinance2027({intercompany:[{id:'x',direction:'cost',subtotal:1,eliminateInConsolidation:false}]});
  assert.equal(f.intercompany[0].eliminateInConsolidation,true);
+});
+
+test('B4 historical OC is not a zero or estimated cost: suppress dependent economic metrics',()=>{
+ const e=getProjectEconomics2027({id:'unconfirmed',ordenesCompra:[{id:'historical',partidas:[{cantidad:1,precioUnit:620900}]}],finance2027:{cashEvents:[{type:'cobro',realSubtotal:900000,realDate:'2027-01-01'}]}},{},admin);
+ assert.equal(e.B.total_comprometido.value,null);assert.equal(e.B.ordenes[0].total,null);assert.equal(e.C.utilidad_real.value,null);assert.equal(e.D.cuentas_por_pagar.value,null);
 });

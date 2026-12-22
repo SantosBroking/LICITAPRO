@@ -1,3 +1,4 @@
+import {isOcSignerV2,ocSigningRowsV2,linkedOCV2} from './oc_v2.js';
 // LP-2027-DEV-002 iteración 2 — capa pura de lectura derivada. Nunca escribe.
 import { FINAL_STATUS, STATUSES } from './constants.js';
 import { computeDocumentHealth } from './document_health.js';
@@ -120,7 +121,8 @@ export function selectCompanyDocSignals(companies=[],now=new Date()) {
 
 export function selectUserDecisions(inboxItems=[],user,projects=[]) {
   if(!user) return [];
-  return (inboxItems||[]).filter(i=>{
+  const inbox=(inboxItems||[]).filter(i=>{
+    if(linkedOCV2(projects,i))return false;
     if(!open(i)||!isApprovalInbox(i)) return false;
     if(isAuthorizationInbox2027(i)&&!isCurrentAuthorizationItem2027(i,inboxItems)) return false;
     const assigned=clean(i.assigned_to);
@@ -137,6 +139,8 @@ export function selectUserDecisions(inboxItems=[],user,projects=[]) {
       roleScope:user.role==='admin'?'admin':'self',inboxPriority:i.data?.prioridad,action:{view:'inbox',inboxId:i.id}
     });
   });
+  const ocRows=isOcSignerV2(user)?ocSigningRowsV2(projects).map(({project:p,oc})=>signal({id:'D1:oc:'+p.id+':'+oc.id,kind:'decision',society:projectSociety(p),projectId:p.id,projectName:p.name,title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:'OC en Firma; requiere firma autorizada.',source:{type:'oc',ref:oc.id},since:oc.fecha,severity:'high',roleScope:'admin',action:{view:'firmas',projId:p.id}})):[];
+  return [...inbox,...ocRows];
 }
 
 const waitingInbox=i=>clean(i.assigned_to)||clean(i.data?.firmanteEmail)||(isApprovalInbox(i)?'Administración':'No identificado');
@@ -145,6 +149,7 @@ export function selectWaitingAuthorizations(projects=[],inboxItems=[],user) {
   if(user?.role!=='admin') return [];
   const out=[];
   (inboxItems||[]).forEach(i=>{
+    if(linkedOCV2(projects,i))return;
     const firma=i.type==='firma_documento'&&!['cerrado','rechazado'].includes(i.status)&&['pendiente_firma','firmado'].includes(i.data?.firmaStatus);
     const approval=open(i)&&isApprovalInbox(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems));
     if(!firma&&!approval) return;
@@ -171,7 +176,7 @@ export function selectWaitingAuthorizations(projects=[],inboxItems=[],user) {
     (p.ordenesCompra||[]).forEach(oc=>{
       if(estadoOperativoOC(oc,ctx)!=='en_firma') return;
       const item=ctx.inboxItems.find(i=>i.data?.ocId===oc.id||(!i.data?.ocId&&i.data?.documentoFolio===oc.folio));
-      const who=item?waitingInbox(item):clean(oc.firmanteEmail)||clean(oc.responsableEmail)||'No identificado';
+      const who=oc.ocStateV2?'Firmantes autorizados':item?waitingInbox(item):clean(oc.firmanteEmail)||clean(oc.responsableEmail)||'No identificado';
       out.push(signal({
         id:'D2:oc:'+p.id+':'+oc.id,kind:'authorization',society:projectSociety(p),projectId:p.id,projectName:p.name,
         title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:'Orden de compra en estado operativo en_firma.',
@@ -336,6 +341,7 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
   const map=new Map(),isAdmin=user.role==='admin';
 
   (inboxItems||[]).filter(i=>openForWork(i)&&(!isAuthorizationInbox2027(i)||isCurrentAuthorizationItem2027(i,inboxItems))).forEach(i=>{
+    if(linkedOCV2(projects,i))return;
     const p=projectById(projects,i.project_id),society=p?projectSociety(p):null;
     const exclusive=i.type==='proyecto_nuevo'||isAuthorizationInbox2027(i);
     const assigned=exclusive?isExclusiveApproverV2(user):sameIdentity(i.assigned_to,user),unassignedAdmin=!exclusive&&!clean(i.assigned_to)&&isAdmin;
@@ -436,13 +442,13 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
     (p.ordenesCompra||[]).forEach(oc=>{
       if(estadoOperativoOC(oc,ctx)!=='en_firma') return;
       const matched=ctx.inboxItems.find(i=>i.data?.ocId===oc.id||(!i.data?.ocId&&i.data?.documentoFolio===oc.folio));
-      if(matched) return; // el Inbox ya representa este mismo asunto
+      if(matched&&!oc.ocStateV2) return; // legacy solamente; OC V2 es fuente única
       const signer=clean(oc.firmanteEmail)||clean(oc.responsableEmail)||clean(oc.firmante);
-      if(!signer||!sameIdentity(signer,user)) return;
+      if(oc.ocStateV2?!isOcSignerV2(user):(!signer||!sameIdentity(signer,user))) return;
       addUnique(map,workItem({
         key:'oc:'+p.id+':'+oc.id,bucket:'Autorizar',society,projectId:p.id,projectName:p.name,
-        title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:'OC en firma y el dato existente identifica que te toca firmar.',
-        source:{type:'oc',ref:oc.id},since:oc.fecha,action:pAction(p.id,'docs')
+        title:(p.name||p.id)+' — OC '+(oc.folio||oc.id),cause:oc.ocStateV2?'OC en Firma; puedes firmar como autorizado.':'OC en firma y el dato existente identifica que te toca firmar.',
+        source:{type:'oc',ref:oc.id},since:oc.fecha,action:oc.ocStateV2?{view:'firmas',projId:p.id}:pAction(p.id,'docs')
       }));
     });
   });

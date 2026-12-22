@@ -1,3 +1,4 @@
+import {ocAmountsV2,ocPriceV2,OC_LABEL_V2,transitionOCV2,ocComparisonV2,editOCDraftV2} from '../lib/oc_v2.js';
 import { printCotizacionCliente, buildCotizacionClienteHTML, openPrint, printResumenRetornos, printResumenInterno, printOrdenCompra } from '../lib/pdf_export.js';
 import { CATALOG_PRODUCTS } from '../lib/catalog.js'; // Fase 3E-0 — OC de equipo
 import { CATALOG_IMAGES } from '../lib/catalog_images.js'; // Fase 3E-0.1 — foto de equipo en OC
@@ -674,7 +675,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
     en_firma: 'En firma',
     firmada: 'Firmada',
     archivada_expediente: 'Archivada',
-    cancelada: 'Cancelada',
+    cancelada: 'Cancelada', sustituida:'Sustituida',
   };
   // Etiqueta de FIRMA -- independiente del estado operativo.
   const estadoFirmaOC = oc => estadoFirmaOCBase(oc,ocContext);
@@ -786,9 +787,8 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   // Total de OCs -- SOLO admin (precioUnit es costo interno, mismo criterio
   // que sanitizeOrdenCompraForRole ya aplica). Para empleado queda null y
   // la card simplemente no muestra el monto.
-  const ccTotalOCs = isAdmin
-    ? ccOCs.reduce((s,oc)=>s+(oc.partidas||[]).reduce((s2,p)=>s2+(Number(p.precioUnit)||0)*(Number(p.cantidad)||0),0),0)
-    : null;
+  const committedOCs=ccOCs.filter(o=>['confirmada','en_expediente'].includes(o.ocStateV2));
+  const ccTotalOCs = isAdmin&&ccOCs.every(o=>o.ocStateV2)&&committedOCs.every(o=>ocAmountsV2(o).known)?committedOCs.reduce((sum,o)=>sum+ocAmountsV2(o).total,0):null;
   const ccCot = project.cotizacion || {};
   const ccNumPartidas  = (ccCot.partidas||[]).filter(p=>p.activo && (p.cantidad||0)>0).length;
   const ccNumEquipo    = (ccCot.equipo||[]).filter(e=>e.usar).length;
@@ -941,7 +941,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       ),
       h('div', { className:'metric' },
         h('div', { className:'section-label', style:{ marginBottom:6 } }, isAdmin ? 'Total en OCs' : 'Documentos'),
-        h('div', { style:{ fontSize:18, fontWeight:600, lineHeight:1.2 } }, isAdmin ? fmt(ccTotalOCs) : ccNumDocs),
+        h('div', { style:{ fontSize:18, fontWeight:600, lineHeight:1.2 } }, isAdmin ? (ccTotalOCs===null?'IVA/estado por confirmar':fmt(ccTotalOCs)) : ccNumDocs),
         h('div', { style:{ fontSize:11, color:'var(--t2)', marginTop:4 } }, isAdmin ? 'Suma de órdenes generadas' : (ccNumDocs===1?'archivo cargado':'archivos cargados')),
       ),
       h('div', { className:'metric' },
@@ -1011,7 +1011,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
       h('button', { onClick:()=>setTab('operacion') }, 'Ir a Operación'),
       h('button', { onClick:()=>setTab('docs') }, 'Ir a Expediente'),
       h('button', { onClick:()=>setShowExportarExp(true) }, 'Exportar expediente'),
-      h('button', { onClick:()=>{ setTab('operacion'); setShowOC(true); } }, '+ Generar OC'),
+      isAdmin&&h('button', { onClick:()=>{ setTab('operacion'); setShowOC(true); } }, '+ Generar OC'),
       h('button', { onClick:()=>onNav('inbox') }, 'Ver aprobaciones'),
     ),
     // Tabs — filtradas con canProjectTab(t.id, user) desde permissions.js.
@@ -1238,6 +1238,9 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         // resumen del Centro de Control y esta pestaña compartan una sola
         // fuente de verdad.
         const reimprimir = oc => {
+          if(!esJefeDetalle){alert('Documento financiero reservado.');return;}
+          if(!oc.ocStateV2||!ocAmountsV2(oc).known){alert('IVA/estado por confirmar. Consulte el documento histórico original.');return;}
+          if(oc.signedDocumentV2?.url){import('../lib/supabase.js').then(m=>m.abrirArchivo(oc.signedDocumentV2.url));return;}
           // Los empleados solo pueden imprimir OC ya aprobadas por el jefe
           if (!esJefeDetalle && !ocAprobada(oc)) {
             alert('⛔ Esta orden de compra aún no ha sido aprobada por Santiago.\n\nDale "✍ A aprobación" para enviarla. Podrás imprimirla cuando él la apruebe.');
@@ -1246,11 +1249,12 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
           const cot2=project.cotizacion||{};
           const parts=(oc.partidas||[]).map(op=>{
             const orig=(cot2.partidas||[]).find(p=>p.id===op.id)||{};
-            return {...orig,...op, costoMSMS:op.precioUnit||orig.costoMSMS||0};
+            return {...orig,...op, costoMSMS:op.precioUnit??0};
           });
           printOrdenCompra({ project:{...project,ocProveedor:{name:oc.proveedor,rfc:oc.proveedorRfc,address:oc.proveedorAddress},cotizacion:{...cot2,agenciaProveedor:oc.proveedor}}, partidas:parts, condiciones:oc.condiciones||[], folio:oc.folio, companyObj:company });
         };
-        const eliminar = oc => { if(confirm('¿Eliminar OC '+oc.folio+'?')) updProject({...project,ordenesCompra:(project.ordenesCompra||[]).filter(o=>o.id!==oc.id)}); };
+        const editarBorrador=async oc=>{try{const provider=prompt('Proveedor de '+oc.folio,oc.proveedor||'');if(provider===null)return;const lines=[];for(const l of oc.partidas||[]){const label=l.vehiculo||l.descripcion||l.id;const qty=prompt('Cantidad: '+label,String(l.cantidad));if(qty===null)return;const price=prompt('Precio unitario capturado: '+label,String(l.precioUnit));if(price===null)return;const basis=prompt('IVA de '+label+' — escribe incluido o mas',l.ivaBasis==='incluye_iva'?'incluido':'mas');if(basis===null)return;lines.push({...l,cantidad:qty,precioUnit:price,ivaBasis:basis.trim().toLowerCase()==='incluido'?'incluye_iva':basis.trim().toLowerCase()==='mas'?'mas_iva':''});}await updProject(editOCDraftV2(project,oc.id,user,lines,provider));}catch(e){alert(e.message);}};
+        const cambiarOC=(oc,to)=>{try{const reason=['cancelada','borrador','sustituida'].includes(to)?prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio):'';if(reason===null)return;let replacementId=null;if(to==='sustituida'){const choices=(project.ordenesCompra||[]).filter(o=>o.id!==oc.id&&o.ocStateV2==='borrador'&&!o.sustituye&&!o.sustituida_por);if(!choices.length)throw Error('Crea primero la OC nueva en borrador');const idx=prompt('Elige la OC sustituta:\n'+choices.map((o,i)=>(i+1)+'. '+o.folio).join('\n'));if(idx===null)return;replacementId=choices[Number(idx)-1]?.id;if(!replacementId)throw Error('Selección inválida');}updProject(transitionOCV2(project,oc.id,to,user,{reason,replacementId}));}catch(e){alert(e.message);}};
         const equipo = usuariosActivosDetalle;
         const enviarAprobacion = async (oc) => {
           // Fase mini Firmas/OC: una Orden de Compra siempre contiene
@@ -1325,7 +1329,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
         const vehTxt = oc => (oc.partidas||[]).map(p=>`${p.vehiculo || p.marca || p.id} ×${p.cantidad}`).join(' | ');
         // Total de la OC -- solo admin (precioUnit es costo interno, mismo
         // criterio que sanitizeOrdenCompraForRole ya aplica).
-        const totalOC = oc => (oc.partidas||[]).reduce((s,p)=>s+(Number(p.precioUnit)||0)*(Number(p.cantidad)||0),0);
+        const totalOC = oc => ocAmountsV2(oc).known?fmt(ocAmountsV2(oc).total):'IVA por confirmar';
         // Estatus de firma legible, derivado de las MISMAS funciones ya
         // existentes (ocAprobada/enFlujo) -- no inventa ningún estado nuevo.
         // Fase 3I-2 -- el antiguo `estatusFirma` se eliminó: lo reemplazan
@@ -1340,7 +1344,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             h('div', { style:{ fontSize:13, fontWeight:600 } }, '🛒 Órdenes de Compra'),
             ocsList.length>0 && h('div', { style:{ fontSize:11.5, color:'var(--t2)' } },
               ocsList.length, ocsList.length===1?' orden':' órdenes',
-              esJefeDetalle ? ' · '+fmt(ccTotalOCs) : '',
+              esJefeDetalle ? ' · '+(ccTotalOCs===null?'IVA/estado por confirmar':fmt(ccTotalOCs)) : '',
             ),
           ),
           ocsList.length>0 && h('div', { style:{ fontSize:11.5, color:'var(--t2)', marginBottom:12 } },
@@ -1356,6 +1360,7 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
             h('h3', null, 'Sin órdenes de compra'),
             h('p', null, 'Aún no hay órdenes de compra para este proyecto. Crea una OC cuando tengas definido qué vas a comprar o contratar.'),
           ),
+          esJefeDetalle&&(()=>{const c=ocComparisonV2(project);return h('div',{style:{padding:10,marginBottom:10,background:'var(--bg2)',borderRadius:6}},h('strong',null,'Monto del proyecto frente a OC vigentes'),h('div',null,'Monto registrado del proyecto: '+(c.amount===null?'Por confirmar':fmt(c.amount))+' · OC vigentes (con IVA): '+(c.total===null?'Por confirmar':fmt(c.total))),h('div',null,'Diferencia nominal: '+(c.difference===null?'Pendiente de reconciliación':fmt(c.difference))+' · Verificar base del monto del proyecto antes de interpretar margen.'));})(),
           // Tabla (desktop)
           ocsList.length > 0 && h('div', { className:'tbl-scroll hide-mobile', style:{ overflowX:'auto' } },
             h('table', { style:{ fontSize:12, width:'100%', borderCollapse:'collapse', minWidth:560 } },
@@ -1368,21 +1373,21 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
                   h('td', { style:{ padding:'9px 8px', color:'var(--t2)', fontSize:11, whiteSpace:'nowrap' } }, oc.fecha),
                   h('td', { style:{ padding:'9px 8px' } }, oc.proveedor||'—'),
                   h('td', { style:{ padding:'9px 8px', fontSize:11, color:'var(--t2)' } }, vehTxt(oc)),
-                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', textAlign:'right' } }, esJefeDetalle ? fmt(totalOC(oc)) : '—'),
+                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', textAlign:'right' } }, esJefeDetalle ? totalOC(oc) : '—'),
                   // Fase 3I-2 -- 3 dimensiones separadas: estado operativo,
                   // firma y expediente.
-                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap' } }, ESTADO_OP_LABEL[estadoOperativoOC(oc)]||estadoOperativoOC(oc)),
+                  h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap' } }, oc.ocStateV2?OC_LABEL_V2[oc.ocStateV2]:'Por confirmar'),
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', color: estadoFirmaOC(oc)==='No requerida'?'var(--t3)':'var(--t1)' } }, estadoFirmaOC(oc)),
                   h('td', { style:{ padding:'9px 8px', fontSize:11, whiteSpace:'nowrap', color: estadoExpedienteOC(oc)==='En expediente'?'var(--green)':'var(--t2)' } }, estadoExpedienteOC(oc)),
                   h('td', { style:{ padding:'9px 8px', whiteSpace:'nowrap' } },
                     h('button', { style:{ fontSize:11, color:'var(--blue)', padding:'3px 8px' }, onClick:()=>reimprimir(oc) }, '📄 Reimprimir'),
-                    // "Enviar a firma" SOLO si la OC realmente la requiere.
-                    ocRequiereFirma(oc) && (()=>{ const fl=enFlujo(oc); return h('button', { style:{ fontSize:11, color:fl?'var(--t3)':'var(--green)', padding:'3px 8px', marginLeft:4 }, onClick:()=>enviarAprobacion(oc) }, fl?'⏳ En flujo':'✍ A aprobación'); })(),
-                    // Acciones de estado -- ADMIN-ONLY (empleado no puede
-                    // escribir en project.ordenesCompra[], confirmado).
-                    esJefeDetalle && estadoOperativoOC(oc)!=='cancelada' && estadoOperativoOC(oc)!=='firmada' && h('button', { style:{ fontSize:11, padding:'3px 8px', marginLeft:4 }, onClick:()=>setEstadoOC(oc,'enviada_proveedor') }, '→ Enviada'),
-                    esJefeDetalle && estadoExpedienteOC(oc)!=='En expediente' && estadoOperativoOC(oc)!=='cancelada' && h('button', { style:{ fontSize:11, padding:'3px 8px', marginLeft:4 }, onClick:()=>setEstadoOC(oc,'archivada_expediente') }, '📁 En expediente'),
-                    h('button', { style:{ fontSize:11, color:'var(--red)', padding:'3px 8px', marginLeft:4 }, onClick:()=>eliminar(oc) }, 'Eliminar'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>editarBorrador(oc)},'Editar borrador'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
+                    esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
+                    esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
+                    esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
+                    esJefeDetalle&&oc.ocStateV2==='firma'&&h('button',{onClick:()=>onNav('firmas')},'Firmar / devolver'),
+                    !oc.ocStateV2&&h('span',null,'Estado por validar'),
                   ),
                 )
               )),
@@ -1400,45 +1405,25 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
               // concatenados en un renglón que se cortaba en móvil).
               h('div', { style:{ display:'grid', gridTemplateColumns:'auto 1fr', gap:'3px 8px', fontSize:11.5, marginBottom:8 } },
                 h('span', { style:{ color:'var(--t3)' } }, 'Estado:'),
-                h('span', null, ESTADO_OP_LABEL[estadoOperativoOC(oc)]||estadoOperativoOC(oc)),
+                h('span', null, oc.ocStateV2?OC_LABEL_V2[oc.ocStateV2]:'Por confirmar'),
                 h('span', { style:{ color:'var(--t3)' } }, 'Firma:'),
                 h('span', { style:{ color: estadoFirmaOC(oc)==='No requerida'?'var(--t3)':'var(--t1)' } }, estadoFirmaOC(oc)),
                 h('span', { style:{ color:'var(--t3)' } }, 'Expediente:'),
                 h('span', { style:{ color: estadoExpedienteOC(oc)==='En expediente'?'var(--green)':'var(--t2)' } }, estadoExpedienteOC(oc)),
                 esJefeDetalle && h('span', { style:{ color:'var(--t3)' } }, 'Total:'),
-                esJefeDetalle && h('span', { style:{ fontWeight:600 } }, fmt(totalOC(oc))),
+                esJefeDetalle && h('span', { style:{ fontWeight:600 } }, totalOC(oc)),
               ),
               vehTxt(oc) && h('div', { style:{ fontSize:11, color:'var(--t2)', marginBottom:10, lineHeight:1.5 } }, vehTxt(oc)),
-              // Fase 3I-2d -- jerarquía real de acciones: UNA acción
-              // principal obvia según el estado de la OC (qué sigue hacer),
-              // y el resto discretas abajo. Antes todas competían al mismo
-              // nivel en una sola fila. La lógica de qué es válido no
-              // cambia -- son las MISMAS condiciones, solo reordenadas por
-              // prioridad.
-              (() => {
-                const fl = enFlujo(oc);
-                const est = estadoOperativoOC(oc);
-                // Prioridad: firma pendiente > archivar > enviar > PDF.
-                let principal = null;
-                if (ocRequiereFirma(oc) && !fl && est!=='firmada' && est!=='cancelada') {
-                  principal = h('button', { className:'mobile-primary-action', onClick:()=>enviarAprobacion(oc) }, '✍ Enviar a firma');
-                } else if (esJefeDetalle && estadoExpedienteOC(oc)!=='En expediente' && est!=='cancelada') {
-                  principal = h('button', { className:'mobile-primary-action', onClick:()=>setEstadoOC(oc,'archivada_expediente') }, '📁 Marcar en expediente');
-                } else {
-                  principal = h('button', { className:'mobile-primary-action', onClick:()=>reimprimir(oc) }, '📄 Descargar PDF');
-                }
-                const esPDFPrincipal = !(ocRequiereFirma(oc) && !fl && est!=='firmada' && est!=='cancelada')
-                  && !(esJefeDetalle && estadoExpedienteOC(oc)!=='En expediente' && est!=='cancelada');
-                return h('div', null,
-                  principal,
-                  h('div', { className:'mobile-secondary-actions' },
-                    !esPDFPrincipal && h('button', { onClick:()=>reimprimir(oc) }, '📄 PDF'),
-                    fl && h('button', { disabled:true, style:{ opacity:.6 } }, '⏳ En flujo'),
-                    esJefeDetalle && est!=='cancelada' && est!=='firmada' && est!=='enviada_proveedor' && h('button', { onClick:()=>setEstadoOC(oc,'enviada_proveedor') }, '→ Enviada'),
-                    h('button', { style:{ color:'var(--red)' }, onClick:()=>eliminar(oc) }, 'Eliminar'),
-                  ),
-                );
-              })(),
+              h('div',{className:'mobile-secondary-actions'},
+                h('button',{onClick:()=>reimprimir(oc)},'PDF'),
+                esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>editarBorrador(oc)},'Editar borrador'),
+                    esJefeDetalle&&oc.ocStateV2==='borrador'&&oc.createdByV2===user.id&&h('button',{onClick:()=>cambiarOC(oc,'firma')},'Enviar a firma'),
+                esJefeDetalle&&oc.ocStateV2==='confirmada'&&h('button',{onClick:()=>cambiarOC(oc,'en_expediente')},'Archivar en expediente'),
+                esJefeDetalle&&['borrador','firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'cancelada')},'Cancelar'),
+                esJefeDetalle&&['firma','confirmada','en_expediente'].includes(oc.ocStateV2)&&h('button',{onClick:()=>cambiarOC(oc,'sustituida')},'Sustituir'),
+                    esJefeDetalle&&oc.ocStateV2==='firma'&&h('button',{onClick:()=>onNav('firmas')},'Firmar / devolver'),
+                    !oc.ocStateV2&&h('span',null,'Estado por validar'),
+              ),
             )),
           ),
         );
@@ -1810,7 +1795,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
   const [fuenteOC, setFuenteOC] = useState('vehiculos');
   // Fase 3I-2 -- ¿esta OC requiere firma? Default true = comportamiento
   // histórico (hasta ahora toda OC se trataba como si fuera a firma).
-  const [requiereFirma, setRequiereFirma] = useState(true);
+  const requiereFirma=true;
   const equipoPartidas = partidasDeEquipoParaOC(cot, cfg);
   const [selEquipo, setSelEquipo] = useState([]);
   const toggleEquipo = id => setSelEquipo(s => s.includes(id) ? s.filter(x=>x!==id) : [...s, id]);
@@ -1833,6 +1818,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
       costoMSMS: ov.costoMSMS !== undefined ? ov.costoMSMS : p.costoMSMS,
       marca: ov.marca !== undefined ? ov.marca : p.marca,
       proveedor: ov.proveedor !== undefined ? ov.proveedor : p.proveedor,
+      ivaBasis:ov.ivaBasis||p.ivaBasis||'',
     };
   };
 
@@ -1844,7 +1830,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     ...equipoPartidas.filter(p => selEquipo.includes(p.id)),
     ...serviciosPartidas.filter(p => selServicios.includes(p.id)),
   ].map(aplicarOverride);
-  const subtotalOC = partidasSeleccionadas.reduce((s,p) => s + (Number(p.costoMSMS)||0) * (Number(p.cantidad)||0), 0);
+  const amountsOC=ocAmountsV2({partidas:partidasSeleccionadas.map(p=>({...p,precioUnit:p.costoMSMS}))});
 
   // Direcciones guardadas en config global (+ migración desde localStorage viejo)
   const loadLegacyAddrs = () => { try { return JSON.parse(localStorage.getItem('lp_oc_addresses')||'[]'); } catch{ return []; } };
@@ -1914,7 +1900,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     setTimeout(()=>setSavedMsg(''), 3000);
   };
 
-  const generar = () => {
+  const generar = async () => {
     // Fase 3E-0 -- partidasSel viene de la fuente elegida (vehículos,
     // comportamiento ORIGINAL sin cambio; o equipo, nuevo). El resto de
     // generar() no distingue entre las 3 fuentes -- partidasDeEquipoParaOC()/
@@ -1926,6 +1912,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
     // que estaba activa. Esto es lo que habilita la OC MIXTA.
     const partidasSel = partidasSeleccionadas;
     if (!partidasSel.length) { alert('Selecciona al menos una partida (vehículos, equipo o servicios).'); return; }
+    if(!esAdmin||!amountsOC.known){alert('Se requiere administrador y confirmar IVA de cada partida.');return;}
     // Fase 3C-2 -- si el proyecto tiene folioProyecto (folios maestros,
     // Fase 3C-1), la OC usa el esquema derivado {folioProyecto}-OC-0N,
     // consecutivo real contando las OC ya existentes de ESTE proyecto que
@@ -1957,12 +1944,12 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
       // explícitamente al crear para que no haya ambigüedad; las OC
       // legacy sin estos campos siguen funcionando por derivación.
       requiereFirma,
-      estadoOperativo: 'emitida',
+      estadoOperativo: 'borrador', ocStateV2:'borrador',createdByV2:user.id,ocHistoryV2:[],
       proveedor: prov.name,
       proveedorRfc: prov.rfc,
       proveedorAddress: prov.address,
       partidas: partidasSel.map(p => {
-        const base = { id:p.id, vehiculo:[p.marca,p.modelo,p.version].filter(Boolean).join(' '), tipo:p.tipo, cantidad:p.cantidad, precioUnit:p.costoMSMS||0 };
+        const base = { id:p.id, vehiculo:[p.marca,p.modelo,p.version].filter(Boolean).join(' '), tipo:p.tipo, cantidad:p.cantidad, precioUnit:p.costoMSMS||0,ivaBasis:p.ivaBasis,ivaRate:.16,...ocPriceV2(p.costoMSMS,p.cantidad,p.ivaBasis,.16) };
         // Fase 3E-0 -- para vehículo, `base` se queda TAL CUAL como
         // siempre (ninguna clave nueva) -- la reimpresión sigue
         // encontrando `orig` en cot2.partidas por el mismo id, de ahí saca
@@ -1988,8 +1975,9 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
       }),
       condiciones: conds,
     };
-    const ocs = [...(project.ordenesCompra||[]).filter(o=>o.id!==folio), nuevaOC];
-    onUpdate({ ...project, ocProveedor: prov, ordenesCompra: ocs, ocCondiciones: conds });
+    if((project.ordenesCompra||[]).some(o=>o.id===folio)){alert('Folio ya existe, recarga el proyecto');return;}
+    const ocs = [...(project.ordenesCompra||[]), nuevaOC];
+    try{const saved=await onUpdate({ ...project, ocProveedor: prov, ordenesCompra: ocs, ocCondiciones: conds });if(saved===false)return;}catch(e){alert(e.message);return;}
     const esJefe = getPermissions(user).isAdmin;
     if (esJefe) {
       // El jefe puede imprimir directo
@@ -2108,7 +2096,7 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
               h('div', null, h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:3 } }, 'Cantidad'),
                 h('input', { type:'number', value:v.cantidad, onChange:e=>setOverride(p.id,'cantidad',Number(e.target.value)||0), style:{ ...inputStyle, width:'100%', boxSizing:'border-box' } })),
               esAdmin && h('div', null, h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:3 } }, 'Precio unitario'),
-                h('input', { type:'number', value:v.costoMSMS, onChange:e=>setOverride(p.id,'costoMSMS',Number(e.target.value)||0), style:{ ...inputStyle, width:'100%', boxSizing:'border-box' } })),
+                h('input', { type:'number', value:v.costoMSMS, onChange:e=>setOverride(p.id,'costoMSMS',Number(e.target.value)||0), style:{ ...inputStyle, width:'100%', boxSizing:'border-box' } }),h('select',{value:v.ivaBasis||'',onChange:e=>setOverride(p.id,'ivaBasis',e.target.value)},h('option',{value:''},'Confirmar IVA'),h('option',{value:'incluye_iva'},'IVA incluido'),h('option',{value:'mas_iva'},'+ IVA'))),
               fuenteOC!=='vehiculos' && h('div', { style:{ gridColumn:'1/-1' } }, h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:3 } }, 'Descripción'),
                 h('input', { value:v.marca, onChange:e=>setOverride(p.id,'marca',e.target.value), style:{ ...inputStyle, width:'100%', boxSizing:'border-box' } })),
               fuenteOC!=='vehiculos' && h('div', { style:{ gridColumn:'1/-1' } }, h('div', { style:{ fontSize:10, color:'var(--t3)', marginBottom:3 } }, 'Proveedor de esta partida (opcional)'),
@@ -2132,23 +2120,11 @@ function OCModal({ project, companies, config, onSaveConfig, onSaveCompany, onUp
                 selEquipo.length>0 ? selEquipo.length+' de equipo. ' : '',
                 selServicios.length>0 ? selServicios.length+' servicio(s). ' : '',
               ),
-              esAdmin && h('div', { style:{ fontSize:13, fontWeight:600, marginTop:6 } }, 'Subtotal estimado: ', fmt(subtotalOC)),
+              esAdmin && h('div', { style:{ fontSize:13, fontWeight:600, marginTop:6 } }, amountsOC.known?'Base '+fmt(amountsOC.subtotal)+' · IVA '+fmt(amountsOC.iva)+' · Total '+fmt(amountsOC.total):'IVA por confirmar'),
             ),
       ),
 
-      // Fase 3I-2 -- no todas las OC requieren firma. Algunas se emiten,
-      // se mandan al proveedor y solo quedan como soporte documental.
-      h('div', { className:'mobile-oc-step' },
-        h('div', { className:'mobile-oc-step-title', style:secLabel }, '¿Esta orden requiere firma?'),
-        h('div', { style:{ display:'flex', gap:8, marginBottom:6 } },
-          h('button', { onClick:()=>setRequiereFirma(true), style:{ flex:1, padding:'8px 12px', fontSize:12, fontWeight:500, borderRadius:'var(--r)', border:'1px solid var(--b2)', cursor:'pointer', background:requiereFirma?'var(--blue)':'transparent', color:requiereFirma?'#fff':'var(--t1)' } }, 'Sí, enviar a firma'),
-          h('button', { onClick:()=>setRequiereFirma(false), style:{ flex:1, padding:'8px 12px', fontSize:12, fontWeight:500, borderRadius:'var(--r)', border:'1px solid var(--b2)', cursor:'pointer', background:!requiereFirma?'var(--blue)':'transparent', color:!requiereFirma?'#fff':'var(--t1)' } }, 'No, solo expediente'),
-        ),
-        h('div', { style:{ fontSize:11, color:'var(--t3)', lineHeight:1.5, marginBottom:12 } },
-          requiereFirma
-            ? 'Se podrá enviar por el flujo de firma desde el Centro de aprobaciones.'
-            : 'Quedará como soporte documental interno. No se pedirá firma ni contará como pendiente.'),
-      ),
+      h('p',null,'La OC se guarda en Borrador y pasa a Firma antes de confirmar el compromiso.'),
 
       // Condiciones
       h('div', { className:'mobile-oc-step' },

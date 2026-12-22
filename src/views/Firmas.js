@@ -1,3 +1,4 @@
+import {isOcSignerV2,transitionOCV2,OC_LABEL_V2,ocSigningRowsV2,ocReviewRowsV2} from '../lib/oc_v2.js';
 // Firmas.js — Buzón del flujo de autorizaciones (5 estados)
 import { h, useState, useEffect, useRef } from '../lib/core.js';
 import { EmptyState } from '../ui/primitives.js';
@@ -12,6 +13,7 @@ const LINK_APP = 'https://licitapro-beta.vercel.app/?view=firmas';
 
 export default function FirmasView({ projects, companies, user, onUpdateProject, onNav }) {
   const [busyId, setBusyId] = useState(null);
+  const [ocBusy,setOcBusy]=useState(null);
   const [genPdfId, setGenPdfId] = useState(null);
   const fileRefs = useRef({});
 
@@ -54,6 +56,23 @@ export default function FirmasView({ projects, companies, user, onUpdateProject,
   }, []);
 
   const lista = tab==='aprobar'?porAprobar : tab==='firmar'?porFirmar : tab==='mios'?mios : todos;
+  const ocRows=ocSigningRowsV2(projects);
+  const reviewRows=esJefe?ocReviewRowsV2(projects):[];
+  const cambiarOC=async(project,oc,to,file=null)=>{
+    let reason='';if(['borrador','cancelada'].includes(to)){reason=prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio);if(reason===null)return;}
+    setOcBusy(oc.id);
+    try{
+      let signedDocument=null;
+      if(to==='confirmada'){
+        if(!isOcSignerV2(user)||!file||file.type!=='application/pdf')throw Error('Selecciona el PDF firmado');
+        const path='firmas/'+project.id+'/'+oc.id+'/'+crypto.randomUUID()+'.pdf';
+        const url=await uploadFileToStorage(path,file);if(!url)throw Error('No se pudo guardar el PDF firmado');
+        signedDocument={url,name:file.name,size:file.size};
+      }
+      const saved=await onUpdateProject(transitionOCV2(project,oc.id,to,user,{reason,signedDocument}));
+      if(saved===false)return;
+    }catch(e){alert(e.message);}finally{setOcBusy(null);}
+  };
 
   // Helper: actualizar un doc dentro de su proyecto
   const actualizarDoc = (proy, docId, nuevoDoc) => {
@@ -163,6 +182,18 @@ export default function FirmasView({ projects, companies, user, onUpdateProject,
     h('p', { style:{ fontSize:13, color:'var(--t2)', marginTop:6, marginBottom:20 } },
       esJefe ? 'Aprueba los documentos antes de que salgan y da el visto final cuando estén firmados.' : 'Aquí ves los documentos que debes firmar y el estado de los que creaste.'),
 
+    esJefe&&h('section',{className:'card',style:{marginBottom:16}},
+      h('h3',null,'Órdenes de compra por firmar'),
+      ocRows.length===0?h('p',null,'No hay OC en Firma.'):ocRows.map(({project,oc})=>h('div',{key:project.id+':'+oc.id,style:{padding:'10px 0',borderBottom:'1px solid var(--b2)'}},
+        h('strong',null,oc.folio||oc.id),' · ',project.name,' · ',OC_LABEL_V2[oc.ocStateV2],
+        oc.ocStateV2==='firma'&&isOcSignerV2(user)&&h('div',null,h('label',null,'Firmar (cargar PDF firmado) ',h('input',{type:'file',accept:'application/pdf',disabled:ocBusy===oc.id,onChange:e=>{const file=e.target.files[0];e.target.value='';if(file)cambiarOC(project,oc,'confirmada',file);}})),h('button',{disabled:ocBusy===oc.id,onClick:()=>cambiarOC(project,oc,'borrador')},'Devolver a borrador')),
+        oc.ocStateV2==='confirmada'&&h('button',{disabled:ocBusy===oc.id,onClick:()=>cambiarOC(project,oc,'en_expediente')},'Archivar en expediente'),
+        oc.signedDocumentV2?.url&&h('button',{onClick:()=>abrirArchivo(oc.signedDocumentV2.url)},'Ver firmado'),
+        oc.ocStateV2==='firma'&&!isOcSignerV2(user)&&h('span',null,' · Espera firmante autorizado')
+      ))),
+    esJefe&&h('details',{className:'card',style:{marginBottom:16}},h('summary',null,'Revisión de órdenes por proyecto, proveedor, modelo y monto ('+reviewRows.length+' partidas)'),
+      h('p',null,'Solo lectura. Los registros históricos se conservan; ningún importe ni estado se infiere.'),
+      h('div',{style:{overflowX:'auto'}},h('table',{style:{width:'100%',fontSize:12}},h('thead',null,h('tr',null,...['Proyecto','Folio','Proveedor','Modelo','Precio capturado','Cantidad','IVA','Estado actual','Sustituida por'].map(k=>h('th',{key:k},k)))),h('tbody',null,reviewRows.map(r=>h('tr',{key:r.projectId+':'+r.ocId+':'+r.line},... [r.project,r.folio,r.provider,r.model,r.price==null?'Sin monto':String(r.price),r.qty??'—',r.basis==='incluye_iva'?'IVA incluido':r.basis==='mas_iva'?'+ IVA':'IVA por confirmar',r.state?OC_LABEL_V2[r.state]:'Por confirmar ('+(r.oldState||'sin etiqueta')+')',r.replacement||'—'].map((x,i)=>h('td',{key:i,style:{padding:5}},x)))))))),
     // Pestañas
     h('div', { style:{ display:'flex', gap:8, marginBottom:16, flexWrap:'wrap' } },
       tabsDisp.map(([k,label]) =>
@@ -219,7 +250,7 @@ export default function FirmasView({ projects, companies, user, onUpdateProject,
                 // Completado: ver firmado
                 d.estatus==='completado' && d.archivoFirmado?.url && h('button', { onClick:()=>verFirmado(d), style:{ fontSize:13, padding:'8px 14px', background:'var(--bg2)', border:'1px solid var(--b2)', borderRadius:'var(--r)', cursor:'pointer' } }, '📄 Ver firmado'),
                 // Eliminar (siempre disponible para jefe)
-                esJefe && h('button', { onClick:()=>quitar(d), style:{ fontSize:12, padding:'8px 12px', background:'transparent', border:'none', cursor:'pointer', color:'var(--red)', marginLeft:'auto' } }, 'Eliminar'),
+                esJefe && d.tipo!=='oc' && !d.archivoFirmado && h('button', { onClick:()=>quitar(d), style:{ fontSize:12, padding:'8px 12px', background:'transparent', border:'none', cursor:'pointer', color:'var(--red)', marginLeft:'auto' } }, 'Eliminar'),
               ),
               // Historial
               (d.historial||[]).length>1 && h('details', { style:{ marginTop:10 } },

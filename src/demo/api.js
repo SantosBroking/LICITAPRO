@@ -1,3 +1,4 @@
+import {validateOCSaveV2} from '../lib/oc_v2.js';
 import {projectEconomicsResponseV2} from '../lib/economics_access_v2.js';
 // LP-2027-DEV-001 — handlers locales del preview demo. Ninguna red.
 import {
@@ -163,7 +164,7 @@ function workspaceData(){
     // LP-2027-QA-02 / H-01 (P-01a) -- paridad con api/get-workspace-data.js:
     // no-admin recibe sanitización explícita + removeSensitiveKeysDeep como
     // segunda capa, igual que la composición server-side. No amplía acceso.
-    projects:admin?projects.map(p=>projectEconomicsResponseV2(p,user)):sanitizeProjectsForRole(projects,user).map(p=>removeSensitiveKeysDeep(p,user)),
+    projects:admin?projects.map(p=>projectEconomicsResponseV2(p,user)):sanitizeProjectsForRole(projects,user).map(p=>projectEconomicsResponseV2(removeSensitiveKeysDeep(p,user),user)),
     vehicles:admin?vehicles:sanitizeVehiclesForRole(vehicles,user).map(v=>removeSensitiveKeysDeep(v,user)),
     companies:admin?companies:sanitizeCompaniesForRole(companies,user),
     config:admin?config:sanitizeConfigForRole(config,user),
@@ -280,6 +281,8 @@ export async function handleDemoApiRequest(input,init={}){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
       const safe=sanitizeProjectUpdateForRole(original,incoming,user);
+      const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
+      for(const o of safe.ordenesCompra||[]){const old=(original?.ordenesCompra||[]).find(x=>x.id===o.id);if(o.ocStateV2==='confirmada'&&old?.ocStateV2==='firma'){const doc=o.signedDocumentV2;const obj=(state.meta.auditStorageObjects||[]).find(x=>x.bucket==='licitapro'&&x.path===doc?.url&&x.mime==='application/pdf'&&x.size>0);if(!obj)return json({ok:false,error:'No existe el PDF firmado en el almacenamiento demo'},409);}}
       upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:projectEconomicsResponseV2(safe,user)});
     }
     if(payload.entity==='vehicle'){

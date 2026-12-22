@@ -1,3 +1,4 @@
+import {ocPriceV2} from './oc_v2.js';
 // pdf_export.js — Generador de PDFs para LicitaPro
 // Tres plantillas: Cotización Cliente, Resumen Retornos, Resumen Interno
 import { fmt, pctS, numeroALetras } from './utils.js';
@@ -1099,9 +1100,10 @@ function buildOrdenCompraHTML({ project, partidas, condiciones, folio: folioPara
   const empresaRecibe = project.ocProveedor?.rfc ? ('RFC: ' + project.ocProveedor.rfc) : '';
   const filasVeh = partidas.map(p => {
     const qty    = p.cantidad || 0;
-    const puCIVA = p.costoMSMS || 0;          // precio c/IVA que da el usuario
-    const puSIVA = puCIVA / (1 + IVA);        // precio s/IVA para desglosar
-    const subCIVA = puCIVA * qty;
+    const exact=ocPriceV2(p.costoMSMS,qty,p.ivaBasis,p.ivaRate??.16);
+    const puCIVA = p.costoMSMS || 0;
+    const puSIVA = exact?exact.subtotal/qty:puCIVA/(1+IVA);
+    const subCIVA = exact?exact.total:puCIVA*qty;
     const veh = [p.marca, p.modelo, p.version, p.ano].filter(Boolean).join(' ');
     const colorTxt = p.color ? ` <span style="color:#6b6862">— Color: ${esc(p.color)}</span>` : '';
     // Fase 3E-0.1 -- celda de imagen SOLO si esta partida trae imageUrl
@@ -1126,8 +1128,8 @@ function buildOrdenCompraHTML({ project, partidas, condiciones, folio: folioPara
   }).join('');
 
   // el costo interno ya viene c/IVA — el total c/IVA es directo
-  const totalCIVA = partidas.reduce((s,p)=>(p.costoMSMS||0)*(p.cantidad||0)+s, 0);
-  const totalSIVA = totalCIVA / (1 + IVA);
+  const totalCIVA = partidas.reduce((s,p)=>s+(ocPriceV2(p.costoMSMS,p.cantidad,p.ivaBasis,p.ivaRate??.16)?.total??((p.costoMSMS||0)*(p.cantidad||0))),0);
+  const totalSIVA = partidas.reduce((s,p)=>s+(ocPriceV2(p.costoMSMS,p.cantidad,p.ivaBasis,p.ivaRate??.16)?.subtotal??((p.costoMSMS||0)*(p.cantidad||0)/(1+IVA))),0);
   const totalIVA  = totalCIVA - totalSIVA;
   const total     = totalCIVA;
 

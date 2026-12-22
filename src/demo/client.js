@@ -253,6 +253,11 @@ class DemoQuery {
     }
     if (Number.isFinite(this.limitValue)) matched=matched.slice(0,this.limitValue);
 
+    if(this.table==='projects'&&this.operation!=='select'){
+      const oldHas=matched.some(r=>(r.data?.ordenesCompra||[]).length);
+      const newHas=(Array.isArray(this.payload)?this.payload:[this.payload]).some(r=>Array.isArray(r?.data?.ordenesCompra));
+      if(oldHas||newHas)return {data:[],error:{message:'Las OC se guardan exclusivamente por el endpoint validado'},count:0};
+    }
     if (this.operation==='select') {
       const data=matched.map(r=>projectFields(this.table==='projects'&&r.data?{...r,data:projectEconomicsResponseV2(r.data,economicsActor)}:r,this.fields));
       return {data:this.singleMode?(data[0]||null):data,error:null};

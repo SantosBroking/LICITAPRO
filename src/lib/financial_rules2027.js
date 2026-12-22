@@ -1,3 +1,4 @@
+import {ocAmountsV2} from './oc_v2.js';
 import {getPermissions} from './permissions.js';
 // P03-06 — reglas financieras aprobadas Santiago + Mau.
 // Preview-only hasta autorización productiva separada.
@@ -17,20 +18,20 @@ export function moneyBreakdownFromTotal(total,ivaRate=IVA_RATE_2027){
 }
 
 export function purchaseOrderTotals2027(ordenes=[]){
- let subtotal=0;
+ // Historical orders with no validated state or IVA basis are never assumed
+ // to be commitments; the caller must withhold any total dependent on them.
  const orders=(ordenes||[]).map(oc=>{
-  let ocSubtotal=0;
-  const lines=(oc.partidas||[]).map(p=>{
-   const cantidad=n(p.cantidad),precioUnit=n(p.precioUnit);
-   const lineSubtotal=cantidad*precioUnit;
-   ocSubtotal+=lineSubtotal;
-   return {...p,cantidad,precioUnit,...moneyBreakdownFromSubtotal(lineSubtotal)};
-  });
-  const totals=moneyBreakdownFromSubtotal(ocSubtotal);
-  subtotal+=ocSubtotal;
-  return {...oc,baseIva:'precioUnit sin IVA',lines,...totals};
+  const amounts=ocAmountsV2(oc);
+  const pending=!oc.ocStateV2||!amounts.known;
+  const committed=!pending&&['confirmada','en_expediente'].includes(oc.ocStateV2);
+  return {...oc,pending,committed,baseIva:pending?'IVA/estado por confirmar':amounts.lines.every(l=>l.ivaBasis==='mas_iva')?'precioUnit sin IVA':amounts.lines.every(l=>l.ivaBasis==='incluye_iva')?'IVA incluido':'IVA explícito por partida',
+   lines:amounts.lines.map(l=>({...l,subtotal:l.breakdown?.subtotal??null,iva:l.breakdown?.iva??null,total:l.breakdown?.total??null})),
+   subtotal:amounts.subtotal,iva:amounts.iva,total:amounts.total};
  });
- return {orders,...moneyBreakdownFromSubtotal(subtotal)};
+ const recognized=orders.filter(o=>o.committed);
+ const pending=orders.filter(o=>o.pending);
+ const sum=k=>Math.round(recognized.reduce((s,o)=>s+Math.round(o[k]*100),0))/100;
+ return {orders,recognized,pending,subtotal:sum('subtotal'),iva:sum('iva'),total:sum('total')};
 }
 
 export function returnCashoutCost2027(invoiceSubtotal){

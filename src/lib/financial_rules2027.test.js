@@ -8,7 +8,7 @@ test('P03-06 IVA centralizado 16% y desglose subtotal IVA total',()=>{
 });
 
 test('P03-06 OC precioUnit es sin IVA',()=>{
- const x=purchaseOrderTotals2027([{folio:'OC-1',partidas:[{cantidad:2,precioUnit:100}]}]);
+ const x=purchaseOrderTotals2027([{ocStateV2:'confirmada',folio:'OC-1',partidas:[{cantidad:2,precioUnit:100,ivaBasis:'mas_iva'}]}]);
  assert.equal(x.subtotal,200); assert.equal(x.iva,32); assert.equal(x.total,232);
  assert.equal(x.orders[0].baseIva,'precioUnit sin IVA');
 });

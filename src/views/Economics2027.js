@@ -22,6 +22,7 @@ function display(item,name){
  if(typeof item.value==='number') return ratioNames.has(name)?(item.value*100).toFixed(1)+'%':fmt(item.value);
  return String(item.value);
 }
+const amount=v=>v==null?'Por confirmar':fmt(v);
 function Breakdown({item}){
  const b=item?.breakdown;
  if(!b)return null;
@@ -68,8 +69,8 @@ export default function Economics2027({project,vehicles=[],user,onUpdate}){
    k==='B'&&econ.B.ordenes?.length>0&&h('div',{style:{marginBottom:7}},
      econ.B.ordenes.map(oc=>h('div',{key:oc.id||oc.folio,style:{fontSize:10,padding:'6px 0',borderTop:'1px solid var(--b2)'}},
        h('strong',{style:{fontSize:12.5}},oc.folio||oc.id||'OC'),' · Base IVA: ',oc.baseIva,
-       h('div',{style:{color:'var(--t2)',fontSize:11.5,marginTop:5}},'Subtotal '+fmt(oc.subtotal)+' · IVA '+fmt(oc.iva)+' · Total '+fmt(oc.total)),
-       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',fontSize:11,marginTop:4}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio s/IVA '+(ln.precioUnit??'No disponible')+' · Subtotal '+fmt(ln.subtotal)+' · IVA '+fmt(ln.iva)+' · Total '+fmt(ln.total)))
+       h('div',{style:{color:'var(--t2)',fontSize:11.5,marginTop:5}},(oc.committed?'Compromiso vigente':'No contabilizada')+' · Subtotal '+amount(oc.subtotal)+' · IVA '+amount(oc.iva)+' · Total '+amount(oc.total)),
+       oc.lines.map((ln,i)=>h('div',{key:i,style:{color:'var(--t2)',fontSize:11,marginTop:4}},ln.concept+' · Cant. '+(ln.cantidad??'No disponible')+' · Precio capturado '+amount(ln.precioUnit)+' ('+(ln.ivaBasis==='incluye_iva'?'IVA incluido':ln.ivaBasis==='mas_iva'?'+ IVA':'IVA por confirmar')+') · Subtotal '+amount(ln.subtotal)+' · IVA '+amount(ln.iva)+' · Total '+amount(ln.total)))
      ))
    ),
    Object.entries(econ[k]).map(([name,item])=>h(LayerLine,{key:name,name,item}))
