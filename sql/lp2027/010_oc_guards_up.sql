@@ -10,7 +10,7 @@ begin
  if tg_op<>'DELETE' then after_orders:=coalesce(new.data->'ordenesCompra','[]'::jsonb);end if;
  if before_orders=after_orders then if tg_op='DELETE' then return old;else return new;end if;end if;
  if jsonb_typeof(before_orders)<>'array' or jsonb_typeof(after_orders)<>'array' then raise exception 'OC: estructura inválida' using errcode='23514';end if;
- if exists(select 1 from jsonb_array_elements(before_orders) o where not exists(select 1 from jsonb_array_elements(after_orders) n where n->>'id'=o->>'id')) then
+ if exists(select 1 from jsonb_array_elements(before_orders) as prev_row(item) where not exists(select 1 from jsonb_array_elements(after_orders) as next_row(item) where next_row.item->>'id'=prev_row.item->>'id')) then
   raise exception 'OC: prohibido retirar registro' using errcode='23514';
  end if;
  claims:=coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb;
