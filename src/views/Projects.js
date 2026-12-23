@@ -102,7 +102,7 @@ export function ProjectsList({ projects, vehicles, archivedProjects=[], archived
 
   const aplicarFiltros = (list) => {
     if(soloMios && miNombre) list=list.filter(p=>p.responsable===miNombre);
-    if(search){const q=search.toLowerCase();list=list.filter(p=>(p.name||'').toLowerCase().includes(q)||(p.dependencia||'').toLowerCase().includes(q)||(p.numLicitacion||'').toLowerCase().includes(q));}
+    if(search.trim()){const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const q=norm(search.trim());list=list.filter(p=>[p.name,p.dependencia,p.numLicitacion,p.folioProyecto,...(Array.isArray(p.historicalNamesV2)?p.historicalNamesV2:[])].some(v=>norm(v).includes(q)));}
     if(empresa!=='all')list=list.filter(p=>p.company===empresa);
     if(categoria!=='all')list=list.filter(p=>categoriaProyecto(p.productType)===categoria);
     if(status!=='all')list=list.filter(p=>p.status===status);

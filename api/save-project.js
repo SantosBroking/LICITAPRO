@@ -134,6 +134,31 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
       if(!guard.ok)return res.status(409).json({ok:false,error:guard.error});
     }catch(e){return res.status(502).json({ok:false,error:'No se pudo validar el Directorio'});}
   }
+  // B8: retain previous names on the server; never trust client-supplied history.
+  const previousNames=Array.isArray(originalProject?.historicalNamesV2)?originalProject.historicalNamesV2.filter(v=>typeof v==='string'&&v.trim()):[];
+  const previousName=typeof originalProject?.name==='string'?originalProject.name.trim():'';
+  const currentName=typeof nuevoProject.name==='string'?nuevoProject.name.trim():'';
+  const historicalNames=[...new Set([...previousNames,...(previousName&&previousName!==currentName?[previousName]:[])])];
+  if(historicalNames.length) nuevoProject.historicalNamesV2=historicalNames;
+  else delete nuevoProject.historicalNamesV2;
+  // B8: preserve the canonical historical folio, including when absent.
+  if(originalProject){
+    if(Object.prototype.hasOwnProperty.call(originalProject,'folioProyecto')) nuevoProject.folioProyecto=originalProject.folioProyecto;
+    else delete nuevoProject.folioProyecto;
+  }
+  if(!originalProject){
+    try{
+      const r=await fetch(`${SUPA_URL}/rest/v1/projects?user_id=eq.${WORKSPACE_ID}&select=folioProyecto:data->>folioProyecto`,{headers:restHeaders});
+      if(!r.ok)throw Error('No se pudo consultar folios');
+      const rows=await r.json();
+      const {generarFolioProyecto,generarFolioCotizacion}=await import('../src/lib/utils.js');
+      const provisional=nuevoProject.folioProyecto;
+      nuevoProject.folioProyecto=generarFolioProyecto(nuevoProject.company,nuevoProject.tipoOperacion,Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Mexico_City',year:'numeric'}).format(new Date())),rows);
+      if(!nuevoProject.cotizacion?.folio||nuevoProject.cotizacion.folio===generarFolioCotizacion(provisional,1)){
+        nuevoProject.cotizacion={...(nuevoProject.cotizacion||{}),folio:generarFolioCotizacion(nuevoProject.folioProyecto,1)};
+      }
+    }catch(e){return res.status(502).json({ok:false,error:'No se pudo asignar el folio del proyecto'});}
+  }
   const statusGuard=validateProjectStatusSaveV2(originalProject,nuevoProject,appUser);if(!statusGuard.ok)return res.status(409).json({ok:false,error:statusGuard.error});
   const {validateOCSaveV2,ocSignerCapabilityV2}=await import('../src/lib/oc_v2.js');
   const ocGuard=validateOCSaveV2(originalProject,nuevoProject,{...appUser,ocSigner:ocSignerCapabilityV2(appUser.id,process.env.LP_OC_SIGNER_IDS)});if(!ocGuard.ok)return res.status(409).json({ok:false,error:ocGuard.error});
@@ -195,11 +220,12 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
     } else {
       const r=await fetch(`${SUPA_URL}/rest/v1/projects?on_conflict=id&select=data,updated_at`,{
         method:'POST',
-        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
+        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'return=representation'},
         body:JSON.stringify({id:incomingProject.id,user_id:WORKSPACE_ID,data:nuevoProject,updated_at:saveAt}),
       });
       if(!r.ok){
         const detalle=await r.text().catch(()=>'');
+        if(r.status===409)return res.status(409).json({ok:false,code:'PROJECT_CREATE_CONFLICT',error:'Conflicto al crear proyecto. Recarga y vuelve a intentar.'});
         console.error('[save-project] Error HTTP al crear:',r.status,detalle);
         return res.status(502).json({ok:false,error:'No se pudo guardar el proyecto'});
       }
