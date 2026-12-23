@@ -134,6 +134,11 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
       if(!guard.ok)return res.status(409).json({ok:false,error:guard.error});
     }catch(e){return res.status(502).json({ok:false,error:'No se pudo validar el Directorio'});}
   }
+  // B8: preserve the canonical historical folio, including when absent.
+  if(originalProject){
+    if(Object.prototype.hasOwnProperty.call(originalProject,'folioProyecto')) nuevoProject.folioProyecto=originalProject.folioProyecto;
+    else delete nuevoProject.folioProyecto;
+  }
   const statusGuard=validateProjectStatusSaveV2(originalProject,nuevoProject,appUser);if(!statusGuard.ok)return res.status(409).json({ok:false,error:statusGuard.error});
   const {validateOCSaveV2,ocSignerCapabilityV2}=await import('../src/lib/oc_v2.js');
   const ocGuard=validateOCSaveV2(originalProject,nuevoProject,{...appUser,ocSigner:ocSignerCapabilityV2(appUser.id,process.env.LP_OC_SIGNER_IDS)});if(!ocGuard.ok)return res.status(409).json({ok:false,error:ocGuard.error});
@@ -195,7 +200,7 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
     } else {
       const r=await fetch(`${SUPA_URL}/rest/v1/projects?on_conflict=id&select=data,updated_at`,{
         method:'POST',
-        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
+        headers:{...restHeaders,'Content-Type':'application/json',Prefer:'return=representation'},
         body:JSON.stringify({id:incomingProject.id,user_id:WORKSPACE_ID,data:nuevoProject,updated_at:saveAt}),
       });
       if(!r.ok){
