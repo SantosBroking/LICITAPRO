@@ -162,7 +162,7 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
     onUpdateProject&&onUpdateProject({...p,alertasDescartadas:[...current,key]});
   };
 
-  if(classic) return h('div',null,
+  if(classic&&isAdmin) return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12,gap:8,flexWrap:'wrap'}},
       h('button',{onClick:()=>setClassic(false),style:{fontSize:12,minHeight:44}},'← Inicio 2027'),
       h(LensPicker,{lens,onChange:setLens})
@@ -223,7 +223,7 @@ export function Home2027({projects,vehicles,classicProjects,classicVehicles,comp
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:10,flexWrap:'wrap',marginBottom:14}},
       h('div',null,h('div',{className:'page-title'},'Inicio'),h('div',{style:{fontSize:12,color:'var(--t2)',marginTop:3}},'Dirección y operación sobre datos existentes. La lente ordena prioridades; nunca oculta asuntos.')),
-      h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h(LensPicker,{lens,onChange:setLens}),h('button',{onClick:()=>setClassic(true),style:{fontSize:11,minHeight:44}},'Vista clásica'))
+      h('div',{style:{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}},h(LensPicker,{lens,onChange:setLens}),isAdmin&&h('details',null,h('summary',{style:{fontSize:11,cursor:'pointer'}},'Opciones de administrador'),h('button',{onClick:()=>setClassic(true),style:{fontSize:11,minHeight:44}},'Vista clásica')))
     ),
 
     h(Section,{title:'1. Situación general'},situation),
