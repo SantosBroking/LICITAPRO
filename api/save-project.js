@@ -148,12 +148,12 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
   }
   if(!originalProject){
     try{
-      const r=await fetch(`${SUPA_URL}/rest/v1/projects?user_id=eq.${WORKSPACE_ID}&select=data->folioProyecto`,{headers:restHeaders});
+      const r=await fetch(`${SUPA_URL}/rest/v1/projects?user_id=eq.${WORKSPACE_ID}&select=folioProyecto:data->>folioProyecto`,{headers:restHeaders});
       if(!r.ok)throw Error('No se pudo consultar folios');
       const rows=await r.json();
       const {generarFolioProyecto,generarFolioCotizacion}=await import('../src/lib/utils.js');
       const provisional=nuevoProject.folioProyecto;
-      nuevoProject.folioProyecto=generarFolioProyecto(nuevoProject.company,nuevoProject.tipoOperacion,new Date().getFullYear(),rows);
+      nuevoProject.folioProyecto=generarFolioProyecto(nuevoProject.company,nuevoProject.tipoOperacion,Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/Mexico_City',year:'numeric'}).format(new Date())),rows);
       if(!nuevoProject.cotizacion?.folio||nuevoProject.cotizacion.folio===generarFolioCotizacion(provisional,1)){
         nuevoProject.cotizacion={...(nuevoProject.cotizacion||{}),folio:generarFolioCotizacion(nuevoProject.folioProyecto,1)};
       }
