@@ -146,6 +146,19 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
     if(Object.prototype.hasOwnProperty.call(originalProject,'folioProyecto')) nuevoProject.folioProyecto=originalProject.folioProyecto;
     else delete nuevoProject.folioProyecto;
   }
+  if(!originalProject){
+    try{
+      const r=await fetch(`${SUPA_URL}/rest/v1/projects?user_id=eq.${WORKSPACE_ID}&select=data->folioProyecto`,{headers:restHeaders});
+      if(!r.ok)throw Error('No se pudo consultar folios');
+      const rows=await r.json();
+      const {generarFolioProyecto,generarFolioCotizacion}=await import('../src/lib/utils.js');
+      const provisional=nuevoProject.folioProyecto;
+      nuevoProject.folioProyecto=generarFolioProyecto(nuevoProject.company,nuevoProject.tipoOperacion,new Date().getFullYear(),rows);
+      if(!nuevoProject.cotizacion?.folio||nuevoProject.cotizacion.folio===generarFolioCotizacion(provisional,1)){
+        nuevoProject.cotizacion={...(nuevoProject.cotizacion||{}),folio:generarFolioCotizacion(nuevoProject.folioProyecto,1)};
+      }
+    }catch(e){return res.status(502).json({ok:false,error:'No se pudo asignar el folio del proyecto'});}
+  }
   const statusGuard=validateProjectStatusSaveV2(originalProject,nuevoProject,appUser);if(!statusGuard.ok)return res.status(409).json({ok:false,error:statusGuard.error});
   const {validateOCSaveV2,ocSignerCapabilityV2}=await import('../src/lib/oc_v2.js');
   const ocGuard=validateOCSaveV2(originalProject,nuevoProject,{...appUser,ocSigner:ocSignerCapabilityV2(appUser.id,process.env.LP_OC_SIGNER_IDS)});if(!ocGuard.ok)return res.status(409).json({ok:false,error:ocGuard.error});
@@ -212,6 +225,7 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
       });
       if(!r.ok){
         const detalle=await r.text().catch(()=>'');
+        if(r.status===409)return res.status(409).json({ok:false,code:'PROJECT_CREATE_CONFLICT',error:'Conflicto al crear proyecto. Recarga y vuelve a intentar.'});
         console.error('[save-project] Error HTTP al crear:',r.status,detalle);
         return res.status(502).json({ok:false,error:'No se pudo guardar el proyecto'});
       }
