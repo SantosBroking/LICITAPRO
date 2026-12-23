@@ -134,6 +134,13 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
       if(!guard.ok)return res.status(409).json({ok:false,error:guard.error});
     }catch(e){return res.status(502).json({ok:false,error:'No se pudo validar el Directorio'});}
   }
+  // B8: retain previous names on the server; never trust client-supplied history.
+  const previousNames=Array.isArray(originalProject?.historicalNamesV2)?originalProject.historicalNamesV2.filter(v=>typeof v==='string'&&v.trim()):[];
+  const previousName=typeof originalProject?.name==='string'?originalProject.name.trim():'';
+  const currentName=typeof nuevoProject.name==='string'?nuevoProject.name.trim():'';
+  const historicalNames=[...new Set([...previousNames,...(previousName&&previousName!==currentName?[previousName]:[])])];
+  if(historicalNames.length) nuevoProject.historicalNamesV2=historicalNames;
+  else delete nuevoProject.historicalNamesV2;
   // B8: preserve the canonical historical folio, including when absent.
   if(originalProject){
     if(Object.prototype.hasOwnProperty.call(originalProject,'folioProyecto')) nuevoProject.folioProyecto=originalProject.folioProyecto;
