@@ -138,3 +138,11 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_backfill_seed.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/backfill_dry_run.sql
+      - name: History retention and workspace folios
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_013_shim.sql
+          for n in 1 2; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/013_history_up.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/test_013_history.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/lp2027/013_history_down.sql
+          done

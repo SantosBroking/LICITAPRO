@@ -6,7 +6,7 @@ const require=createRequire(import.meta.url);
 const response=(body,status=200)=>({ok:status>=200&&status<300,status,async json(){return JSON.parse(JSON.stringify(body));},async text(){return JSON.stringify(body)}});
 function harness(){let status=200,payload=null;return {res:{status(c){status=c;return this},json(v){payload=v;return v}},read:()=>({status,payload})};}
 
-async function invoke({type='aprobar_oferta',email='santiago@test.local',assigned='santiago@test.local',authorizer=true,versionIntegrity='hash1',storedIntegrity='hash1',itemStatus='pendiente',authId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}={}){
+async function invoke({conflict=false,type='aprobar_oferta',email='santiago@test.local',assigned='santiago@test.local',authorizer=true,versionIntegrity='hash1',storedIntegrity='hash1',itemStatus='pendiente',authId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}={}){
   const oldEnv=process.env.VERCEL_ENV,oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY,oldFetch=global.fetch,oldApprover=process.env.LP_APPROVER_USER_ID;
   process.env.VERCEL_ENV='production';process.env.SUPABASE_SERVICE_ROLE_KEY='service';
   process.env.LP_APPROVER_USER_ID='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -17,12 +17,12 @@ async function invoke({type='aprobar_oferta',email='santiago@test.local',assigne
     if(u.includes('/auth/v1/user'))return response({id:authId});
     if(u.includes('/user_profiles'))return response([{email,role:'admin',active:true}]);
     if(u.includes('/inbox_items')&&(opts.method||'GET')==='GET')return response([{
-      id:'i1',type,status:itemStatus,assigned_to:assigned,history:[],
+      id:'i1',updated_at:'2026-07-01T00:00:00.123Z',type,status:itemStatus,assigned_to:assigned,history:[],
       data:{quoteUid:'11111111-1111-4111-8111-111111111111',versionNumber:1,versionIntegrity}
     }]);
     if(u.includes('/lp_authorizers'))return response(authorizer?[{email,facultad:'aprobacion_oferta',active:true}]:[]);
     if(u.includes('/quote_version'))return response([{integrity:storedIntegrity}]);
-    if(u.includes('/inbox_items')&&opts.method==='PATCH')return response([{id:'i1',type,status:'aprobado'}]);
+    if(u.includes('/inbox_items')&&opts.method==='PATCH')return response(conflict?[]:[{id:'i1',type,status:'aprobado'}]);
     throw new Error('fetch inesperado '+u);
   };
   delete require.cache[require.resolve('../../api/inbox-update.js')];
@@ -58,4 +58,15 @@ test('tipo no DF-001 mantiene el camino legacy sin consultar registro ni versió
   assert.equal(r.status,200);
   assert.ok(r.calls.some(([u,m])=>u.includes('/inbox_items')&&m==='PATCH'));
   assert.ok(r.calls.every(([u])=>!u.includes('/lp_authorizers')&&!u.includes('/quote_version')));
+});
+
+test('Una revisión concurrente no pisa el historial y queda limitada al espacio de trabajo',async()=>{
+ const r=await invoke({type:'proyecto_nuevo',conflict:true});
+ assert.equal(r.status,409);
+ const urls=r.calls.filter(([u])=>u.includes('/inbox_items')).map(([u])=>new URL(u));
+ assert.equal(urls.length,2);
+ for(const url of urls)assert.ok(url.searchParams.get('user_id')?.startsWith('eq.'));
+ assert.equal(urls[1].searchParams.get('updated_at'),'eq.2026-07-01T00:00:00.123Z');
+ assert.equal(urls[1].searchParams.get('status'),'eq.pendiente');
+ assert.equal((await invoke({itemStatus:'cambios_solicitados'})).status,409);
 });

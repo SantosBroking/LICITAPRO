@@ -6,7 +6,7 @@
 /** Extrae todo el texto de un PDF */
 export async function extractPdfText(file) {
   const buf = await file.arrayBuffer();
-  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: buf, isEvalSupported:false }).promise;
   let text = '';
   for (let i = 1; i <= pdf.numPages; i++) {
     const pg = await pdf.getPage(i);

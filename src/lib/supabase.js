@@ -37,7 +37,7 @@ export const sb = IS_PRODUCTION
     : demoClient;
 
 if (typeof window !== 'undefined') {
-  window.__sb = sb; // diagnóstico
+  if(IS_DEMO) window.__sb = sb; // diagnóstico
   if (IS_DEMO) installDemoNetworkGuard();
   if (IS_PREVIEW_EXISTING) installPreviewExistingNetworkGuard();
 }
@@ -543,17 +543,6 @@ export async function uploadFileToStorage(path, file, maxSizeMB = 25) {
     return null;
   }
   return uploadToStorage(path, file, tipo || 'application/octet-stream');
-}
-
-/** Elimina un archivo de Storage (no falla si no existe). */
-export async function deleteFromStorage(path) {
-  try {
-    // Extraer solo el path relativo si viene la URL completa
-    const rel = path.includes('/storage/v1/') 
-      ? path.split('/object/public/'+BUCKET+'/')[1] 
-      : path;
-    if (rel) await sb.storage.from(BUCKET).remove([rel]);
-  } catch(e) { /* silencioso */ }
 }
 
 /** Dispara descarga de un archivo que puede ser base64 o URL de Storage */

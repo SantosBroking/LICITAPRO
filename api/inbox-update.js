@@ -54,6 +54,16 @@ function commercialRestDb(serviceKey){
 //      firmaStatus válido (uso real: 'visto_final') y opcionalmente
 //      cerrar:true para también fijar status:'cerrado' en la misma
 //      escritura atómica (evita un estado intermedio inconsistente).
+// Compare the stored revision and state inside the same UPDATE. A second
+// reviewer must reload instead of overwriting another decision or comment.
+function revisionFilter(row) {
+  const revision=row.updated_at?'eq.'+encodeURIComponent(row.updated_at):'is.null';
+  return '&updated_at='+revision+'&status=eq.'+encodeURIComponent(row.status);
+}
+function nextRevision(row) {
+  return new Date(Math.max(Date.now(), (Date.parse(row.updated_at)||0)+1)).toISOString();
+}
+
 module.exports = async function handler(req, res) {
   if (process.env.VERCEL_ENV !== 'production') {
     return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
@@ -124,7 +134,7 @@ module.exports = async function handler(req, res) {
   // Leer el pendiente actual para poder ANEXAR al historial, no reemplazarlo.
   let original;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo leer el pendiente' });
     const rows = await r.json();
     original = rows && rows[0];
@@ -139,7 +149,7 @@ module.exports = async function handler(req, res) {
   let df001=false;
   if(original.type==='proyecto_nuevo'||DF001_FACULTY[original.type]){
     if(!process.env.LP_APPROVER_USER_ID||authUser.id!==process.env.LP_APPROVER_USER_ID)return res.status(403).json({ok:false,error:'Solo el aprobador exclusivo puede decidir'});
-    if(['aprobado','rechazado','cerrado'].includes(original.status))return res.status(409).json({ok:false,error:'Decisión final'});
+    if(['aprobado','rechazado','cerrado','cambios_solicitados'].includes(original.status))return res.status(409).json({ok:false,error:'Decisión final'});
     if(!DF001_DECISIONES.has(status))return res.status(400).json({ok:false,error:'Decisión no válida'});
   }
   if (DF001_FACULTY[original.type]) {
@@ -164,11 +174,11 @@ module.exports = async function handler(req, res) {
   ];
 
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}`, {
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}${revisionFilter(original)}`, {
       method: 'PATCH',
       headers: { ...restHeaders, 'Content-Type':'application/json', Prefer:'return=representation' },
       body: JSON.stringify({
-        status, history: historialNuevo, updated_at: new Date().toISOString(),
+        status, history: historialNuevo, updated_at: nextRevision(original),
         // admin acaba de actuar sobre el pendiente, así que ya lo vio
         // (seen_by_admin_at). Esto genera una notificación NUEVA para
         // quien lo creó -- su "visto" se reinicia a null.
@@ -182,7 +192,8 @@ module.exports = async function handler(req, res) {
       return res.status(502).json({ ok:false, error:'No se pudo actualizar el pendiente' });
     }
     const rows = await r.json();
-    return res.status(200).json({ ok:true, item: rows && rows[0] });
+    if(!rows?.[0])return res.status(409).json({ok:false,error:'El pendiente cambió. Actualiza la bandeja antes de continuar.'});
+    return res.status(200).json({ ok:true, item: rows[0] });
   } catch(e) {
     console.error('[inbox-update] Excepción al actualizar:', e.message);
     return res.status(502).json({ ok:false, error:'No se pudo actualizar el pendiente' });
@@ -220,7 +231,8 @@ async function handleMarkSeen(res, profile, serviceKey, markSeenBody) {
       return res.status(502).json({ ok:false, error:'No se pudo leer el inbox' });
     }
   } else {
-    targetIds = ids.filter(id => typeof id === 'string' && id);
+    if(ids.some(id=>typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id)))return res.status(400).json({ok:false,error:'Identificador inválido'});
+    targetIds = [...new Set(ids)];
   }
 
   if (targetIds.length === 0) return res.status(200).json({ ok:true, updated:0 });
@@ -232,7 +244,7 @@ async function handleMarkSeen(res, profile, serviceKey, markSeenBody) {
   if (!isAdmin) {
     try {
       const idsParam = targetIds.map(id => encodeURIComponent(id)).join(',');
-      const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=in.(${idsParam})&select=id,created_by,assigned_to`, { headers:restHeaders });
+      const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=in.(${idsParam})&select=id,created_by,assigned_to`, { headers:restHeaders });
       if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo verificar la propiedad de los pendientes' });
       const rows = await r.json();
       targetIds = rows.filter(row => row.created_by === profile.email || row.assigned_to === profile.email).map(row => row.id);
@@ -245,12 +257,13 @@ async function handleMarkSeen(res, profile, serviceKey, markSeenBody) {
   if (targetIds.length === 0) return res.status(200).json({ ok:true, updated:0 });
 
   // ── El campo a actualizar SIEMPRE sale del rol real, nunca del cliente. ──
+  const ownership = isAdmin?'':'&or=(created_by.eq.'+encodeURIComponent(profile.email)+',assigned_to.eq.'+encodeURIComponent(profile.email)+')';
   const campo = isAdmin ? 'seen_by_admin_at' : 'seen_by_creator_at';
   const ahora = new Date().toISOString();
   const idsParam = targetIds.map(id => encodeURIComponent(id)).join(',');
 
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=in.(${idsParam})`, {
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=in.(${idsParam})${ownership}&${campo}=is.null`, {
       method: 'PATCH',
       headers: { ...restHeaders, 'Content-Type':'application/json' },
       body: JSON.stringify({ [campo]: ahora }),
@@ -283,7 +296,7 @@ async function handleComment(res, profile, serviceKey, commentBody) {
 
   let original;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo leer el pendiente' });
     const rows = await r.json();
     original = rows && rows[0];
@@ -309,12 +322,12 @@ async function handleComment(res, profile, serviceKey, commentBody) {
   // rol real de quien comenta -- quien comenta ya lo vio; el otro lado
   // queda en null (notificación nueva para la otra parte).
   const ahora = new Date().toISOString();
-  const patchBody = { history: historialNuevo, updated_at: ahora };
+  const patchBody = { history: historialNuevo, updated_at: nextRevision(original) };
   if (isAdmin) { patchBody.seen_by_admin_at = ahora; patchBody.seen_by_creator_at = null; }
   else { patchBody.seen_by_creator_at = ahora; patchBody.seen_by_admin_at = null; }
 
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}`, {
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}${revisionFilter(original)}`, {
       method: 'PATCH',
       headers: { ...restHeaders, 'Content-Type':'application/json', Prefer:'return=representation' },
       body: JSON.stringify(patchBody),
@@ -325,7 +338,8 @@ async function handleComment(res, profile, serviceKey, commentBody) {
       return res.status(502).json({ ok:false, error:'No se pudo guardar el comentario' });
     }
     const rows = await r.json();
-    return res.status(200).json({ ok:true, item: rows && rows[0] });
+    if(!rows?.[0])return res.status(409).json({ok:false,error:'El pendiente cambió. Actualiza la bandeja antes de continuar.'});
+    return res.status(200).json({ ok:true, item: rows[0] });
   } catch(e) {
     console.error('[inbox-update:comment] Excepción al comentar:', e.message);
     return res.status(502).json({ ok:false, error:'No se pudo guardar el comentario' });
@@ -350,7 +364,7 @@ async function handleFirma(res, profile, serviceKey, firmaBody) {
 
   let original;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}&select=*`, { headers:restHeaders });
     if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo leer el pendiente' });
     const rows = await r.json();
     original = rows && rows[0];
@@ -419,7 +433,7 @@ async function handleFirma(res, profile, serviceKey, firmaBody) {
     { accion:accionHistorial, por:profile.email, fecha:ahora, comentario:'' },
   ];
 
-  const patchBody = { data:dataNueva, history:historialNuevo, updated_at:ahora };
+  const patchBody = { data:dataNueva, history:historialNuevo, updated_at:nextRevision(original) };
   if (debeCerrar) patchBody.status = 'cerrado';
   // El campo "visto" que se actualiza SIEMPRE sale del rol real de quien
   // actúa -- mismo criterio que comment/mark_seen.
@@ -427,7 +441,7 @@ async function handleFirma(res, profile, serviceKey, firmaBody) {
   else { patchBody.seen_by_creator_at = ahora; patchBody.seen_by_admin_at = null; }
 
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?id=eq.${encodeURIComponent(id)}`, {
+    const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=eq.${encodeURIComponent(id)}${revisionFilter(original)}`, {
       method: 'PATCH',
       headers: { ...restHeaders, 'Content-Type':'application/json', Prefer:'return=representation' },
       body: JSON.stringify(patchBody),
@@ -438,7 +452,8 @@ async function handleFirma(res, profile, serviceKey, firmaBody) {
       return res.status(502).json({ ok:false, error:'No se pudo actualizar la firma' });
     }
     const rows = await r.json();
-    return res.status(200).json({ ok:true, item: rows && rows[0] });
+    if(!rows?.[0])return res.status(409).json({ok:false,error:'El pendiente cambió. Actualiza la bandeja antes de continuar.'});
+    return res.status(200).json({ ok:true, item: rows[0] });
   } catch(e) {
     console.error('[inbox-update:firma] Excepción al actualizar:', e.message);
     return res.status(502).json({ ok:false, error:'No se pudo actualizar la firma' });
