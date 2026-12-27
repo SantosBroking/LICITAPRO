@@ -97,6 +97,7 @@ module.exports = async function handler(req, res) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceKey) return res.status(500).json({ ok:false, error:'No se puede procesar la solicitud' });
 
+  if(profile.role==='empleado'&&!profile.email)return res.status(403).json({ok:false,error:'Falta la identidad del empleado'});
   profile={...profile,id:authUser.id};
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch(e) { body = null; } }
@@ -244,10 +245,10 @@ async function handleMarkSeen(res, profile, serviceKey, markSeenBody) {
   if (!isAdmin) {
     try {
       const idsParam = targetIds.map(id => encodeURIComponent(id)).join(',');
-      const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=in.(${idsParam})&select=id,created_by,assigned_to`, { headers:restHeaders });
+      const r = await fetch(`${SUPA_URL}/rest/v1/inbox_items?user_id=eq.${WORKSPACE_ID}&id=in.(${idsParam})&select=id,type,created_by,assigned_to`, { headers:restHeaders });
       if (!r.ok) return res.status(502).json({ ok:false, error:'No se pudo verificar la propiedad de los pendientes' });
       const rows = await r.json();
-      targetIds = rows.filter(row => row.created_by === profile.email || row.assigned_to === profile.email).map(row => row.id);
+      targetIds = rows.filter(row => !DF001_FACULTY[row.type] && (row.created_by === profile.email || row.assigned_to === profile.email)).map(row => row.id);
     } catch(e) {
       console.error('[inbox-update:mark_seen] Error verificando propiedad:', e.message);
       return res.status(502).json({ ok:false, error:'No se pudo verificar la propiedad de los pendientes' });
@@ -309,7 +310,7 @@ async function handleComment(res, profile, serviceKey, commentBody) {
   // Empleado solo puede comentar en lo suyo (created_by) o lo que le
   // asignen (assigned_to) -- verificado contra la base real, nunca contra
   // lo que el cliente diga.
-  if (!isAdmin && original.created_by !== profile.email && original.assigned_to !== profile.email) {
+  if (!isAdmin && (DF001_FACULTY[original.type] || (original.created_by !== profile.email && original.assigned_to !== profile.email))) {
     return res.status(403).json({ ok:false, error:'No puedes responder a un pendiente que no es tuyo' });
   }
 

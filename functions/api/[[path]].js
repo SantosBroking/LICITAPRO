@@ -16,7 +16,7 @@ const HANDLERS=new Map([
 ['/api/monthly-email',monthlyEmail],['/api/save-company',saveCompany],
 ['/api/save-project',saveProject],['/api/send-email',sendEmail],
 ]);
-const ENV_KEYS=['SUPABASE_SERVICE_ROLE_KEY','ANTHROPIC_API_KEY','RESEND_API_KEY'];
+const ENV_KEYS=['CRON_SECRET','SUPABASE_SERVICE_ROLE_KEY','ANTHROPIC_API_KEY','RESEND_API_KEY'];
 
 function installRuntimeEnv(env={}){
   process.env.VERCEL_ENV=env.LP_DEPLOY_ENV==='production'?'production':'preview';

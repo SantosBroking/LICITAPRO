@@ -1,3 +1,4 @@
+const { DF001_FACULTY } = require('./_lib/commercial2027.js');
 const SUPA_URL = 'https://lzogvusabogzitwnlttb.supabase.co';
 const SUPA_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6b2d2dXNhYm9neml0d25sdHRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNjY0NDEsImV4cCI6MjA5NTg0MjQ0MX0.IbX6NCBOOMdl9CAjn82GlOlIpRgolLZf_kLso35UK58';
 const WORKSPACE_ID = '31daca2f-17ff-4ce1-83ca-99e2b31094b7';
@@ -54,6 +55,7 @@ module.exports = async function handler(req, res) {
     // Fase 2G -- empleado ve sus propios pendientes Y los que le asignen
     // explícitamente (created_by O assigned_to = su email). Antes solo
     // veía lo que él mismo creaba.
+    if(!profile.email)return res.status(403).json({ok:false,error:'Falta la identidad del empleado'});
     const emailParam = encodeURIComponent(profile.email);
     query += `&or=(created_by.eq.${emailParam},assigned_to.eq.${emailParam})`;
   }
@@ -68,7 +70,9 @@ module.exports = async function handler(req, res) {
     // motivo regresara otra cosa (objeto de error con 200, null, etc.),
     // nunca se debe dejar que eso se propague como "items" ni rompa el
     // cálculo de unreadCount de abajo.
-    items = Array.isArray(parsed) ? parsed : [];
+    if(!Array.isArray(parsed))throw Error('Respuesta inesperada');
+    items = isAdmin ? parsed : parsed.filter(i=>i && !DF001_FACULTY[i.type] &&
+      (i.created_by===profile.email||i.assigned_to===profile.email));
   } catch(e) {
     console.error('[inbox-list] Error leyendo inbox_items:', e.message);
     return res.status(502).json({ ok:false, error:'No se pudo leer el inbox' });

@@ -12,6 +12,10 @@ module.exports = async function handler(req, res) {
   if (process.env.VERCEL_ENV !== 'production') {
     return res.status(503).json({ ok:false, error:'Deshabilitado fuera de producción' });
   }
+  if (req.method !== 'GET') return res.status(405).json({ok:false,error:'Método no permitido'});
+  const secret=process.env.CRON_SECRET;
+  if (!secret || req.headers?.authorization!=='Bearer '+secret)
+    return res.status(401).json({ok:false,error:'Programador no autenticado'});
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(500).json({ ok: false, error: 'RESEND_API_KEY no encontrada' });
 
@@ -45,11 +49,5 @@ module.exports = async function handler(req, res) {
     }),
   });
 
-  const data = await response.json();
-  // Devolver respuesta completa de Resend para debug
-  return res.status(response.ok ? 200 : 500).json({ 
-    ok: response.ok, 
-    status: response.status,
-    resend: data 
-  });
+  return res.status(response.ok ? 200 : 502).json({ok:response.ok});
 };

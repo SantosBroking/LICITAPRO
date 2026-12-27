@@ -17,7 +17,7 @@ globalThis.fetch=async(input,init={})=>{const u=String(input),m=(init.method||'G
  if(u.includes('api.anthropic.com'))return j({content:[{type:'text',text:'fixture'}]});
  if(u.includes('api.resend.com')){resendCalls++;return j({id:'email-fixture'});}
  return j({});};
-process.env.VERCEL_ENV='production';process.env.SUPABASE_SERVICE_ROLE_KEY='fixture';process.env.ANTHROPIC_API_KEY='fixture';process.env.RESEND_API_KEY='fixture';
+process.env.CRON_SECRET='cron-fixture';process.env.VERCEL_ENV='production';process.env.SUPABASE_SERVICE_ROLE_KEY='fixture';process.env.ANTHROPIC_API_KEY='fixture';process.env.RESEND_API_KEY='fixture';
 const specs={
 'admin-users':['POST',{action:'list'}],'ai-proxy':['POST',{messages:[{role:'user',content:'fixture'}],tipo:'desconocido'}],
 'get-workspace-data':['GET',null],'inbox-create':['POST',{type:'otro',title:'Fixture'}],'inbox-list':['GET',null],
@@ -29,11 +29,11 @@ const pct=(a,p)=>[...a].sort((x,y)=>x-y)[Math.floor((a.length-1)*p)];
 for(const [name,[method,body]] of Object.entries(specs)){
  const vals=[];let bad=0;
  for(let i=0;i<100;i++){
-  const req={method,headers:{authorization:'Bearer fixture','content-type':'application/json'},body:body?JSON.stringify(body):undefined};
+  const req={method,headers:{authorization:name==='monthly-email'?'Bearer cron-fixture':'Bearer fixture','content-type':'application/json'},body:body?JSON.stringify(body):undefined};
   let status=200,payload;const res={status(c){status=c;return this},json(x){payload=x;return x}};
   const c0=process.cpuUsage();await handlers[name](req,res);const c=process.cpuUsage(c0);vals.push((c.user+c.system)/1000);if(status!==200)bad++;
  }
  const row={route:name,runs:100,bad,p50:+pct(vals,.5).toFixed(3),p95:+pct(vals,.95).toFixed(3),max:+Math.max(...vals).toFixed(3)};
  console.log(JSON.stringify(row));if(bad)throw new Error(name+' non-200');
 }
-resendCalls=0;{let status=200;const res={status(c){status=c;return this},json(x){return x}};await handlers['monthly-email']({},res);console.log(JSON.stringify({cron:'monthly-email',status,simulatedSendCalls:resendCalls,realEmailSent:false}));if(status!==200||resendCalls!==1)throw new Error('cron');}
+resendCalls=0;{let status=200;const res={status(c){status=c;return this},json(x){return x}};await handlers['monthly-email']({method:'GET',headers:{authorization:'Bearer cron-fixture'}},res);console.log(JSON.stringify({cron:'monthly-email',status,simulatedSendCalls:resendCalls,realEmailSent:false}));if(status!==200||resendCalls!==1)throw new Error('cron');}

@@ -34,12 +34,12 @@ const specs={
  'save-project':{method:'POST',body:{entity:'project',payload:project,expected_updated_at:'2026-01-01T00:00:00Z'}},
  'send-email':{method:'POST',body:{from:'Fixture <fixture@example.invalid>',to:['dest@example.invalid'],subject:'Prueba ficticia',html:'<p>Ficticio</p>'}},
 };
-const env={LP_DEPLOY_ENV:'production',SUPABASE_SERVICE_ROLE_KEY:'service-fixture',ANTHROPIC_API_KEY:'anthropic-fixture',RESEND_API_KEY:'resend-fixture'};
+const env={LP_DEPLOY_ENV:'production',CRON_SECRET:'cron-fixture',SUPABASE_SERVICE_ROLE_KEY:'service-fixture',ANTHROPIC_API_KEY:'anthropic-fixture',RESEND_API_KEY:'resend-fixture'};
 function pct(a,p){const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor((s.length-1)*p))]}
 for(const [route,s] of Object.entries(specs)){
  const vals=[];let bad=0;
  for(let i=0;i<100;i++){
-  const req=new Request('https://fixture.invalid/api/'+route,{method:s.method,headers:{authorization:'Bearer fixture-token','content-type':'application/json'},body:s.body?JSON.stringify(s.body):undefined});
+  const req=new Request('https://fixture.invalid/api/'+route,{method:s.method,headers:{authorization:route==='monthly-email'?'Bearer cron-fixture':'Bearer fixture-token','content-type':'application/json'},body:s.body?JSON.stringify(s.body):undefined});
   const c0=process.cpuUsage();
   const r=await onRequest({env,request:req});
   const c=process.cpuUsage(c0);vals.push((c.user+c.system)/1000);
@@ -53,7 +53,7 @@ for(const [route,s] of Object.entries(specs)){
 }
 resendCalls=0;
 let waited=null;
-const cronResult=await cronWorker.scheduled({}, {LP_DEPLOY_ENV:'production',RESEND_API_KEY:'resend-fixture'}, {waitUntil(p){waited=p;}});
+const cronResult=await cronWorker.scheduled({}, {LP_DEPLOY_ENV:'production',CRON_SECRET:'cron-fixture',RESEND_API_KEY:'resend-fixture'}, {waitUntil(p){waited=p;}});
 if(waited) await waited;
 console.log(JSON.stringify({cron:'monthly-email',status:cronResult.status,simulatedSendCalls:resendCalls,realEmailSent:false}));
 if(cronResult.status!==200||resendCalls!==1) throw new Error('Cron aislado no produjo exactamente un envío simulado');
