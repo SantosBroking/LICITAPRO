@@ -60,7 +60,7 @@ export class Operations {
      let source;
      if(action==='create'&&cmd.input.source){
       const key=required(cmd.input.source);
-      const p=await this.source?.(client,key);
+      const p=await this.source?.(client,key,cmd.input,society);
       check(p&&p.id===key&&!p.archived&&projectSociety(p)===society,'El proyecto no está disponible en la sociedad seleccionada.',403);
       source={id:key,folio:p.folioProyecto||'',quote:p.cotizacion?.folio||'',name:p.name||key};
      }

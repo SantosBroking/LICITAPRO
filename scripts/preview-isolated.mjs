@@ -3,7 +3,7 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createRequire} from 'node:module';
-const operations=process.argv[3]?await (await import('./operations-lab.mjs')).lab(process.argv[3]):null;
+const operations=process.argv[3]?await (await import('./operations-lab.mjs')).lab(process.argv[3],process.argv[4]?'lp_m2_test':'lp_m2'):null;
 const deps=resolve(process.argv[2]||'node_modules');
 const require=createRequire(deps+'/placeholder.cjs');
 const {buildSync}=require('esbuild');
@@ -41,4 +41,4 @@ createServer((req,res)=>{
   if(!data)throw Error();
   res.writeHead(200,{'Content-Type':types[path.split('.').pop()]||'text/html;charset=utf-8'}).end(data);
  }catch{res.writeHead(404).end();}
-}).listen(Number(process.argv[4]||3000),'0.0.0.0');
+}).listen(Number(process.argv[4]||3000),process.argv[4]?'127.0.0.1':'0.0.0.0');

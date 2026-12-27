@@ -25,11 +25,17 @@ export async function seed(pool){
 }
 // The owner-only laboratory has selectable synthetic identities. Tokens are
 // server generated, kept in memory and never used for production identity.
-export async function lab(directory){
- const pool=new pg.Pool(config(directory)),sessions=new Map();
+export async function lab(directory,database){
+ const pool=new pg.Pool(config(directory,database)),sessions=new Map();
  await pool.query('select revision from lp_execution.books limit 1');
  const projects=createInitialDemoState().tables.projects.map(r=>r.data);
- const store=new Operations(pool,{workspace:labSpace,source:async(_,id)=>projects.find(p=>p.id===id)});
+ const store=new Operations(pool,{workspace:labSpace,source:async(_,id,x,society)=>{
+  const seed=projects.find(p=>p.id===id);
+  if(seed)return seed;
+  // New legacy projects only exist in the local synthetic workspace.
+  if(/^proj-[A-Za-z0-9-]+$/.test(id)&&typeof x.sourceName==='string'&&x.sourceName.length<=140)
+   return {id,name:x.sourceName,company:society,folioProyecto:x.ref};
+ }});
  return async function handle(req,res,path){
   const send=(status,payload)=>res.writeHead(status,{'Content-Type':'application/json','X-Content-Type-Options':'nosniff'}).end(JSON.stringify(payload));
   try{

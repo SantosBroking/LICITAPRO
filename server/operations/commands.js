@@ -1,8 +1,8 @@
-import {check,required,integer,day,addDays,cents,code,find,sum,units,pending,openAmount,option,winner,compare,commitment,schedule,used,relevant,tasks,forecast} from './model.js';
+import {check,required,overrun,integer,day,addDays,cents,code,find,sum,units,pending,openAmount,option,winner,compare,commitment,schedule,used,relevant,tasks,forecast} from './model.js';
 
 const privileges={
  create:'finance_write',variant:'finance_write',award:'approver',capacity:'admin',reserve:'admin',release:'admin',
- bid:'finance_write',order:'signer',receive:'admin',return:'admin',deliver:'admin',
+ costReview:'finance_write',bid:'finance_write',order:'signer',receive:'admin',return:'admin',deliver:'admin',
  rule:'admin',submit:'active',review:'admin',invoice:'finance_write',entry:'finance_write',
  promise:'finance_write',reverse:'finance_write',simulate:'finance_write',assign:'admin'
 };
@@ -89,6 +89,12 @@ export function execute(book,cmd,ctx){
    amount:commitment(b,qty),file:original(),reason:reason(),actor,date:today};
   p.orders.push(detail);break;
  }
+ case 'costReview':{
+  const variance=overrun(p);
+  check(variance>0&&p.costReviews?.at(-1)?.orders!==p.orders.length,'No hay una desviación pendiente de explicar.');
+  detail={id,actor,date:today,orders:p.orders.length,variance,reason:reason(),measure:required(x.measure,360)};
+  (p.costReviews??=[]).push(detail);break;
+ }
  case 'receive':{
   const o=find(p.orders,x.order);
   const vins=required(x.vins,24000).split(/[,; ]+/).filter(Boolean).map(code);
@@ -135,6 +141,8 @@ export function execute(book,cmd,ctx){
   check(Array.isArray(x.units)&&x.units.length&&new Set(x.units).size===x.units.length,'Selecciona unidades distintas.');
   const selected=x.units.map(u=>find(units(p),u));
   check(selected.every(u=>!u.delivery),'Una unidad ya se entregó.');
+  const booked=sum(p.slots.filter(s=>s.date<=today),s=>s.qty);
+  check(booked>=sum(p.deliveries,d=>d.vins.length)+selected.length,'Las unidades superan los cupos programados hasta hoy.');
   const ref=code(x.ref);unique('delivery-'+a.society,ref);
   detail={id,ref,vins:selected.map(u=>u.vin),amount:winner(p).price*selected.length,file:original(),date:today};
   selected.forEach(u=>{u.delivery=id;});
@@ -179,7 +187,9 @@ export function execute(book,cmd,ctx){
   const t=tasks(book,today).find(t=>t.key===x.key&&t.plan===p.id);
   check(t&&t.kind!=='decision','La tarea no está disponible para delegar.');
   const m=member(x.owner);
-  if(t.kind==='finance'||t.kind==='purchase')check(m.finance_write,'Se requieren permisos económicos.');
+  check(m.subject!==t.except,'Quien presenta un documento no puede revisarlo.');
+  check(!book.owners.some(o=>o.key===t.key&&o.owner===m.subject),'La persona ya es responsable.');
+  if(t.kind==='finance'||t.kind==='purchase')check(a.finance_write&&m.finance_write,'Se requieren permisos económicos.',403);
   if(t.kind==='review'||['Capacidad','Almacén','Entrega'].includes(t.tab))check(m.admin,'Se necesita un administrador.');
   detail={key:t.key,owner:m.subject,previous:t.owner,reason:reason()};
   const prev=book.owners.find(o=>o.key===t.key);

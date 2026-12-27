@@ -1,6 +1,7 @@
 import {h} from '../lib/core.js';
 
 const paths={
+ plans:'M4 3h16v18H4z M8 8h5 M8 12h8 M8 16h6',
  dashboard:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
  work:'M4 6h2l2-3h8l2 3h2v15H4z M8 12l3 3 5-6',
  commercial:'M3 18l6-7 4 3 8-10 M15 4h6v6 M3 21h18',

@@ -1,4 +1,4 @@
-import {tasks,relevant,ruleState,forecast,compare,schedule,used,units,winner,lineLeft,pending,openAmount,delivered} from './model.js';
+import {tasks,scheduleConflict,overrun,relevant,ruleState,forecast,compare,schedule,used,units,winner,lineLeft,pending,openAmount,delivered} from './model.js';
 
 export function view(book,actor,staff,today,revision,history){
  const money=actor.finance_read;
@@ -11,16 +11,16 @@ export function view(book,actor,staff,today,revision,history){
   const rules=relevant(book,p,today).map(safeRule);
   const deliveredQty=delivered(p);
   const plan={id:p.id,name:p.name,client:p.client,ref:p.ref,source:p.source,item:p.item,qty:p.qty,owner:p.owner,due:p.due,
-   awarded:!!p.award,slots:p.slots,suggestion:schedule(book,p,today),orders,units:p.units,
+   awarded:!!p.award,slots:p.slots,conflict:scheduleConflict(p),suggestion:schedule(book,p,today),orders,units:p.units,
    waiting:lineLeft(p),received:units(p).length,delivered:deliveredQty,rules,
    deliveries:p.deliveries.map(d=>money?d:{id:d.id,ref:d.ref,vins:d.vins,date:d.date,file:d.file})};
-  if(money)Object.assign(plan,{options:p.options,terms:p.days,award:p.award,bids:compare(p,today),entries:p.entries,
+  if(money)Object.assign(plan,{overrun:overrun(p),costReviews:p.costReviews||[],options:p.options,terms:p.days,award:p.award,bids:compare(p,today),entries:p.entries,
    invoices:p.invoices.map(i=>({...i,balance:openAmount(p,i)})),budget:winner(p).budget,
    completed:!!p.award&&p.qty===deliveredQty&&p.deliveries.every(d=>d.invoice)&&[...p.orders,...p.invoices].every(r=>!openAmount(p,r))});
   return plan;
  });
  const responsible=t=>{
-  const allowed=m=>m.active&&(
+  const allowed=m=>m.active&&m.subject!==t.except&&(
    t.kind==='decision'?m.approver:
    ['purchase','finance'].includes(t.kind)?m.finance_write:
    t.kind==='review'||t.tab!=='Expediente'?m.admin:true);

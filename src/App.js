@@ -1,3 +1,5 @@
+import {Execution,Linked,useExecution,route as executionRoute} from './execution/Execution.js';
+import {enabled as executionEnabled} from './execution/api.js';
 import Icon from './ui/Icon.js';
 import {getAllowedProjectSections2027,projectSectionTarget2027} from './lib/project_sections2027.js';
 import {copyCompanyRolesV2,companyRolesChangedV2} from './lib/company_directory_v2.js';
@@ -108,6 +110,7 @@ function sanitizeNavigation({ view, projId, projTab, projects, projectsReady, su
 }
 
 export default function App() {
+  const [executionHash,leaveExecution]=useExecution();
   const [user,      setUser]      = useState(null); // null hasta que onAuthStateChange confirme la sesión
   // Fase 2F4 -- contador de no leídos para el badge de Inbox en la
   // navegación principal. Se refresca tras el login y cada vez que Inbox
@@ -192,6 +195,10 @@ export default function App() {
   const drawerItems = nav2027
     ? [...NAV_2027_MAIN.filter(item => ['inventory','catalog','companies'].includes(item.id)), ...adminNav2027]
     : navItemsPermitidos;
+  if(executionEnabled){
+    navItemsPermitidos.splice(2,0,{id:'plans',label:'Planes de ejecución'});
+    drawerItems.unshift({id:'plans',label:'Planes de ejecución'});
+  }
   // Compatibilidad temporal (Fase 0B): todo usuario real sigue leyendo el
   // mismo workspace compartido. Se retira cuando exista el modelo de
   // organización/empresa (Fase 1). Ver nota en supabase.js.
@@ -218,7 +225,7 @@ export default function App() {
   },[user]);
 
   const resetPreviewData = () => {
-    if(!IS_DEMO||!confirm('Se restablecerán los datos ficticios de este navegador. ¿Continuar?'))return;
+    if(!IS_DEMO||!confirm('Se restablecerán los datos ficticios de este navegador. Los planes guardados en la base aislada se conservan. ¿Continuar?'))return;
     localStorage.removeItem('lp2027_pkg02_supply_preview_v1');
     localStorage.removeItem('lp2027_pkg02_inventory_preview_v2');
     resetDemoData();
@@ -467,6 +474,10 @@ export default function App() {
 
   const nav = useCallback((dest, id, tab, section) => {
     if(!['save_vehicle','archive_vehicle','update_vehicle'].includes(dest)){
+      if(dest==='plans'&&executionEnabled){
+        setMobileMenuOpen(false);executionRoute(id);return;
+      }
+      leaveExecution();
       const allowed=dest==='project_detail'&&getAllowedProjectSections2027(user).some(s=>s.id===section);
       setDestination({id,section:allowed?section:null});
       if(allowed){
@@ -820,7 +831,7 @@ export default function App() {
 
         h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
       ),
-      nav2027 && h('div',{style:{padding:'0 12px 10px'}},
+      nav2027 && !executionHash && h('div',{style:{padding:'0 12px 10px'}},
         h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
         h('select',{'aria-label':'Sociedad',value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
           SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
@@ -828,8 +839,8 @@ export default function App() {
       ),
       h('nav', { style:{ flex:1, padding:'10px 8px', overflowY:'auto' } },
         navItemsPermitidos.map(item => {
-          const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
-          return h('button', { key:item.id, 'aria-current':active?'page':undefined,onClick:()=>nav(item.id), className:'nav-item' + (active?' active':''), style:{ display:'flex', alignItems:'center', justifyContent:'space-between' } },
+          const active = executionHash?item.id==='plans':effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
+          return h('button', { key:item.id, 'aria-current':active?'page':undefined,onClick:()=>nav(item.id,item.id==='plans'?societyFilter:null), className:'nav-item' + (active?' active':''), style:{ display:'flex', alignItems:'center', justifyContent:'space-between' } },
             h('span',{className:'op-nav-label'},h(Icon,{name:item.id}),item.label),item.id==='work'&&mobileWorkCount>0&&h('span',{className:'op-nav-count'},mobileWorkCount),
           );
         })
@@ -867,15 +878,15 @@ export default function App() {
 
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
         ),
-        nav2027 && h('div',{style:{marginBottom:14}},
+        nav2027 && !executionHash && h('div',{style:{marginBottom:14}},
           h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
           h('select',{'aria-label':'Sociedad',value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
             SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
           )
         ),
         drawerItems.map(item => {
-          const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
-          return h('button', { key:item.id, onClick:()=>{ nav(item.id); setMobileMenuOpen(false); }, className:'nav-item' + (active?' active':''), style:{ marginBottom:2, display:'flex', alignItems:'center', justifyContent:'space-between' } },
+          const active = executionHash?item.id==='plans':effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
+          return h('button', { key:item.id, onClick:()=>{ nav(item.id,item.id==='plans'?societyFilter:null); setMobileMenuOpen(false); }, className:'nav-item' + (active?' active':''), style:{ marginBottom:2, display:'flex', alignItems:'center', justifyContent:'space-between' } },
             h('span',{className:'op-nav-label'},h(Icon,{name:item.id}),item.label),item.id==='work'&&mobileWorkCount>0&&h('span',{className:'op-nav-count'},mobileWorkCount),
           );
         }),
@@ -890,7 +901,7 @@ export default function App() {
     h('div', { className:'mobile-nav' },
       h('div', { className:'mobile-nav-inner' },
         MOBILE_NAV.map(item => {
-          const active = item.id==='more' ? mobileMenuOpen : (effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project')));
+          const active = item.id==='more' ? mobileMenuOpen : !executionHash&&(effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project')));
           return h('button', { key:item.id, onClick:()=>item.id==='more'?setMobileMenuOpen(true):nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
             h(Icon,{name:item.id,size:19}),
             item.label,
@@ -901,6 +912,10 @@ export default function App() {
     ),
 
     // Contenido principal
-    h('main', { className:'main-content' }, content),
+    h('main', { className:'main-content' },
+      executionHash?h(Execution,{hash:executionHash,user,projects:roleProjects,onNav:nav}):h('div',{style:{display:'contents'}},
+        executionEnabled&&['work','inventory','project_detail'].includes(effectiveView)&&h(Linked,{
+          user,scope:societyFilter,kind:effectiveView,project:effectiveView==='project_detail'?currentProject:null}),
+        content)),
   );
 }

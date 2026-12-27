@@ -72,6 +72,11 @@ try{
  await deny(cmd('order',{...order,qty:4}),owner,422);
  p=(await act('order',order)).plans[0];
  assert.equal(p.orders[0].amount,30900);
+ assert.equal(p.conflict,today);
+ assert.ok((await get()).tasks.some(t=>t.key.endsWith('/variance')));
+ await act('costReview',{reason:'Flete y cambio de precio',measure:'Renegociar entrega'});
+ assert.ok(!(await get()).tasks.some(t=>t.key.endsWith('/variance')));
+
  const receive={order:p.orders[0].id,vins:'VIN-001 VIN-002',location:'Patio',ref:'R1'};
  await deny(cmd('receive',receive),worker);
  p=(await act('receive',receive)).plans[0];assert.equal(p.orders[0].left,1);
@@ -80,6 +85,8 @@ try{
  p=(await act('return',{unit:p.units[0].id,ref:'RET',reason:'Defecto'})).plans[0];
  assert.equal(p.orders[0].left,2);
  p=(await act('receive',{...receive,vins:'VIN-003 VIN-004',ref:'R2'})).plans[0];
+ assert.equal(p.conflict,null);
+ await deny(cmd('deliver',{units:p.units.slice(1).map(u=>u.id),ref:'A'}),owner,422);
  assert.equal(p.received,3);assert.equal(p.units.length,4);
  console.log('PASS · comparación por costo y plazo, saldo de OC, VIN único, devolución y reposición');
  const rule=(await act('rule',{stage:'Entrega',name:'Póliza'},null)).rules[0].id;
@@ -107,7 +114,7 @@ try{
  await act('promise',{invoice:i.id,date:'2027-01-05',reason:'Confirmación del cliente'});
  today='2027-01-06';
  const task=(await get()).tasks.find(t=>t.title.includes('Promesa vencida'));assert.ok(task);
- await deny(cmd('assign',{owner:worker,key:task.key,reason:'Seguimiento'}),owner,422);
+ await deny(cmd('assign',{owner:worker,key:task.key,reason:'Seguimiento'}),owner,403);
  await act('assign',{owner:other,key:task.key,reason:'Gestión'});
  assert.equal((await get()).tasks.find(t=>t.key===task.key).owner,other);
  p=(await act('entry',{target:i.id,amount:200,ref:'TR1',date:today})).plans[0];
