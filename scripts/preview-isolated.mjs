@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createRequire} from 'node:module';
+const operations=process.argv[3]?await (await import('./operations-lab.mjs')).lab(process.argv[3]):null;
 const deps=resolve(process.argv[2]||'node_modules');
 const require=createRequire(deps+'/placeholder.cjs');
 const {buildSync}=require('esbuild');
@@ -16,6 +17,7 @@ files.set('/local/react.js',buildSync({stdin:{contents:"export {default,createEl
 
 files.set('/local/offline.js',"export function createClient(){throw Error('Cliente deshabilitado')}");
 const html=()=>readFileSync('index.html','utf8')
+ .replace('</head>',(operations?'<meta name="lp-execution" content="isolated">':'')+'</head>')
  .replace(/https:\/\/esm.sh\/[^"]+/g,url=>'/local/'+(url.includes('supabase')?'offline':'react')+'.js')
  .replace(/https:\/\/cdn.jsdelivr.net\/npm\/[^"']+\//g,'/local/');
 const types={js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',json:'application/json'};
@@ -23,6 +25,7 @@ createServer((req,res)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'");
  res.setHeader('Cache-Control','no-store');
  const path=new URL(req.url,'http://localhost').pathname;
+ if(operations&&['/execution','/execution/session'].includes(path))return operations(req,res,path);
  if(path==='/favicon.ico')return res.writeHead(204).end();
  if(path.startsWith('/api/'))return res.writeHead(503).end();
  if(req.method!=='GET'&&req.method!=='HEAD')return res.writeHead(405).end();
@@ -38,4 +41,4 @@ createServer((req,res)=>{
   if(!data)throw Error();
   res.writeHead(200,{'Content-Type':types[path.split('.').pop()]||'text/html;charset=utf-8'}).end(data);
  }catch{res.writeHead(404).end();}
-}).listen(3000,'0.0.0.0');
+}).listen(Number(process.argv[4]||3000),'0.0.0.0');
