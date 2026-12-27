@@ -2,7 +2,7 @@ import {isOcSignerV2,ocSigningRowsV2,linkedOCV2} from './oc_v2.js';
 // LP-2027-DEV-002 iteración 2 — capa pura de lectura derivada. Nunca escribe.
 import { FINAL_STATUS, STATUSES } from './constants.js';
 import { computeDocumentHealth } from './document_health.js';
-import { getProjectDateAlerts, daysUntilAt } from './date_alerts.js';
+import { pendingMilestone, getProjectDateAlerts, daysUntilAt } from './date_alerts.js';
 import { estadoOperativoOC } from './oc_estado.js';
 import { projectSociety } from './navigation2027.js';
 import { ATTENTION_THRESHOLDS } from './attention_thresholds.js';
@@ -15,7 +15,7 @@ const AUTHORIZE_TYPES=new Set(['proyecto_nuevo','aprobar_precio','aprobar_factur
 const AUTHORIZE_ACTIONS=new Set(['aprobar','firmar']);
 const REVIEW_TYPES=new Set(['cotizacion_revision','revisar_documento','documento_cargado','duda_admin']);
 const REVIEW_ACTIONS=new Set(['revisar','comentar','confirmar']);
-const CLOSED_INBOX=new Set(['cerrado','aprobado','rechazado']);
+const CLOSED_INBOX=new Set(['cerrado','aprobado','rechazado','revisado','cambios_solicitados']);
 const WORK_CLOSED_INBOX=new Set(['cerrado','aprobado','revisado']);
 const SEV={critical:0,high:1,medium:2,low:3};
 const PRI={urgente:0,alta:1,media:2,baja:3};
@@ -49,7 +49,7 @@ export function isApprovalInbox(item) {
 
 function signal(x) {
   return {
-    id:x.id, kind:x.kind, society:x.society??null,
+    id:x.id, kind:x.kind, field:x.field, society:x.society??null,
     ...(x.projectId?{projectId:x.projectId}:{}),
     ...(x.projectName?{projectName:x.projectName}:{}),
     title:x.title||'Asunto', cause:x.cause||'Dato de origen disponible.',
@@ -76,12 +76,12 @@ const statusLabel=id=>STATUS_LABEL[id]||id||'Sin estatus';
 
 export function selectDateSignals(projects=[],now=new Date()) {
   return (projects||[]).filter(p=>!FINAL_STATUS.includes(p.status)).flatMap(p =>
-    getProjectDateAlerts(p,{now}).map(a=>signal({
+    getProjectDateAlerts(p,{now}).filter(a=>pendingMilestone(p,a.field)).map(a=>signal({
       id:'A1:'+p.id+':'+a.label+':'+a.date,kind:'date_alert',society:projectSociety(p),projectId:p.id,projectName:p.name,
       title:(p.name||p.id)+' — '+a.label,
       cause:a.days<0?a.label+' venció el '+a.date+' ('+(-a.days)+' día(s) atrás).':
         a.days===0?a.label+' vence hoy ('+a.date+').':a.label+' vence en '+a.days+' día(s), el '+a.date+'.',
-      source:{type:'project_date',ref:a.label+'|'+a.date},person:projectPerson(p),dueDate:a.date,
+      field:a.field,source:{type:'project_date',ref:a.label+'|'+a.date},person:projectPerson(p),dueDate:a.date,
       severity:a.level==='r'?'critical':'medium',action:pAction(p.id,'resumen')
     }))
   );
@@ -113,7 +113,7 @@ export function selectCompanyDocSignals(companies=[],now=new Date()) {
       cause:days<0?'Documento corporativo vencido desde '+d.expirationDate+'.':
         days===0?'Documento corporativo vence hoy ('+d.expirationDate+').':'Documento corporativo vence en '+days+' día(s), el '+d.expirationDate+'.',
       source:{type:'company_doc',ref:d.id||d.name||d.expirationDate},dueDate:d.expirationDate,
-      severity:days<0?'critical':days<=7?'high':'medium',action:{view:'companies'}
+      severity:days<0?'critical':days<=7?'high':'medium',action:{view:'companies',companyId:c.id}
     }));
   }));
   return out;
@@ -310,7 +310,7 @@ export function selectTeamLoad(projects=[],inboxItems=[],profiles=[]) {
     });
   });
   (inboxItems||[]).forEach(i=>{
-    if(i.assigned_to) ensure(resolve(i.assigned_to)).inboxAssigned++;
+    if(openForWork(i)&&i.assigned_to) ensure(resolve(i.assigned_to)).inboxAssigned++;
     if(i.created_by&&openForWork(i)) ensure(resolve(i.created_by)).createdWaiting++;
   });
   const out=[...rows.values()];
@@ -320,7 +320,7 @@ export function selectTeamLoad(projects=[],inboxItems=[],profiles=[]) {
 
 function workItem(x){
   return {
-    key:x.key,bucket:x.bucket,society:x.society??null,title:x.title||'Asunto',cause:x.cause||'Dato de origen disponible.',
+    key:x.key,field:x.field,bucket:x.bucket,society:x.society??null,title:x.title||'Asunto',cause:x.cause||'Dato de origen disponible.',
     ...(x.projectId?{projectId:x.projectId}:{}),...(x.projectName?{projectName:x.projectName}:{}),
     source:x.source,action:x.action,
     ...(x.since?{since:x.since}:{}),...(x.dueDate?{dueDate:x.dueDate}:{}),
@@ -421,7 +421,7 @@ export function buildWorkQueue2027({projects=[],inboxItems=[],user,now=new Date(
         ...selectDocumentHealthSignals([p])
       ];
       matters.forEach(s=>addUnique(map,workItem({
-        key:'signal:'+s.id,bucket:'Hacer',society:s.society,projectId:p.id,projectName:p.name,title:s.title,cause:s.cause,
+        key:'signal:'+s.id,field:s.field,bucket:'Hacer',society:s.society,projectId:p.id,projectName:p.name,title:s.title,cause:s.cause,
         source:s.source,since:s.since,dueDate:s.dueDate,action:s.action
       })));
     }

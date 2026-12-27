@@ -444,8 +444,8 @@ export function CompanyProfile({ company, onSave, onBack, onRequestDelete, user,
   );
 }
 
-export default function Companies({ companies, setCompanies, projects, onSave, user, logFn, config, appConfig, onUpdateProject }) {
-  const [sel, setSel]             = useState(null);
+export default function Companies({ initialCompanyId,companies, setCompanies, projects, onSave, user, logFn, config, appConfig, onUpdateProject }) {
+  const [sel, setSel] = useState(()=>companies.some(c=>c.id===initialCompanyId)?initialCompanyId:null);
   const [deleteState, setDeleteState] = useState(null);
   const requestDelete = c => setDeleteState({ company:c, relatedProjects:projects.filter(p=>p.company===c.name) });
   const confirmDelete = () => { const c=deleteState.company; setCompanies(companies.filter(x=>x.id!==c.id)); if(logFn)logFn(user,'eliminó','empresa',c.id,c.name); setDeleteState(null); setSel(null); };

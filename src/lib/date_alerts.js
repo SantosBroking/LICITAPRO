@@ -1,4 +1,5 @@
 // LP-2027-DEV-002 — regla del Dashboard extraída sin cambiar comportamiento.
+import {STATUSES} from './constants.js';
 import { alertLevel, daysUntil } from './utils.js';
 import { businessDaysUntil } from './business_dates.js';
 
@@ -36,4 +37,11 @@ export function getProjectDateAlerts(project, options={}) {
     if (level && !descartadas.includes(key)) out.push({label,field,date,level,days:getDays(date),project});
   });
   return out;
+}
+
+// Solo se omiten hitos acreditados por un avance explícito.
+const milestoneStatus={fechaAclaraciones:'aclaraciones',fechaPropuesta:'presentada',fechaFallo:'ganada',fechaContrato:'contrato'};
+const ranks=new Map(STATUSES.map(({id},i)=>[id,i]));
+export function pendingMilestone(project,field){
+  return !(ranks.get(project.status)>=ranks.get(milestoneStatus[field]));
 }

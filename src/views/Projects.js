@@ -39,7 +39,7 @@ import Flujo from './Flujo.js';
 import { AIAnalyzerButton } from '../ui/AIAnalyzerButton.js';
 import ProjectMain2027 from './ProjectMain2027.js';
 import { ProjectSectionNav2027, DeliveryGroups2027, ProjectInventoryContext2027 } from './ProjectSections2027.js';
-import { legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
+import { getAllowedProjectSections2027,legacyProjectSection2027, projectSectionTarget2027, commercialTools2027, projectSectionPreferenceKey2027 } from '../lib/project_sections2027.js';
 import { buildCcPendientes2027 } from '../lib/project_overview2027.js';
 import ProjectSupplyContext2027 from './ProjectSupplyContext2027.js';
 import Dossier2027 from './Dossier2027.js';
@@ -404,7 +404,9 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     ].filter(Boolean);
     setBasesMsg(campos.length ? '✅ Datos extraídos: ' + campos.join(', ') + '. Revisa y guarda.' : 'No se detectaron datos. Verifica que el PDF sea de bases de licitación.');
   };
+  const [savingProject,setSavingProject]=useState(false);
   const doSave = async () => {
+    if(savingProject)return;
     const errors=validateProjectFormV2(p);setFormErrors(errors);if(Object.keys(errors).length)return;
     // Ajuste solicitado -- el nombre del proyecto se guarda ya en
     // MAYÚSCULAS uniforme (crear y editar comparten este mismo doSave).
@@ -429,6 +431,9 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
     if (!isE && pParaGuardar.folioProyecto && !(pParaGuardar.cotizacion && pParaGuardar.cotizacion.folio)) {
       pParaGuardar.cotizacion = { ...(pParaGuardar.cotizacion||{}), folio: generarFolioCotizacion(pParaGuardar.folioProyecto, 1) };
     }
+    setSavingProject(true);
+    try{if(await onSave(pParaGuardar,true)===false)return;}
+    finally{setSavingProject(false);}
     // ¿Cambió el responsable? Si es uno nuevo (distinto al original), ofrecer avisarle
     const respAnterior = project?.responsable || '';
     const respNuevo = p.responsable || '';
@@ -445,18 +450,18 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
               asignadoPor:(user?.name||user?.email||'La dirección'), linkApp:'https://licitapro-beta.vercel.app/?view=project_detail&project='+p.id,
             });
             alert('✅ Correo enviado a '+emp.email);
-          } catch(e) { alert('El proyecto se guardará, pero el correo no se pudo enviar: '+e.message); }
+          } catch(e) { alert('El proyecto se guardó, pero el correo no se pudo enviar: '+e.message); }
         }
       }
     }
-    await onSave(pParaGuardar,true);
+
   };
   return h('div', null,
     h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:20 } },
       h('div', { className:'page-title' }, isE?'Editar proyecto':'Nuevo proyecto'),
       h('div', { style:{ display:'flex', gap:8 } },
         h('button', { onClick:onCancel }, 'Cancelar'),
-        h('button', { className:'bp', onClick:doSave }, 'Guardar proyecto'),
+        h('button', { className:'bp', disabled:savingProject,onClick:doSave }, savingProject?'Guardando…':'Guardar proyecto'),
       ),
     ),
     h('div', { style:{ marginBottom:16, padding:'14px 16px', background:'var(--blue-bg)', border:'1px solid var(--blue-border)', borderRadius:'var(--rl)', display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' } },
@@ -565,7 +570,7 @@ export function ProjectForm({ project, initialValues, companies, config, onSave,
   );
 }
 
-export function ProjectDetail({ project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onArchive, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
+export function ProjectDetail({ initialSection,project, vehicles, companies, config, projects, onSaveConfig, onSaveCompany, onUpdate, onArchive, onSave, onNav, user, logFn, activeTab, setActiveTab, cotSubTab, setCotSubTab, operacionSubTab, setOperacionSubTab, docsSubTab, setDocsSubTab, navigation2027=false }) {
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showOC, setShowOC]         = useState(false);
@@ -586,10 +591,13 @@ export function ProjectDetail({ project, vehicles, companies, config, projects, 
   const [selVehicle, setSelVehicle] = useState(null);
   const tab    = activeTab || 'info';
   const [projectSection2027,setProjectSection2027] = useState(()=>{
+    const allowed=getAllowedProjectSections2027(user);
+    if(allowed.some(s=>s.id===initialSection))return initialSection;
     const legacy=legacyProjectSection2027(activeTab||'resumen',{operacionSubTab,docsSubTab},user);
+    if(!allowed.some(s=>s.id===legacy))return 'general';
     if(!navigation2027||legacy!=='general'||typeof localStorage==='undefined') return legacy;
     const saved=localStorage.getItem(projectSectionPreferenceKey2027(project.id));
-    return saved||legacy;
+    return allowed.some(s=>s.id===saved)?saved:legacy;
   });
   const setTab = useCallback(t=>{
     if(setActiveTab)setActiveTab(t);

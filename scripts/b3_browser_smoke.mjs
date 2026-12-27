@@ -21,16 +21,17 @@ const server=createServer(async(req,res)=>{
  }catch(e){res.writeHead(404);res.end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const origin='http://127.0.0.1:'+server.address().port;
+const offline=process.env.LP_LOCAL_PREVIEW==='1';
+const origin='http://127.0.0.1:'+(offline?3000:server.address().port);
 let browser;
 const errors=[],blocked=[];
 try{
- browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+ browser=await chromium.launch({...(offline?{executablePath:'/usr/bin/chromium'}:{channel:'chrome'}),headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
  await context.route('**/*',route=>{
   const u=new URL(route.request().url());
   if(u.origin===origin&&!u.pathname.startsWith('/api/'))return route.continue();
-  if(['esm.sh','cdn.jsdelivr.net'].includes(u.hostname)&&u.protocol==='https:')return route.continue();
+  if(!offline&&['esm.sh','cdn.jsdelivr.net'].includes(u.hostname)&&u.protocol==='https:')return route.continue();
   blocked.push(u.hostname+u.pathname);return route.abort();
  });
  const page=await context.newPage();
@@ -92,7 +93,7 @@ try{
    const {transitionOCV2}=await import('/src/lib/oc_v2.js');await save(transitionOCV2(q,id,'firma',{id:'demo-santiago',name:'Santiago',email:'santiago@demo.local',role:'admin'}));
  },ocId);
  await page.reload({waitUntil:'domcontentloaded'});await switchProfile('demo-santiago');
- await nav('Inicio');await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible',timeout:30000});
+ await nav('Inicio');await page.locator('.op-stat.decisions').click();await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible',timeout:30000});
  await nav('Mi trabajo');await page.getByRole('button',{name:'Mi cola',exact:true}).click();await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible'});
  await inbox();await page.getByText(new RegExp(ocId)).first().waitFor({state:'visible'});
  await page.getByRole('button',{name:'Firmas',exact:true}).click();

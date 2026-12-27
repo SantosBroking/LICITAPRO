@@ -76,6 +76,7 @@ test('QA-02 H-01 paridad demo no-admin vs composición server-side', async()=>{
   const original = (getDemoState().tables.projects||[]).map(r=>r.data).find(p=>p?.id===id);
   const serverUser = { role:'empleado' }; // api/get-workspace-data.js construye appUser = { role }
   const server = removeSensitiveKeysDeep(sanitizeProjectForRole(original, serverUser), serverUser);
+  server.__serverUpdatedAt=getDemoState().tables.projects.find(r=>r.id===id).updated_at; // misma revisión que la lectura autenticada
   setDemoProfile('demo-eduardo');
   const ws = await (await handleDemoApiRequest('/api/get-workspace-data')).json();
   const demo = ws.data.projects.find(x=>x.id===id);

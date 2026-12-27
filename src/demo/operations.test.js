@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resetDemoData,setDemoProfile,getDemoState} from './client.js';
+import {handleDemoApiRequest} from './api.js';
+const send=async data=>handleDemoApiRequest('/api/save-project',{method:'POST',body:JSON.stringify(data)});
+test('El preview rechaza ediciones desactualizadas y preserva valor financiero, folio e historial de nombre',async()=>{
+ resetDemoData();setDemoProfile('demo-santiago');
+ const data=(await (await handleDemoApiRequest('/api/get-workspace-data')).json()).data;
+ const p=data.projects.find(p=>p.id==='demo-billing-01');
+ const request={entity:'project',payload:{...p,name:'Nuevo',folioProyecto:'cambio'},expected_updated_at:p.__serverUpdatedAt};
+ assert.equal((await send(request)).status,200);
+ assert.equal((await send(request)).status,409);
+ setDemoProfile('demo-eduardo');
+ const read=(await (await handleDemoApiRequest('/api/get-workspace-data')).json()).data.projects.find(x=>x.id===p.id);
+ assert.equal(read.finance2027,undefined);
+ const saved=await send({entity:'project',payload:read,expected_updated_at:read.__serverUpdatedAt});
+ assert.equal(saved.status,200);
+ assert.equal((await saved.json()).project.finance2027,undefined);
+ const stored=getDemoState().tables.projects.find(x=>x.id===p.id).data;
+ assert.equal(stored.folioProyecto,p.folioProyecto);
+ assert.deepEqual(stored.historicalNamesV2,[p.name]);
+ assert.deepEqual(stored.finance2027,p.finance2027);
+});

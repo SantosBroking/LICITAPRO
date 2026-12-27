@@ -1,3 +1,4 @@
+import {writeResponse} from '../lib/write_response.js';
 import {updateReminderV2} from '../lib/directory_reminders_v2.js';
 import {copyCompanyRolesV2,companyRolesChangedV2,validateCompanyRolesV2,sanitizeCompanyV2} from '../lib/company_directory_v2.js';
 import {validateProjectStatusSaveV2,copyStatusEvidenceV2} from '../lib/project_status_v2.js';
@@ -157,7 +158,7 @@ function handleAuthorization(payload){
 
 function workspaceData(){
   const state=getDemoState(), user=profileUser(), admin=user.role==='admin';
-  const projects=dataRows(state,'projects');
+  const projects=state.tables.projects.map(r=>({...r.data,__serverUpdatedAt:r.updated_at}));
   const vehicles=dataRows(state,'vehicles');
   const companies=dataRows(state,'companies');
   const config=structuredClone(state.tables.config?.[0]?.data||{});
@@ -216,6 +217,7 @@ function updateInbox(payload){
   if(payload.comment){
     const item=rows.find(x=>x.id===payload.comment.id);
     if(!item) return {error:'Pendiente demo no encontrado',status:404};
+    if(p.role!=='admin'&&item.created_by!==p.email&&item.assigned_to!==p.email)return {error:'Sin acceso',status:403};
     item.data={...(item.data||{}),comments:[...(item.data?.comments||[]),{by:p.email,message:payload.comment.message,at:new Date().toISOString()}]};
     setDemoState(state); return {item};
   }
@@ -233,7 +235,7 @@ function updateInbox(payload){
   if(payload.status&&p.role!=='admin')return {error:'Solo administrador puede decidir',status:403};
   if(item.type==='proyecto_nuevo'&&payload.status){
     if(!isDemoApproverV2(p))return {error:'Solo Santiago puede aprobar proyectos nuevos',status:403};
-    if(['aprobado','rechazado','cerrado'].includes(item.status))return {error:'Decisión final',status:409};
+    if(['aprobado','rechazado','cerrado','cambios_solicitados'].includes(item.status))return {error:'Decisión final',status:409};
     if(!['aprobado','rechazado','cambios_solicitados'].includes(payload.status))return {error:'Decisión no válida',status:400};
     item.history=[...(item.history||[]),{accion:payload.status,por:p.email,fecha:new Date().toISOString(),comentario:payload.comentario||''}];
   }
@@ -273,12 +275,12 @@ export async function handleDemoApiRequest(input,init={}){
     if(payload.entity==='company'){
       const incoming=payload.payload||{}, original=dataRows(state,'companies').find(x=>x.id===incoming.id);
       let safe;try{safe=sanitizeCompanyV2(original,sanitizeCompanyUpdateForRole(original,incoming,user),incoming,user);}catch(e){return json({ok:false,error:e.message},400);}
-      upsertDataRow(state,'companies',safe); setDemoState(state); return json({ok:true,company:safe});
+      upsertDataRow(state,'companies',safe); setDemoState(state); return json({ok:true,company:writeResponse('company',safe,user)});
     }
     if(payload.entity==='config'){
       const original=state.tables.config?.[0]?.data||{}, safe=sanitizeConfigUpdateForRole(original,payload.payload||{},user);
       state.tables.config=[{user_id:'demo-workspace-lp2027',data:safe,updated_at:new Date().toISOString()}];
-      setDemoState(state); return json({ok:true,config:safe});
+      setDemoState(state); return json({ok:true,config:writeResponse('config',safe,user)});
     }
     return json({ok:false,error:'Falta entity ("company" o "config") en la solicitud'},400);
   }
@@ -287,16 +289,35 @@ export async function handleDemoApiRequest(input,init={}){
     if(payload.entity==='project'){
       const incoming=payload.payload||{}, original=dataRows(state,'projects').find(x=>x.id===incoming.id);
       const safe=copyCompanyRolesV2(copyStatusEvidenceV2(sanitizeProjectUpdateForRole(original,incoming,user),incoming),incoming,original,user);
+      const stored=projectRow(state,incoming.id);
+      if(stored&&Object.hasOwn(payload,'expected_updated_at')&&(payload.expected_updated_at||null)!==(stored.updated_at||null))
+        return json({ok:false,code:'PROJECT_VERSION_CONFLICT',error:'El proyecto cambió. Actualiza antes de guardar.'},409);
+      if(user.role!=='admin'&&Boolean(original?.archived)!==Boolean(incoming.archived))return json({ok:false,error:'Solo un administrador puede archivar'},403);
+      delete safe.__serverUpdatedAt;
+      if(original){
+        if(Object.hasOwn(original,'folioProyecto'))safe.folioProyecto=original.folioProyecto;
+        else delete safe.folioProyecto;
+        const prior=(original.historicalNamesV2||[]).slice();
+        if(original.name&&original.name!==safe.name)prior.push(original.name);
+        if(prior.length)safe.historicalNamesV2=[...new Set(prior)];
+        else delete safe.historicalNamesV2;
+      }else{
+        delete safe.historicalNamesV2;
+        if(safe.folioProyecto&&state.tables.projects.some(r=>r.data.folioProyecto===safe.folioProyecto))
+          return json({ok:false,error:'Folio ocupado. Actualiza la cartera antes de volver a intentar.'},409);
+      }
       if(companyRolesChangedV2(original,safe)){const v=validateCompanyRolesV2(original,safe,dataRows(state,'companies'));if(!v.ok)return json({ok:false,error:v.error},409);}
       const statusGuard=validateProjectStatusSaveV2(original,safe,user);if(!statusGuard.ok)return json({ok:false,error:statusGuard.error},409);
       const guard=validateOCSaveV2(original,safe,user);if(!guard.ok)return json({ok:false,error:guard.error},409);
       for(const o of safe.ordenesCompra||[]){const old=(original?.ordenesCompra||[]).find(x=>x.id===o.id);if(o.ocStateV2==='confirmada'&&old?.ocStateV2==='firma'){const doc=o.signedDocumentV2;const obj=(state.meta.auditStorageObjects||[]).find(x=>x.bucket==='licitapro'&&x.path===doc?.url&&x.mime==='application/pdf'&&x.size>0);if(!obj)return json({ok:false,error:'No existe el PDF firmado en el almacenamiento demo'},409);}}
-      upsertDataRow(state,'projects',safe); setDemoState(state); return json({ok:true,project:projectEconomicsResponseV2(safe,user)});
+      const revision=new Date(Math.max(Date.now(),(Date.parse(stored?.updated_at)||0)+1)).toISOString();
+      upsertDataRow(state,'projects',safe,{updated_at:revision});setDemoState(state);
+      return json({ok:true,updated_at:revision,project:writeResponse('project',safe,user)});
     }
     if(payload.entity==='vehicle'){
       const incoming=payload.payload||{}, original=dataRows(state,'vehicles').find(x=>x.id===incoming.id);
       const safe=sanitizeVehicleUpdateForRole(original,incoming,user);
-      upsertDataRow(state,'vehicles',safe,{project_id:safe.projectId}); setDemoState(state); return json({ok:true,vehicle:safe});
+      upsertDataRow(state,'vehicles',safe,{project_id:safe.projectId}); setDemoState(state); return json({ok:true,vehicle:writeResponse('vehicle',safe,user)});
     }
     return json({ok:false,error:'Falta entity ("project" o "vehicle") en la solicitud'},400);
   }

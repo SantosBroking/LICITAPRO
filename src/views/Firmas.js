@@ -11,7 +11,7 @@ import { ordenCompraPdfBase64, documentoMembretadoPdfBase64 } from '../lib/pdf_e
 
 const LINK_APP = 'https://licitapro-beta.vercel.app/?view=firmas';
 
-export default function FirmasView({ projects, companies, user, onUpdateProject, onNav }) {
+export default function FirmasView({ focusProjectId, projects, companies, user, onUpdateProject, onNav }) {
   const [busyId, setBusyId] = useState(null);
   const [ocBusy,setOcBusy]=useState(null);
   const [genPdfId, setGenPdfId] = useState(null);
@@ -56,7 +56,7 @@ export default function FirmasView({ projects, companies, user, onUpdateProject,
   }, []);
 
   const lista = tab==='aprobar'?porAprobar : tab==='firmar'?porFirmar : tab==='mios'?mios : todos;
-  const ocRows=ocSigningRowsV2(projects);
+  const ocRows=ocSigningRowsV2(projects).sort((a,b)=>Number(b.project.id===focusProjectId)-Number(a.project.id===focusProjectId));
   const reviewRows=esJefe?ocReviewRowsV2(projects):[];
   const cambiarOC=async(project,oc,to,file=null)=>{
     let reason='';if(['borrador','cancelada'].includes(to)){reason=prompt('Motivo para '+OC_LABEL_V2[to]+' '+oc.folio);if(reason===null)return;}

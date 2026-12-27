@@ -132,14 +132,15 @@ async function handleSaveCompany(res, appUser, serviceKey, incomingCompany) {
 
   let companyGuardada = nuevaCompany;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/companies?id=eq.${encodeURIComponent(incomingCompany.id)}&select=data`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/companies?id=eq.${encodeURIComponent(incomingCompany.id)}&user_id=eq.${WORKSPACE_ID}&select=data`, { headers:restHeaders });
     if (r.ok) {
       const rows = await r.json();
       if (rows && rows[0] && rows[0].data) companyGuardada = rows[0].data;
     }
   } catch(e) { console.warn('[save-company] No se pudo releer tras guardar, se regresa el valor calculado:', e.message); }
 
-  return res.status(200).json({ ok:true, company: companyGuardada });
+  const {writeResponse}=await import('../src/lib/write_response.js');
+  return res.status(200).json({ok:true,company:writeResponse('company',companyGuardada,appUser) });
 }
 
 // Fase 2E3A (sin cambios de lógica, fusionado aquí en Fase 3F-2) —
@@ -209,7 +210,8 @@ async function handleSaveConfig(res, appUser, serviceKey, incomingConfig) {
     }
   } catch(e) { console.warn('[save-config] No se pudo releer tras guardar, se regresa el valor calculado:', e.message); }
 
-  return res.status(200).json({ ok:true, config: configGuardado });
+  const {writeResponse}=await import('../src/lib/write_response.js');
+  return res.status(200).json({ok:true,config:writeResponse('config',configGuardado,appUser) });
 }
 
 async function handleDirectoryReminder(res,actor,serviceKey,p={}){

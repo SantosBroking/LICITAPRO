@@ -99,6 +99,12 @@ export function createInitialDemoState() {
   });
   const billing=project('demo-billing-01','BROKING — Facturado por cobrar','BROKING',{
     responsable:'Eduardo',tipoOperacion:'Compra interna',status:'facturado',fechaAclaraciones:isoDay(-45),fechaPropuesta:isoDay(-35),fechaFallo:isoDay(-25),fechaContrato:isoDay(-18),
+    finance2027:{contractValue:{subtotal:2800000},cashEvents:[
+      {id:'synthetic-deposit',type:'cobro',realSubtotal:700000,realDate:isoDay(-3)},
+      {id:'synthetic-payment',type:'pago',realSubtotal:450000,realDate:isoDay(-9),obligationRef:'demo-oc-billing'}
+    ]},
+    ordenesCompra:[{id:'demo-oc-billing',folio:'OC-SIM-040',fecha:isoDay(-16),ocStateV2:'confirmada',proveedor:'Proveedor ficticio',
+      partidas:[{id:'synthetic-line',descripcion:'Equipo de demostración',cantidad:5,precioUnit:310000,ivaBasis:'mas_iva'}]}],
     docs:[{id:'bill-fact',name:'Factura demo',category:'Facturas',date:isoDay(-5)}],montoEstimado:3100000
   });
   const unclassified=project('demo-unclassified-01','Registro sin clasificar','Operadora Ficticia',{

@@ -49,7 +49,7 @@ function BadgePrioridad({ prioridad }) {
   return h('span', { style:{ fontSize:10, padding:'2px 9px', borderRadius:10, background:col.bg, color:col.tx, fontWeight:600, whiteSpace:'nowrap' } }, (INBOX_PRIORIDAD_LABELS[prioridad]||prioridad).toUpperCase());
 }
 
-export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefresh, identityAliases=[] }) {
+export function Inbox({ initialItemId,user, onNav, projects, sharedItems, sharedError, onRefresh, identityAliases=[] }) {
   const items=Array.isArray(sharedItems)?sharedItems:null; // única respuesta de App para lista, contador y atención
   const [error, setError] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos');
@@ -61,7 +61,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
   const [comentarios, setComentarios] = useState({});
   const [respuestas, setRespuestas] = useState({});
   const [busyId, setBusyId] = useState(null);
-  const [expandidoId, setExpandidoId] = useState(null);
+  const [expandidoId, setExpandidoId] = useState(initialItemId||null);
   const [showNueva, setShowNueva] = useState(false);
   const [subiendoFirmaId, setSubiendoFirmaId] = useState(null);
   const fileInputRefs = useRef({});
@@ -70,33 +70,29 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
   // empleado usa seen_by_creator_at (dentro de sus propios pendientes o
   // los que le asignen, Fase 2G).
   const campoVisto = isAdmin ? 'seen_by_admin_at' : 'seen_by_creator_at';
-  // "Foto" de qué estaba sin leer AL MOMENTO de cargar esta vez -- se usa
-  // solo para el resaltado visual, y no se recalcula hasta la PRÓXIMA
-  // carga (cargar()) -- así el usuario alcanza a VER qué era nuevo antes
-  // de que marcarlo como visto (en segundo plano, justo después) lo
-  // vuelva indistinguible en esta misma visita.
-  const [sinLeerAlCargar,setSinLeerAlCargar]=useState(new Set());
-  const opened=useRef(false);
-  const captureAndMark=async nuevos=>{
-    const unread=new Set(nuevos.filter(i=>!i[campoVisto]).map(i=>i.id));
-    setSinLeerAlCargar(unread);
-    if(unread.size>0){
-      try {await markInboxSeen({all:true});await onRefresh();}
-      catch(e){console.error('[Inbox] No se pudo marcar como visto:',e);}
-    }
-  };
-  // Abrir Inbox reutiliza la carga de App; solo lee nuevamente tras escribir.
+  // Abrir una solicitud no da por leídas las demás.
+  const sinLeerAlCargar=new Set((items||[]).filter(i=>!i[campoVisto]).map(i=>i.id));
+  const marking=useRef(null);
+  const focused=useRef(false);
   useEffect(()=>{
-    if(items===null||opened.current)return;
-    opened.current=true;
-    captureAndMark(items);
-  },[items]);
+    const item=items?.find(i=>i.id===expandidoId);
+    if(!item||linkedOCV2(projects||[],item))return;
+    if(!focused.current&&item.id===initialItemId){
+      focused.current=true;
+      document.getElementById('request-'+item.id)?.focus();
+    }
+    if(item[campoVisto]||marking.current===item.id)return;
+    marking.current=item.id;
+    markInboxSeen({ids:[item.id]}).then(()=>onRefresh()).catch(()=>{
+      setError('No se pudo marcar la solicitud como leída.');
+    }).finally(()=>{marking.current=null;});
+  },[items,expandidoId]);
   const cargar=async()=>{
     setError('');
     try {
       const result=await onRefresh();
       if(!result)throw new Error('No se recibió una respuesta actualizada.');
-      await captureAndMark(result.items);
+
     }catch(e){setError('No se pudo cargar el inbox: '+e.message);}
   };
 
@@ -205,7 +201,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
     (filtroPrioridad==='todos' || (i.data&&i.data.prioridad)===filtroPrioridad) &&
     (filtroProyecto==='todos' || i.project_id===filtroProyecto) &&
     (filtroCreador==='todos' || i.created_by===filtroCreador) &&
-    (!soloNoLeidos || sinLeerAlCargar.has(i.id))
+    (!soloNoLeidos || expandidoId===i.id || sinLeerAlCargar.has(i.id))
   );
 
   return h('div', null,
@@ -249,6 +245,7 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
       h('button', { onClick:cargar, style:{ fontSize:12, padding:'6px 12px', background:'var(--bg2)', border:'1px solid var(--b2)', borderRadius:6, cursor:'pointer' } }, '↻ Actualizar'),
     ),
 
+    initialItemId&&!items.some(i=>i.id===initialItemId)&&h('p',{role:'status'},'La solicitud ya no está disponible.'),
     isAdmin&&h('section',{className:'card',style:{marginBottom:12}},h('strong',null,'Órdenes de compra — estado actual'),(projects||[]).flatMap(p=>(p.ordenesCompra||[]).filter(o=>o.ocStateV2).map(o=>h('div',{key:p.id+':'+o.id,style:{padding:'7px 0'}},h('span',null,(o.folio||o.id)+' · '+p.name+' · '+OC_LABEL_V2[o.ocStateV2]),' ',h('button',{onClick:()=>onNav(o.ocStateV2==='firma'?'firmas':'project_detail',p.id,'docs')},o.ocStateV2==='firma'?'Ir a Firma':'Ver proyecto'))))),
     filtrados.length===0
       ? h('div', { className:'card', style:{ textAlign:'center', padding:30, color:'var(--t2)', fontSize:13 } }, 'Sin pendientes con estos filtros.')
@@ -259,7 +256,9 @@ export function Inbox({ user, onNav, projects, sharedItems, sharedError, onRefre
           const expandido = expandidoId === item.id;
           return h('div', { key:item.id, className:'card', style: noLeido ? { background:'#FFF8F0', borderLeft:'3px solid var(--red)' } : {} },
             // ── Cabecera de tarjeta (siempre visible, clic expande/colapsa) ──
-            h('div', { onClick:()=>setExpandidoId(expandido?null:item.id), style:{ cursor:'pointer' } },
+            h('div', { id:'request-'+item.id,role:'button',tabIndex:0,'aria-expanded':expandido,
+              onKeyDown:e=>{if(e.target===e.currentTarget&&['Enter',' '].includes(e.key)){e.preventDefault();e.currentTarget.click();}},
+              onClick:()=>setExpandidoId(expandido?null:item.id), style:{ cursor:'pointer',scrollMarginTop:125 } },
               h('div', { style:{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:8, flexWrap:'wrap' } },
                 h('div', { style:{ minWidth:0, flex:1 } },
                   h('div', { style:{ fontSize:14, fontWeight:noLeido?700:500, display:'flex', alignItems:'center', gap:6, flexWrap:'wrap' } },

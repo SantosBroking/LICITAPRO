@@ -237,8 +237,8 @@ async function handleSaveProject(res, appUser, serviceKey, incomingProject, expe
   }
 
   const projectGuardado={...(savedRow?.data||nuevoProject),__serverUpdatedAt:savedRow?.updated_at||saveAt};
-  const {projectEconomicsResponseV2}=await import('../src/lib/economics_access_v2.js');
-  return res.status(200).json({ok:true,project:projectEconomicsResponseV2(projectGuardado,appUser),updated_at:projectGuardado.__serverUpdatedAt});
+  const {writeResponse}=await import('../src/lib/write_response.js');
+  return res.status(200).json({ok:true,project:writeResponse('project',projectGuardado,appUser),updated_at:projectGuardado.__serverUpdatedAt});
 }
 
 // Fase 2E3D (sin cambios de lógica, fusionado aquí en Fase 3F-1) —
@@ -318,12 +318,13 @@ async function handleSaveVehicle(res, appUser, serviceKey, incomingVehicle) {
 
   let vehicleGuardado = nuevoVehicle;
   try {
-    const r = await fetch(`${SUPA_URL}/rest/v1/vehicles?id=eq.${encodeURIComponent(incomingVehicle.id)}&select=data`, { headers:restHeaders });
+    const r = await fetch(`${SUPA_URL}/rest/v1/vehicles?id=eq.${encodeURIComponent(incomingVehicle.id)}&user_id=eq.${WORKSPACE_ID}&select=data`, { headers:restHeaders });
     if (r.ok) {
       const rows = await r.json();
       if (rows && rows[0] && rows[0].data) vehicleGuardado = rows[0].data;
     }
   } catch(e) { console.warn('[save-vehicle] No se pudo releer tras guardar, se regresa el valor calculado:', e.message); }
 
-  return res.status(200).json({ ok:true, vehicle: vehicleGuardado });
+  const {writeResponse}=await import('../src/lib/write_response.js');
+  return res.status(200).json({ok:true,vehicle:writeResponse('vehicle',vehicleGuardado,appUser) });
 }

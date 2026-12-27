@@ -1,3 +1,5 @@
+import Icon from './ui/Icon.js';
+import {getAllowedProjectSections2027,projectSectionTarget2027} from './lib/project_sections2027.js';
 import {copyCompanyRolesV2,companyRolesChangedV2} from './lib/company_directory_v2.js';
 import {copyStatusEvidenceV2} from './lib/project_status_v2.js';
 import {DEMO_HISTORY_ALIASES_V2} from './lib/actor_identity_v2.js';
@@ -152,6 +154,7 @@ export default function App() {
   const _urlParams = (() => { try { return new URLSearchParams(window.location.search); } catch(e){ return new URLSearchParams(); } })();
   const _viewInicial = _urlParams.get('view') || 'dashboard';
   const [view,      setView]      = useState(_viewInicial);
+  const [destination,setDestination]=useState({});
   const [projId,    setProjId]    = useState(null);
   const [projTab,   setProjTab]   = useState('info');
   // subTabs: mapa { scope: subTabId } para sub-pestañas internas de módulos
@@ -441,7 +444,18 @@ export default function App() {
   // Compatibilidad de callbacks legacy: la bitácora registra escrituras confirmadas en su origen.
   const log = useCallback(()=>{},[]);
 
-  const nav = useCallback((dest, id, tab) => {
+  const nav = useCallback((dest, id, tab, section) => {
+    if(!['save_vehicle','archive_vehicle','update_vehicle'].includes(dest)){
+      const allowed=dest==='project_detail'&&getAllowedProjectSections2027(user).some(s=>s.id===section);
+      setDestination({id,section:allowed?section:null});
+      if(allowed){
+        const target=projectSectionTarget2027(section,user);
+        tab=target.tab;
+        for(const scope of ['operacion','docs','cotizacion'])if(target[scope])setSubTab(scope,target[scope]);
+      }
+      setMobileMenuOpen(false);
+      window.scrollTo(0,0);
+    }
     if (dest === 'project_detail') {
       const safeTab = sanitizeProjectTab(tab || 'resumen', user);
       if (id !== _lastProjId.current) { setProjTab(safeTab); _lastProjId.current = id; }
@@ -478,7 +492,7 @@ export default function App() {
   // calc.js) y lo persiste en project_financials (RLS admin-only). No toca
   // Cotizacion.js. Si falla, no debe romper el guardado normal del proyecto.
   const maybeSaveFinancials = async (p) => {
-    if (!isAdmin || !p?.cotizacion) return;
+    if (!isAdmin || !getPermissions(user).editarEconomia || !p?.cotizacion) return;
     try {
       const financials = calcCotizacion(p.cotizacion);
       await saveProjectFinancials(p.id, financials);
@@ -498,9 +512,10 @@ export default function App() {
     // ya lo hace, sin necesidad de lógica adicional aquí) hasta que admin
     // vuelva a abrir Cotización completa y lo recalcule con los precios
     // reales. Esto no es un caso "a veces seguro" — desde esta vía nunca lo es.
-    const ocChanged=!!original&&(companyRolesChangedV2(original,paraGuardar)||original.status!==paraGuardar.status||JSON.stringify(original.ordenesCompra||[])!==JSON.stringify(paraGuardar.ordenesCompra||[]));
-    if(!ocChanged)setProjects(prev => { const ex=prev.find(x=>x.id===paraGuardar.id); return ex?prev.map(x=>x.id===paraGuardar.id?paraGuardar:x):[paraGuardar,...prev]; });
-    if (navigate) nav('project_detail', paraGuardar.id);
+    if(_projectSaveQueue.current.isBusy(paraGuardar.id)){
+      alert('Espera a que termine el guardado pendiente antes de continuar.');
+      return false;
+    }
     try {
       // Fase 2E3C -- se manda paraGuardar (ya saneado en cliente contra el
       // 'original' local, igual que antes) al endpoint server-side, que
@@ -509,7 +524,9 @@ export default function App() {
       // respuesta autoritativa del servidor -- si hubiera cualquier
       // diferencia, gana el servidor.
       const guardado = await saveProjectViaEndpoint(paraGuardar);
-      setProjects(prev => prev.map(x=>x.id===guardado.id?guardado:x));
+      setProjects(prev=>prev.some(x=>x.id===guardado.id)
+        ?prev.map(x=>x.id===guardado.id?guardado:x):[guardado,...prev]);
+      if(navigate)nav('project_detail',guardado.id,'resumen','general');
       await maybeSaveFinancials(guardado);
       log(user,'guardó','proyecto',guardado.id,guardado.name);
       // Fase 2F3: notificar a admin en el Inbox cuando un EMPLEADO (no
@@ -525,7 +542,8 @@ export default function App() {
             project_id: guardado.id,
             data: { proyectoNombre: guardado.name||'', accionSolicitada:'aprobar' },
           });
-        } catch(e) { console.error('[2F3] No se pudo notificar en el inbox:', e); }
+          await refreshInboxUnread();
+        } catch(e) { alert('Proyecto guardado. No se pudo registrar la solicitud de autorización. Revisa la bandeja antes de continuar.'); }
       }
       return true;
     } catch(e){
@@ -534,7 +552,7 @@ export default function App() {
       else alert('No se pudo guardar el proyecto: '+(e?.message||e));
       return false;
     }
-  }, [user, nav, log, projects]);
+  }, [user, nav, log, projects, refreshInboxUnread]);
 
   const upProject = useCallback(async (updated) => {
     const original = projects.find(x=>x.id===updated.id);
@@ -551,7 +569,9 @@ export default function App() {
     _projectSaveQueue.current.enqueue(paraGuardar,{
       save:saveProjectViaEndpoint,
       onSaved:async guardado=>{
-        setProjects(prev=>prev.map(p=>p.id===guardado.id?guardado:p));
+        // No pisar ediciones locales posteriores con la respuesta de una anterior.
+        setProjects(prev=>prev.map(p=>p.id!==guardado.id?p:p===paraGuardar?guardado:
+          {...p,__serverUpdatedAt:guardado.__serverUpdatedAt}));
         await maybeSaveFinancials(guardado);
       },
       onConflict:error=>{
@@ -714,12 +734,12 @@ export default function App() {
   const currentProject = activeProjects.find(p=>p.id===effectiveProjId);
   const visibleCurrentProject = visibleProjects.find(p=>p.id===effectiveProjId);
   const projDetailView = currentProject
-    ? h(ProjectDetail, { project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
+    ? h(ProjectDetail, { key:effectiveProjId,initialSection:destination.section,project: isAdmin?currentProject:visibleCurrentProject, vehicles: isAdmin?activeVehicles:visibleVehicles, companies, config, projects: isAdmin?activeProjects:visibleProjects, onSaveConfig:handleSaveConfig, onSaveCompany:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, onUpdate:upProject, onSave:handleSaveProject, onArchive:handleArchiveProject, onNav:nav, user, logFn:log, activeTab:effectiveProjTab, setActiveTab:setProjTab, cotSubTab:effectiveSubTabs.cotizacion, setCotSubTab:(val)=>setSubTab('cotizacion', val), operacionSubTab:effectiveSubTabs.operacion, setOperacionSubTab:(val)=>setSubTab('operacion', val), docsSubTab:effectiveSubTabs.docs, setDocsSubTab:(val)=>setSubTab('docs', val), navigation2027:nav2027 })
     : h('div', { className:'empty' }, h('h3', null, 'Proyecto no encontrado'), h('button', { onClick:()=>nav('projects') }, '← Volver'));
 
   const content = ({
     dashboard:      nav2027
-      ? h(Home2027, { projects:roleProjects, vehicles:roleVehicles, classicProjects:listProjects, classicVehicles:listVehicles, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
+      ? h(Home2027, { key:societyFilter, projects:listProjects, vehicles:listVehicles, inboxItems:attentionInboxItems,inboxReady,inboxError,onRefresh:refreshInboxUnread, companies, user, attention:attention2027, profiles:attentionProfiles, societyFilter, onNav:nav, onUpdateProject:(p)=>handleSaveProject(p,false) })
       : h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject }),
     work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread, inboxReady, inboxError, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
     commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:upProject, user }),
@@ -727,25 +747,25 @@ export default function App() {
     inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
     project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
-    companies:      h(Companies,     { companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, user, logFn:log }),
+    companies:      h(Companies,     { initialCompanyId:destination.id,companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, user, logFn:log }),
     catalog:        h(CatalogView, { config, onSaveConfig:handleSaveConfig, user }),
-    firmas:         h(FirmasView,    { projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
+    firmas:         h(FirmasView,    { focusProjectId:destination.id,projects: isAdmin?activeProjects:visibleProjects, companies, user, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav }),
     reports:        h(Reports,       { projects:listProjects, vehicles:listVehicles, companies, audit }),
     settings:       h(Settings,      { config, user, onSave:handleSaveConfig }),
     audit:          h(AuditLogView,  { audit, loadPage:IS_PRODUCTION?loadAuditPageV2:null, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
-    inbox:          h(Inbox,         { key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
+    inbox:          h(Inbox,         { initialItemId:destination.id,key:user?.id,user, onNav:nav, projects: isAdmin?activeProjects:visibleProjects, sharedItems:inboxReady?attentionInboxItems:null, sharedError:inboxError,onRefresh:refreshInboxUnread, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
   })[effectiveView] || h(Dashboard, { projects:listProjects, vehicles:listVehicles, companies, onNav:nav, onUpdate:upProject });
 
 
   return h('div', { style:{ display:'flex', minHeight:'100vh', background:'var(--bg3)', paddingTop:(IS_DEMO||IS_PREVIEW_EXISTING)?42:0 } },
 
-    IS_DEMO && h('div', { style:{
+    IS_DEMO && h('div', { className:'demo-bar',style:{
       position:'fixed', top:0, left:0, right:0, minHeight:42, zIndex:500,
       display:'flex', alignItems:'center', justifyContent:'space-between', gap:12,
       padding:'6px 14px', background:'#fff7ed', borderBottom:'1px solid #fdba74',
       color:'#9a3412', fontSize:12, fontWeight:600, flexWrap:'wrap'
     } },
-      h('div', null, 'PREVIEW AISLADO — DATOS FICTICIOS — SIN CONEXIÓN A PRODUCCIÓN'),
+      h('span',{className:'demo-short'},'DEMO'),h('div', {className:'demo-long'}, 'PREVIEW AISLADO — DATOS FICTICIOS — SIN CONEXIÓN A PRODUCCIÓN'),
       h('div', { style:{ display:'flex', alignItems:'center', gap:8, fontWeight:400 } },
         h('label', { style:{ display:'flex', alignItems:'center', gap:6, whiteSpace:'nowrap' } },
           'Perfil',
@@ -768,21 +788,24 @@ export default function App() {
     // Sidebar desktop
     h('aside', { className:'sidebar', style:(IS_DEMO||IS_PREVIEW_EXISTING)?{top:42}:undefined },
       h('div', { className:'sidebar-logo' },
-        h('div', { className:'sidebar-brand' }, 'LICITAPRO'),
-        h('div', { className:'sidebar-name' }, 'LicitaPro'),
+        h('div',{className:'op-brand'},h('svg',{viewBox:'0 0 32 32',width:30,height:30,'aria-hidden':true},
+            h('path',{d:'M3 4h8v18h15v7H3z',fill:'currentColor'}),
+            h('path',{d:'M15 4h8a7 7 0 0 1 0 14h-8v-5h7a2 2 0 0 0 0-4h-7z',fill:'#48cfbb'})),
+            h('strong',null,'LicitaPro')),
+
         h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
       ),
       nav2027 && h('div',{style:{padding:'0 12px 10px'}},
         h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
-        h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+        h('select',{'aria-label':'Sociedad',value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
           SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
         )
       ),
       h('nav', { style:{ flex:1, padding:'10px 8px', overflowY:'auto' } },
         navItemsPermitidos.map(item => {
           const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
-          return h('button', { key:item.id, onClick:()=>nav(item.id), className:'nav-item' + (active?' active':''), style:{ display:'flex', alignItems:'center', justifyContent:'space-between' } },
-            h('span', null, item.icon && h('span', { className:'nav-icon' }, item.icon), item.label),
+          return h('button', { key:item.id, 'aria-current':active?'page':undefined,onClick:()=>nav(item.id), className:'nav-item' + (active?' active':''), style:{ display:'flex', alignItems:'center', justifyContent:'space-between' } },
+            h('span',{className:'op-nav-label'},h(Icon,{name:item.id}),item.label),item.id==='work'&&mobileWorkCount>0&&h('span',{className:'op-nav-count'},mobileWorkCount),
           );
         })
       ),
@@ -802,30 +825,33 @@ export default function App() {
 
     // Header móvil
     h('div', { className:'mobile-header', style:(IS_DEMO||IS_PREVIEW_EXISTING)?{top:42}:undefined },
-      h('button', { onClick:()=>setMobileMenuOpen(true), style:{ border:'none', background:'transparent', fontSize:22, cursor:'pointer', padding:'4px 6px' } }, '☰'),
-      h('div', { className:'mobile-header-title' }, 'LicitaPro'),
+      h('button', { 'aria-label':'Abrir menú',onClick:()=>setMobileMenuOpen(true), style:{ border:'none', background:'transparent', fontSize:22, cursor:'pointer', padding:'4px 6px' } }, '☰'),
+      h('div', { className:'mobile-header-title' }, societyFilter==='Global'?'LicitaPro':societyFilter),
       h('button', { className:'bp', onClick:()=>nav('project_new'), style:{ fontSize:12, padding:'6px 12px' } }, '+ Nuevo'),
     ),
 
     // Drawer móvil
     mobileMenuOpen && h('div', { className:'mobile-drawer open' },
       h('div', { className:'mobile-drawer-overlay', onClick:()=>setMobileMenuOpen(false) }),
-      h('div', { className:'mobile-drawer-panel' },
+      h('div', { className:'mobile-drawer-panel' }, h('button',{'aria-label':'Cerrar menú',style:{float:'right'},onClick:()=>setMobileMenuOpen(false)},'×'),
         h('div', { style:{ marginBottom:20 } },
-          h('div', { className:'sidebar-brand' }, 'LICITAPRO'),
-          h('div', { className:'sidebar-name' }, 'LicitaPro'),
+          h('div',{className:'op-brand'},h('svg',{viewBox:'0 0 32 32',width:30,height:30,'aria-hidden':true},
+            h('path',{d:'M3 4h8v18h15v7H3z',fill:'currentColor'}),
+            h('path',{d:'M15 4h8a7 7 0 0 1 0 14h-8v-5h7a2 2 0 0 0 0-4h-7z',fill:'#48cfbb'})),
+            h('strong',null,'LicitaPro')),
+
           h('div', { style:{ fontSize:11, color:'var(--t3)', marginTop:4, textTransform:'capitalize' } }, new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })),
         ),
         nav2027 && h('div',{style:{marginBottom:14}},
           h('label',{style:{display:'block',fontSize:10,color:'var(--t3)',marginBottom:4}},'SOCIEDAD'),
-          h('select',{value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
+          h('select',{'aria-label':'Sociedad',value:societyFilter,onChange:e=>setSocietyFilter(e.target.value),style:{width:'100%',fontSize:12,padding:'7px 8px'}},
             SOCIETY_OPTIONS.filter(s=>s!=='Sin clasificar'||isAdmin).map(s=>h('option',{key:s,value:s},s))
           )
         ),
         drawerItems.map(item => {
           const active = effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project'));
           return h('button', { key:item.id, onClick:()=>{ nav(item.id); setMobileMenuOpen(false); }, className:'nav-item' + (active?' active':''), style:{ marginBottom:2, display:'flex', alignItems:'center', justifyContent:'space-between' } },
-            h('span', null, item.icon && h('span', { className:'nav-icon' }, item.icon), item.label),
+            h('span',{className:'op-nav-label'},h(Icon,{name:item.id}),item.label),item.id==='work'&&mobileWorkCount>0&&h('span',{className:'op-nav-count'},mobileWorkCount),
           );
         }),
         h('div', { style:{ marginTop:20, paddingTop:16, borderTop:'1px solid var(--b1)' } },
@@ -841,7 +867,7 @@ export default function App() {
         MOBILE_NAV.map(item => {
           const active = item.id==='more' ? mobileMenuOpen : (effectiveView===item.id || (item.id==='projects' && effectiveView.startsWith('project')));
           return h('button', { key:item.id, onClick:()=>item.id==='more'?setMobileMenuOpen(true):nav(item.id), className:'mobile-nav-btn' + (active?' active':''), style:{ position:'relative' } },
-            item.icon && h('span', { className:'nav-dot' }, item.icon),
+            h(Icon,{name:item.id,size:19}),
             item.label,
             nav2027 && item.id==='work' && mobileWorkCount>0 && h('span',{style:{position:'absolute',top:2,right:6,minWidth:16,height:16,borderRadius:8,background:'var(--red)',color:'#fff',fontSize:9,lineHeight:'16px',textAlign:'center',padding:'0 3px'}},String(Math.min(mobileWorkCount,99))),
           );
