@@ -1,11 +1,12 @@
+import {projectSociety} from './navigation2027.js';
 // LP-2027-DEV-005 — selectores puros de abastecimiento.
 import {estadoOperativoOC} from './oc_estado.js';
 export const PURCHASE_REQUEST_MODEL_STATUS='no existe en el modelo actual — → DECISIÓN';
-export function supplyRows2027(projects=[],standalone=[],receipts=[]){
+export function supplyRows2027(projects=[],standalone=[],receipts=[],inboxItems=[]){
  const projectRows=projects.flatMap(project=>(project.ordenesCompra||[]).map(oc=>({
    source:'legacy_project',projectId:project.id,projectName:project.name,client:project.dependencia||'',
-   sociedad:project.company||'',supplier:oc.proveedor||'',folio:oc.folio||oc.id,date:oc.fecha||'',
-   state:estadoOperativoOC(oc,{projectFirmas:project.firmas||[],inboxItems:[]}),oc,
+   sociedad:projectSociety(project)||'Sin clasificar',supplier:oc.proveedor||'',folio:oc.folio||oc.id,date:oc.fecha||'',
+   state:estadoOperativoOC(oc,{projectFirmas:project.firmas||[],inboxItems:inboxItems.filter(i=>i.project_id===project.id)}),oc,
  })));
  const standaloneRows=standalone.map(oc=>({source:'standalone',projectId:null,projectName:'Sin proyecto',client:'',sociedad:oc.sociedad||'',supplier:oc.proveedor_nombre||oc.proveedor||'',folio:oc.folio||oc.id,date:oc.fecha||'',state:oc.estadoOperativo||oc.status||'borrador',oc}));
  return [...projectRows,...standaloneRows].map(row=>{

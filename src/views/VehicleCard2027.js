@@ -12,7 +12,7 @@ export default function VehicleCard2027({vehicle={},user,movements=[],reservatio
   h('div',{className:'card',style:{marginBottom:10}},
    h('h2',{style:{margin:'0 0 4px'}},vehicle.vin||vehicle.id||'Vehículo'),
    h('div',{style:{fontSize:12,color:'var(--t2)'}},[vehicle.marca,vehicle.modelo,vehicle.version,vehicle.ano,vehicle.color].filter(Boolean).join(' · ')),
-   h('div',{style:{fontSize:11,marginTop:6}},'Sociedad propietaria: Dato no disponible · OC origen: Dato no disponible'),
+   h('div',{style:{fontSize:11,marginTop:6}},'Sociedad de recepción · '+(vehicle.sociedadRecepcion||'Sin registrar')+' · Orden de origen · '+(vehicle.originOcId||'Sin referencia')),
    project&&h('div',{style:{fontSize:11,marginTop:3}},'Proyecto actual: '+[project.name||project.id,project.dependencia||project.clienteNombre,project.company||project.empresaLicitante].filter(Boolean).join(' · '))
   ),
   h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:8,marginBottom:10}},dims.map(([label,value])=>h('div',{key:label,className:'card',style:{padding:10}},h('div',{style:{fontSize:10,color:'var(--t3)'}},label),h('div',{style:{fontSize:12,fontWeight:600,marginTop:3}},String(value))))),

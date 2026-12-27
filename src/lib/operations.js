@@ -53,7 +53,7 @@ export function operationsModel({projects=[],vehicles=[],inboxItems=[],signals=[
   const mine=!!old?.mine||!!s.mine;
   if(old&&(priorities[old.kind]||2)>=(priorities[s.kind]||2)){old.mine=mine;return;}
   const owner=s.person||s.waitingOn||p?.responsable||p?.responsableNombre;
-  const label=labels[s.kind]||s.bucket||'Revisar';
+  const label=s.cause?.startsWith('Ciclo histórico')?'Revisar ciclo':labels[s.kind]||s.bucket||'Revisar';
   const title=s.title?.replace(p?.name+' — ','')||label;
   const detail=p?.name&&p.name!==title?p.name:s.cause;
   visible.set(key,{...s,...(p?projectFields(p):{}),key,mine,label,title,detail,

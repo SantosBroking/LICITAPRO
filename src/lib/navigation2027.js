@@ -38,6 +38,8 @@ function normalizeSociety2027(value){
 }
 
 export function projectSociety(project) {
+  // Con roles explícitos se filtra por gestora. La licitante y la emisora son independientes.
+  if(project?.companyManagerIdV2||project?.companyBidderIdV2)return normalizeSociety2027(project.company);
   const raw=[project?.company,project?.empresaLicitante]
     .map(v=>typeof v==='string'?v.trim().toUpperCase():'')
     .filter(Boolean);
@@ -59,5 +61,5 @@ export function filterVehiclesBySociety(vehicles, projects, society) {
   const list=Array.isArray(vehicles)?vehicles:[];
   if (!society || society==='Global') return list;
   const allowed=new Set(filterProjectsBySociety(projects,society).map(p=>p.id));
-  return list.filter(v=>allowed.has(v.projectId));
+  return list.filter(v=>allowed.has(v.projectId)||(!v.projectId&&v.sociedadRecepcion===society));
 }

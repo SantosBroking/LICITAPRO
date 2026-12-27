@@ -45,7 +45,7 @@ function ProjectPicker({vehicle,projects,state,kind,onCancel,onConfirm}){
  );
 }
 
-export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='existencias'}){
+export default function InventoryCenter2027({vehicles=[],projects=[],allProjects=projects,user,scope='Global',mode='existencias'}){
  const fixture=inventoryFixtureData2027();
  const initial=loadInventoryPreview2027();
  const [movements,setMovements]=useState(()=>initial.movements);
@@ -53,14 +53,14 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
  const [selected,setSelected]=useState(null);
  const [picker,setPicker]=useState(null);
  const [query,setQuery]=useState('');
- const [sociedad,setSociedad]=useState('');
+ const [sociedad,setSociedad]=useState(scope==='Global'?'':scope);
  const [availability,setAvailability]=useState('');
  const [message,setMessage]=useState('');
  const state={movements,reservations};
  const sync=next=>{setMovements(next.movements);setReservations(next.reservations);return next;};
- const projectById=new Map(projects.map(p=>[p.id,p]));
- const societyOf=v=>projectSociety2027(projectById.get(effectiveProjectId2027(state,v)))||'BROKING';
- const visibleVehicles=mergeDemoReceiptVehicles2027(vehicles);
+ const projectById=new Map(allProjects.map(p=>[p.id,p]));
+ const societyOf=v=>projectSociety2027(projectById.get(effectiveProjectId2027(state,v)))||v.sociedadRecepcion||'Sin clasificar';
+ const visibleVehicles=mergeDemoReceiptVehicles2027(vehicles).filter(v=>!sociedad||societyOf(v)===sociedad);
  const inv=buildInventory2027({vehicles:visibleVehicles.map(v=>costSafe(v,user)),stockItems:fixture.stockItems.map(x=>costSafe(x,user)),movements,reservations,projects});
  const filtered=inv.vehicles.filter(v=>(!sociedad||societyOf(v)===sociedad)&&(!availability||v.availability===availability)&&(!query||[v.vin,v.marca,v.modelo,v.project,v.location].join(' ').toLowerCase().includes(query.toLowerCase())));
  const stock=inv.stockItems.filter(x=>(!sociedad||x.sociedad===sociedad)&&(!query||[x.catalogId,x.description].join(' ').toLowerCase().includes(query.toLowerCase())));
@@ -71,10 +71,11 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
      setMessage(kind==='reserve'?'Reserva registrada en Preview.':'Asignación registrada en Preview. Historial conservado.');
    }catch(e){setMessage(e.message||String(e));}
  };
- const move=v=>{try{sync(moveVehiclePreview2027(state,v,'Taller',user));setMessage('Movimiento físico ficticio registrado.');}catch(e){setMessage(e.message||String(e));}};
+ const move=v=>{try{sync(moveVehiclePreview2027(state,v,'Taller',user,societyOf(v)));setMessage('Movimiento físico ficticio registrado.');}catch(e){setMessage(e.message||String(e));}};
 
- if(selected){
-  const v=vehicles.find(x=>x.id===selected)||inv.vehicles.find(x=>x.id===selected);
+ if(selected&&inv.vehicles.some(v=>v.id===selected)){
+  const selectedUnit=inv.vehicles.find(x=>x.id===selected);
+  const v={...selectedUnit,ubicacion:selectedUnit.location};
   const currentId=effectiveProjectId2027(state,v);
   const currentProject=projectById.get(currentId);
   return h('div',null,
@@ -93,7 +94,7 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
  if(mode==='movimientos'){
   return h('div',null,
    h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}},['','fisico','comercial','propiedad'].map(k=>h('button',{key:k,style:btn,onClick:()=>setQuery(k)},k||'Todos'))),
-   h('div',{className:'card'},movements.filter(m=>!query||m.kind===query||JSON.stringify(m).toLowerCase().includes(query.toLowerCase())).map(m=>{
+   h('div',{className:'card'},movements.filter(m=>(!sociedad||(m.sociedad||'Sin clasificar')===sociedad)&&(!query||m.kind===query)).map(m=>{
     const p=projectById.get(m.projectId);
     return h('div',{key:m.id,style:{padding:'10px 6px',borderBottom:'1px solid var(--b2)',fontSize:12}},
       h('strong',null,m.kind),' · ',m.vin||m.stockItemId||m.vehicleId,' · ',m.originRef||'—',' → ',p?projectLabel2027(p):(m.destinationRef||'—'),
@@ -107,8 +108,8 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
   message&&h('div',{className:'card',style:{padding:10,marginBottom:10,fontSize:12}},message),
   h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:10}},
    h('input',{value:query,onChange:e=>setQuery(e.target.value),placeholder:'Buscar VIN, proyecto, ubicación…',style:{minHeight:44,flex:'1 1 220px'}}),
-   h('select',{value:sociedad,onChange:e=>setSociedad(e.target.value),style:{minHeight:44,width:'auto'}},h('option',{value:''},'Todas las sociedades'),h('option',{value:'BROKING'},'BROKING'),h('option',{value:'SATHRI'},'SATHRI')),
-   h('select',{value:availability,onChange:e=>setAvailability(e.target.value),style:{minHeight:44,width:'auto'}},['','disponible','reservado','asignado'].map(x=>h('option',{key:x,value:x},x||'Toda disponibilidad')))
+   scope==='Global'&&h('select',{'aria-label':'Sociedad de inventario',value:sociedad,onChange:e=>setSociedad(e.target.value),style:{minHeight:44,width:'auto'}},h('option',{value:''},'Todas las sociedades'),h('option',{value:'BROKING'},'BROKING'),h('option',{value:'SATHRI'},'SATHRI')),
+   h('select',{'aria-label':'Disponibilidad',value:availability,onChange:e=>setAvailability(e.target.value),style:{minHeight:44,width:'auto'}},['','disponible','reservado','asignado'].map(x=>h('option',{key:x,value:x},x||'Toda disponibilidad')))
   ),
   h('div',{style:{fontSize:11,fontWeight:700,margin:'12px 0 6px'}},'Vehículos · '+filtered.length),
   h('div',{className:'card'},h('div',{className:'tbl-scroll',style:{overflowX:'auto'}},h('table',{style:{fontSize:12}},
@@ -127,7 +128,7 @@ export default function InventoryCenter2027({vehicles=[],projects=[],user,mode='
    }))
   ))),
   h('div',{style:{fontSize:11,fontWeight:700,margin:'14px 0 6px'}},'Artículos por cantidad · '+stock.length),
-  h('div',{className:'card'},stock.map(x=>h('div',{key:x.id,style:{display:'grid',gridTemplateColumns:'minmax(160px,1fr) repeat(4,auto)',gap:10,padding:10,borderBottom:'1px solid var(--b2)',fontSize:12}},
+  h('div',{className:'card'},stock.map(x=>h('div',{key:x.id,className:'stock-item',style:{display:'grid',gridTemplateColumns:'minmax(160px,1fr) repeat(4,auto)',gap:10,padding:10,borderBottom:'1px solid var(--b2)',fontSize:12}},
    h('div',null,h('strong',null,x.description),h('div',{style:{fontSize:10,color:'var(--t3)'}},x.catalogId+' · '+x.sociedad)),
    h('div',null,'Exist. ',x.onHand),h('div',null,'Reserv. ',x.reserved),h('div',null,'Asign. ',x.assigned),h('div',null,'Disp. ',x.available)
   )))

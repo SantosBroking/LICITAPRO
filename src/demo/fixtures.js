@@ -104,7 +104,7 @@ export function createInitialDemoState() {
       {id:'synthetic-payment',type:'pago',realSubtotal:450000,realDate:isoDay(-9),obligationRef:'demo-oc-billing'}
     ]},
     ordenesCompra:[{id:'demo-oc-billing',folio:'OC-SIM-040',fecha:isoDay(-16),ocStateV2:'confirmada',proveedor:'Proveedor ficticio',
-      partidas:[{id:'synthetic-line',descripcion:'Equipo de demostración',cantidad:5,precioUnit:310000,ivaBasis:'mas_iva'}]}],
+      partidas:[{id:'synthetic-line',vehiculo:'Unidad de demostración',cantidad:5,precioUnit:310000,ivaBasis:'mas_iva'}]}],
     docs:[{id:'bill-fact',name:'Factura demo',category:'Facturas',date:isoDay(-5)}],montoEstimado:3100000
   });
   const unclassified=project('demo-unclassified-01','Registro sin clasificar','Operadora Ficticia',{

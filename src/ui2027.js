@@ -22,7 +22,7 @@ import { formatBusinessDate } from './lib/business_dates.js';
 import { Badge } from './ui/primitives.js';
 import InventoryCenter2027 from './views/InventoryCenter2027.js';
 import SupplyCenter2027 from './views/SupplyCenter2027.js';
-import { supplyFixtureData2027 } from './demo/fixtures_supply2027.js';
+
 import { RUNTIME } from './lib/runtime.js';
 import { stage1SurfaceState2027, STAGE1_LATER_MESSAGE } from './lib/release_stage1_2027.js';
 
@@ -328,41 +328,10 @@ export function Commercial2027({ projects, allProjects, vehicles, companies, con
     )
   );
 }
-export function Inventory2027({ vehicles, projects, onNav, user }) {
+export function Inventory2027({ vehicles, inboxItems, allProjects, projects, onNav, user,scope }) {
   const productionDeferred=stage1SurfaceState2027('inventory_new',RUNTIME).deferred;
   const inventoryTabs=['Existencias','Movimientos','Compras','Recepciones'];
   const [tab,setTab]=usePersistentTab2027('inventory',user,inventoryTabs,'Existencias');
-  const supplySeed=supplyFixtureData2027();
-  const supplyStorageKey='lp2027_pkg02_supply_preview_v1';
-  const initialSupply=()=>{
-    try{
-      const raw=localStorage.getItem(supplyStorageKey);
-      if(raw){
-        const parsed=JSON.parse(raw);
-        if(Array.isArray(parsed?.standalone)&&Array.isArray(parsed?.receipts)) return parsed;
-      }
-    }catch(e){}
-    return {
-      standalone:supplySeed.standalonePurchaseOrders.map(x=>structuredClone(x)),
-      receipts:supplySeed.receipts.map(x=>structuredClone(x))
-    };
-  };
-  const seedState=initialSupply();
-  const [standalone,setStandaloneState]=useState(()=>seedState.standalone);
-  const [receipts,setReceiptsState]=useState(()=>seedState.receipts);
-  const persistSupply=(nextStandalone,nextReceipts)=>{
-    try{localStorage.setItem(supplyStorageKey,JSON.stringify({standalone:nextStandalone,receipts:nextReceipts}));}catch(e){}
-  };
-  const setStandalone=updater=>setStandaloneState(prev=>{
-    const next=typeof updater==='function'?updater(prev):updater;
-    persistSupply(next,receipts);
-    return next;
-  });
-  const setReceipts=updater=>setReceiptsState(prev=>{
-    const next=typeof updater==='function'?updater(prev):updater;
-    persistSupply(standalone,next);
-    return next;
-  });
   const inventoryTab=tab==='Existencias'||tab==='Movimientos';
   if(productionDeferred){
     return h('div',null,
@@ -375,13 +344,13 @@ export function Inventory2027({ vehicles, projects, onNav, user }) {
   }
   return h('div',null,
     h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:12,marginBottom:10,flexWrap:'wrap'}},
-      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Preview PKG-02 — OC = compromiso; recepción = ingreso físico; inventario = existencias. Persistencia productiva OFF.'))
+      h('div',null,h('h2',{style:{margin:'0 0 4px'}},'Inventario y abastecimiento'),h('div',{style:{fontSize:12,color:'var(--t2)'}},'Las órdenes confirmadas comprometen el gasto. La recepción registra el ingreso físico.'))
     ),
     h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}},
       inventoryTabs.map(x=>h('button',{key:x,className:tab===x?'bp':'',onClick:()=>setTab(x),style:{minHeight:44}},x))
     ),
     inventoryTab
-      ? h(InventoryCenter2027,{vehicles,projects,user,mode:tab==='Movimientos'?'movimientos':'existencias'})
-      : h(SupplyCenter2027,{projects,user,mode:tab==='Recepciones'?'recepciones':'compras',standalone,setStandalone,receipts,setReceipts})
+      ? h(InventoryCenter2027,{key:tab,vehicles,allProjects,projects,user,scope,mode:tab==='Movimientos'?'movimientos':'existencias'})
+      : h(SupplyCenter2027,{key:tab,projects,inboxItems,user,scope,mode:tab==='Recepciones'?'recepciones':'compras'})
   );
 }

@@ -46,3 +46,11 @@ test('La respuesta a una edición operativa conserva la revisión sin revelar da
  assert.equal(original.cotizacion.utilidadDeseada,74566);
  assert.equal(writeResponse('config',{notif:{resendKey:'test'}},user).notif.resendKey,undefined);
 });
+import {projectSociety,filterVehiclesBySociety} from './navigation2027.js';
+test('Con roles explícitos, la gestora clasifica la operación independientemente de la licitante',()=>{
+ const x={company:'SATHRI',companyManagerIdV2:'1',empresaLicitante:'BROKING',companyBidderIdV2:'2'};
+ assert.equal(projectSociety(x),'SATHRI');
+ assert.equal(projectSociety({...x,company:'SATHIA'}),null);
+ assert.equal(projectSociety({...x,company:''}),null);
+ assert.equal(filterVehiclesBySociety([{sociedadRecepcion:'SATHRI'}],[],'SATHRI').length,1);
+});

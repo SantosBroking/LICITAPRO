@@ -145,3 +145,17 @@ button,input,select,textarea{font-family:inherit}
  .op .op-line{min-height:44px}
  .op-layout{gap:14px}
 }
+.supply-form{display:grid;gap:18px;max-width:760px}
+.supply-form label{font-weight:600;font-size:13px;display:grid;gap:6px}
+.supply-form input,.supply-form select{font-weight:400;min-height:40px}
+.supply-actions{display:flex;flex-wrap:wrap;gap:10px;margin-block:12px}
+.supply-actions input,.supply-actions select{width:auto;min-height:40px;flex:1 1 175px}
+.supply-item{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere;width:100%;padding:14px 6px;border:0;border-bottom:1px solid var(--b1);border-radius:0;box-shadow:none;font-size:13px}
+.supply-item small{display:block;color:var(--t2);margin-top:4px;font-size:12px}
+.supply-item p{font-size:13px}
+@media(max-width:768px){
+ .stock-item{grid-template-columns:1fr 1fr!important}
+ .stock-item>div:first-child{grid-column:1/-1}
+ .op-tabs{flex-wrap:wrap;gap:0 14px}
+ .op .op-tabs button{min-height:36px;padding:7px 0}
+}

@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resetDemoData,getDemoState,getActiveDemoProfile,setDemoProfile} from './client.js';
+import {commitSupply,loadSupply} from '../lib/receiving_preview.js';
+import {reserveVehiclePreview2027,loadInventoryPreview2027} from '../lib/inventory_preview_store2027.js';
+const request={sociedad:'SATHRI',vin:'DEMO-VIN-099',concept:'Unidad de prueba',location:'Almacén',evidence:'Entrada 02'};
+test('Recepción y devolución conservan el libro, el VIN y la evidencia sin doble ingreso',()=>{
+ resetDemoData();
+ const user=getActiveDemoProfile();
+ const rec=commitSupply('receive',request,user).receipts.at(-1);
+ assert.throws(()=>commitSupply('receive',request,user),/VIN/);
+ const before=getDemoState().tables.vehicles.find(v=>v.data.receiptId===rec.id).data;
+ assert.equal(before.sociedadRecepcion,'SATHRI');
+ assert.throws(()=>reserveVehiclePreview2027(loadInventoryPreview2027(),before,{id:'p',company:'BROKING'},user),/sociedad/);
+ commitSupply('return',{id:rec.id,reason:'Unidad equivocada'},user);
+ assert.throws(()=>commitSupply('return',{id:rec.id,reason:'Otra'},user),/no disponible/);
+ assert.equal(getDemoState().tables.vehicles.find(v=>v.id===before.id).data.archived,true);
+ assert.deepEqual(loadSupply().receipts.slice(-2).map(x=>x.lines[0].qty),[1,-1]);
+ assert.deepEqual(loadInventoryPreview2027().movements.filter(x=>x.vehicleId===before.id).map(x=>x.referenceKind),['receipt','return']);
+});
+test('Un empleado no registra ingresos. Una reserva activa impide devolver el vehículo',()=>{
+ resetDemoData();
+ const user=getActiveDemoProfile();
+ assert.throws(()=>commitSupply('receive',{...request,sociedad:'SATHIA'},user),/operadora/);
+ const rec=commitSupply('receive',request,user).receipts.at(-1);
+ const unit=getDemoState().tables.vehicles.find(v=>v.data.receiptId===rec.id).data;
+ reserveVehiclePreview2027(loadInventoryPreview2027(),unit,{id:'demo-sathri-01',company:'SATHRI'},user);
+ assert.throws(()=>commitSupply('return',{id:rec.id,reason:'Prueba'},user),/disponible/);
+ setDemoProfile('demo-eduardo');
+ assert.throws(()=>commitSupply('receive',request,getActiveDemoProfile()),/autorización/);
+ assert.throws(()=>commitSupply('receive',request,user),/sesión/);
+});
+test('Recepción ligada a partida confirmada valida la sociedad y el saldo, una devolución repone el saldo',()=>{
+ resetDemoData();
+ const user=getActiveDemoProfile();
+ const order=JSON.stringify(['legacy_project','demo-billing-01','demo-oc-billing']);
+ const payload={...request,order,lineId:'synthetic-line',sociedad:'BROKING'};
+ assert.throws(()=>commitSupply('receive',{...payload,sociedad:'SATHRI'},user),/confirmada/);
+ let last;
+ for(let i=0;i<5;i++)last=commitSupply('receive',{...payload,vin:'DEMO-R-'+i},user).receipts.at(-1);
+ assert.equal(last.lines[0].pendingBefore,1);
+ assert.throws(()=>commitSupply('receive',payload,user),/confirmada/);
+ commitSupply('return',{id:last.id,reason:'Modelo incorrecto'},user);
+ assert.equal(commitSupply('receive',payload,user).receipts.at(-1).lines[0].pendingBefore,1);
+});

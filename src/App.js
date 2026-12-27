@@ -170,7 +170,9 @@ export default function App() {
   // problema. Como state, React garantiza que cualquier render que vea
   // `projectsReady===true` también refleja el `projects` correspondiente
   // en ese mismo commit — ambos se actualizan juntos, nunca uno sin el otro.
-  const [projectsReady, setProjectsReady] = useState(false);
+  const [loadedFor, setLoadedFor] = useState(null);
+  const generation=useRef(0);
+  const projectsReady=!!user && loadedFor===(user.id||user.email);
   const [navPersistenceReady, setNavPersistenceReady] = useState(false);
   const [navReadyUserKey,     setNavReadyUserKey]     = useState(null); // para qué usuario está "listo" el guardado
   const _lastProjId    = useRef(null);
@@ -202,7 +204,23 @@ export default function App() {
     setDemoProfile(id);
     window.location.reload();
   };
+  useEffect(()=>{
+    if(!IS_DEMO||!user?.id)return;
+    let live=true;
+    const sync=async()=>{
+      try{
+        const d=await dbLoadViaWorkspaceEndpoint(user);
+        if(live)setVehicles(d.vehicles||[]);
+      }catch{if(live)alert('No se pudieron sincronizar las existencias. Recarga para verificar el movimiento.');}
+    };
+    window.addEventListener('lp2027-inventory-preview-change',sync);
+    return ()=>{live=false;window.removeEventListener('lp2027-inventory-preview-change',sync);};
+  },[user]);
+
   const resetPreviewData = () => {
+    if(!IS_DEMO||!confirm('Se restablecerán los datos ficticios de este navegador. ¿Continuar?'))return;
+    localStorage.removeItem('lp2027_pkg02_supply_preview_v1');
+    localStorage.removeItem('lp2027_pkg02_inventory_preview_v2');
     resetDemoData();
     window.location.reload();
   };
@@ -222,8 +240,8 @@ export default function App() {
   };
   window.__reloadData = reloadData;
 
-  const loadData = useCallback(async (u) => {
-    setProjectsReady(false); // antes de cargar para esta sesión — mientras esto sea false, nunca se restaura ni se guarda navegación de proyecto
+  const loadData = useCallback(async (u, epoch) => {
+    setLoadedFor(null); // antes de cargar para esta sesión — mientras esto sea false, nunca se restaura ni se guarda navegación de proyecto
     try {
       // Fase 2E2B -- AMBOS roles usan /api/get-workspace-data. Ya se
       // resolvió el riesgo de escritura (Fase 2E3: config/companies/
@@ -236,15 +254,16 @@ export default function App() {
       // roles, para que sea detectable de inmediato en preview -- nunca se
       // recurre a dbLoad en silencio como respaldo.
       const d = await dbLoadViaWorkspaceEndpoint(u);
+      if(epoch!==generation.current)return;
         setProjects(d.projects || []);
-        setProjectsReady(true); // se sabe con certeza: cargó (aunque venga vacío, projectsReady=true + projects=[] significa "sí cargó y no hay proyectos")
+        setLoadedFor(u.id||u.email); // se sabe con certeza: cargó (aunque venga vacío, projectsReady=true + projects=[] significa "sí cargó y no hay proyectos")
         setVehicles(d.vehicles || []);
         setCompanies(d.companies || []);
         setAudit(d.audit || []);
         if (d.config) { setConfig(d.config); window._lpConfig = d.config;
           // Auto-envío mensual si es día 1 y no se envió este mes
           const cfg = d.config;
-          if (shouldSendMonthlyReminder(cfg?.notif?.lastReminderSent)) {
+          if (!IS_DEMO && shouldSendMonthlyReminder(cfg?.notif?.lastReminderSent)) {
             const comps = (d.companies || []);
             const withEmail = comps.filter(c => c.correoContador);
             if (withEmail.length > 0) {
@@ -261,10 +280,8 @@ export default function App() {
           }
         }
     } catch(e) {
+      if(epoch!==generation.current)return;
       console.error('Error cargando datos:', e);
-      // Fase 2E2B -- reporte explícito, no silencioso, para AMBOS roles
-      // (antes solo para admin, cuando empleado seguía en dbLoad directo).
-      alert('Error al cargar datos vía /api/get-workspace-data: ' + e.message);
     }
   }, []);
 
@@ -273,24 +290,28 @@ export default function App() {
     // bloquea si está inactivo o no existe, y arma el objeto "user" que usa
     // el resto de la app (name, role, workspaceId).
     const resolveSession = async (session) => {
+      const epoch=++generation.current;
       if (!session?.user) { switchInboxScope(null);setUser(null); setLoading(false); return; }
       switchInboxScope(session.user.id);
       const inboxSessionScope=inboxScope.current;
       setAuthError('');
       try {
         const appUser = await buildAppUser(session.user);
+        if(epoch!==generation.current)return;
         setUser(appUser);
         setLoading(true);
-        await loadData(appUser);
+        await loadData(appUser,epoch);
+        if(epoch!==generation.current)return;
         if(inboxScope.current===inboxSessionScope&&!inboxSessionScope.initial)
           inboxSessionScope.initial=refreshInboxUnread(); // una carga inicial por sesión
       } catch (e) {
+        if(epoch!==generation.current)return;
         console.error('Perfil inválido o inactivo:', e.message);
         setAuthError(e.message);
         setUser(null);
         try { await signOut(); } catch(_e) {}
       } finally {
-        setLoading(false);
+        if(epoch===generation.current)setLoading(false);
       }
     };
 
@@ -298,6 +319,7 @@ export default function App() {
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
         resolveSession(session);
       } else if (event === 'SIGNED_OUT') {
+        generation.current++;
         setUser(null);
         switchInboxScope(null);
         setProjects([]); setVehicles([]); setCompanies([]); setAudit([]);
@@ -306,7 +328,7 @@ export default function App() {
         Object.keys(localStorage).filter(k => k.startsWith('licitapro_nav_')).forEach(k => localStorage.removeItem(k));
         _lastUserKey.current = null;
         _navRestoreAttempted.current = false;
-        setProjectsReady(false);
+        setLoadedFor(null);
         setSubTabsRaw({});
         setNavPersistenceReady(false);
         setNavReadyUserKey(null);
@@ -314,7 +336,7 @@ export default function App() {
       }
     });
 
-    return () => subscription?.unsubscribe();
+    return () => {generation.current++;subscription?.unsubscribe();};
   }, []);
 
   // Si la URL trae ?view=project_detail&project=ID, abrir ese proyecto al cargar
@@ -345,7 +367,6 @@ export default function App() {
       _navRestoreAttempted.current = false;
       setNavPersistenceReady(false);
       setNavReadyUserKey(null);
-      setProjectsReady(false); // no heredar la señal de carga de otro usuario
       setSubTabsRaw({}); // no heredar sub-pestañas de otro usuario
     }
 
@@ -692,6 +713,10 @@ export default function App() {
   // real de Supabase Auth, y el efecto de arriba (resolveSession) se encarga
   // de cargar el perfil y los datos en cuanto la sesión se confirma.
   if (!user) return h(AuthScreen, { error: authError });
+  if (!projectsReady) return h('main',{role:'alert',style:{padding:32}},
+    h('p',null,'No se pudo cargar tu espacio de trabajo. Comprueba la conexión.'),
+    h('button',{onClick:()=>window.location.reload()},'Reintentar'),
+    h('button',{onClick:()=>signOut()},'Cerrar sesión'));
 
   // ── Guard de pre-render (Fix Persistencia + Seguridad de Navegación) ──
   // Se calcula de forma síncrona, en este mismo render, ANTES de decidir qué
@@ -744,7 +769,7 @@ export default function App() {
     work:            h(Work2027,      { projects:roleProjects, companies, user, profiles:attentionProfiles, attention:attention2027, inboxItems:attentionInboxItems, societyFilter, onUpdateProject:(p)=>handleSaveProject(p,false), onNav:nav, onSeenChange:refreshInboxUnread, inboxReady, inboxError, identityAliases:IS_DEMO?DEMO_HISTORY_ALIASES_V2:[] }),
     commercial:      h(Commercial2027,{ projects:listProjects, allProjects:roleProjects, vehicles:listVehicles, companies, config, onSaveConfig:handleSaveConfig, inboxItems:attentionInboxItems, onInboxRefresh:refreshInboxUnread, societyFilter, onNav:nav, onUpdate:upProject, user }),
     projects:        h(ProjectsList,  { projects:listProjects, vehicles:listVehicles, archivedProjects, archivedVehicles, onRestoreProject:handleRestoreProject, onRestoreVehicle:handleRestoreVehicle, onNav:nav, onUpdate:p=>handleSaveProject(p,false), user }),
-    inventory:       h(Inventory2027, { vehicles:listVehicles, projects:listProjects, onNav:nav, user }),
+    inventory:       h(Inventory2027, { key:societyFilter,scope:societyFilter,inboxItems:attentionInboxItems,vehicles:roleVehicles, allProjects:roleProjects, projects:listProjects, onNav:nav, user }),
     project_new:     h(ProjectForm,   { initialValues:projectNewPreset, companies, config, user, projects:roleProjects, onSaveConfig:handleSaveConfig, onSave:handleSaveProject, onCancel:()=>nav('projects') }),
     project_detail: projDetailView,
     companies:      h(Companies,     { initialCompanyId:destination.id,companies, setCompanies, projects:activeProjects, config, appConfig:config, onUpdateProject:(p)=>handleSaveProject(p,false), onSave:async c=>{ try{ const guardada = await saveCompanyViaEndpoint(c); setCompanies(prev => prev.some(x=>x.id===guardada.id)?prev.map(x=>x.id===guardada.id?guardada:x):[...prev,guardada]); log(user,companies.some(x=>x.id===c.id)?'actualizó':'creó','empresa',c.id,c.name); return guardada; }catch(e){ alert('No se guardó la empresa: '+e.message); return false; } }, user, logFn:log }),
