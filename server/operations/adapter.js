@@ -10,8 +10,10 @@ export function authenticatedAdapter({pool,auth,workspace,approverId,signerIds=[
    const {rows:[u]}=await client.query('select active,role,economics_read,economics_write from public.user_profiles where id=$1',[actor.subject]);
    check(u?.active&&['admin','empleado'].includes(u.role),'Sesión inactiva.',403);
    actor.admin=actor.admin&&u.role==='admin';
-   actor.finance_write=actor.finance_write&&actor.admin&&u.economics_write!==false;
-   actor.finance_read=actor.finance_write||(actor.finance_read&&actor.admin&&(u.economics_read??u.economics_write??true));
+   // The new ledger requires affirmative grants in both sources. Leave
+   // historical defaults for existing modules untouched.
+   actor.finance_write=actor.finance_write&&actor.admin&&u.economics_write===true;
+   actor.finance_read=actor.finance_write||(actor.finance_read&&actor.admin&&(u.economics_read===true||u.economics_write===true));
    actor.approver=actor.admin&&actor.approver&&actor.subject===approverId;
    actor.signer=actor.admin&&actor.signer&&signerIds.includes(actor.subject);
   },

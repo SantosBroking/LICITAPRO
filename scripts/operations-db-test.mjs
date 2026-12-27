@@ -146,5 +146,24 @@ try{
  assert.equal((await adapter('Bearer fixture',cmd('read'))).actor.approver,false);
  await assert.rejects(adapter('Bearer fixture',cmd('create',base,null)),e=>e.status===403);
  console.log('PASS · sesión SQL nueva, bitácora inmutable, respuesta filtrada y adaptador autenticado con identidad simulada');
+ await root.query('create table if not exists public.projects(user_id text,id text,data jsonb,primary key(user_id,id)); grant select on public.projects to lp_lab_app');
+ await root.query("insert into public.user_profiles values($1,true,'admin',null,null),($2,true,'admin',true,true) on conflict do nothing",['demo-luis-eduardo',other]);
+ const login=subject=>authenticatedAdapter({auth:{getUser:async()=>({data:{user:{id:subject}}})},pool,workspace,stage:'isolated'});
+ const incomplete=await login('demo-luis-eduardo')('Bearer fixture',cmd('read'));
+ assert.equal(incomplete.actor.finance_read,false);
+ assert.equal(incomplete.actor.finance_write,false);
+ assert.ok(!('cash' in incomplete));
+ const write=body=>login(other)('Bearer fixture',body);
+ const createFrom=source=>cmd('create',{...base,ref:'FROM',source,sourceName:'Ignorar nombre recibido'},null);
+ for(const [key,company,space,archived] of [['outside',society,'other-'+workspace,false],['wrong','SATHRI',workspace,false],['archived',society,workspace,true],['valid',society,workspace,false]]){
+  await root.query('insert into public.projects values($1,$2,$3)',[space,key,{id:key,company,name:'Proyecto de prueba',archived}]);
+  if(key!=='valid')await assert.rejects(write(createFrom(key)),e=>e.status===403);
+ }
+ const linked=await write(createFrom('valid'));
+ assert.equal(linked.plans.at(-1).source.name,'Proyecto de prueba');
+ assert.equal(linked.actor.signer,false);
+ revision=linked.revision;
+ await assert.rejects(write(cmd('create',{...base,ref:'ANOTHER',source:'valid'},null)),e=>e.status===409);
+ console.log('PASS · acceso económico explícito, proyecto SQL verificado, bloqueo de otra sociedad, espacio, archivo y vínculo repetido');
  console.log('Workspace '+workspace+' · revisión '+revision);
 }finally{await pool.end();await root.end();}
