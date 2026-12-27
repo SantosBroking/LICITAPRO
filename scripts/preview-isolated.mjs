@@ -7,6 +7,8 @@ const deps=resolve(process.argv[2]||'node_modules');
 const require=createRequire(deps+'/placeholder.cjs');
 const {buildSync}=require('esbuild');
 const files=new Map();
+const workspace=readFileSync('src/lib/supabase.js','utf8').match(/export const WORKSPACE_ID = '([^']+)';/)?.[1];
+if(!workspace)throw Error('Revisar el aislamiento del identificador del espacio');
 for(const name of ['xlsx/dist/xlsx.full.min.js','pdfjs-dist/build/pdf.min.js','pdfjs-dist/build/pdf.worker.min.js','jszip/dist/jszip.min.js']){
   files.set('/local/'+name.split('/').pop(),readFileSync(resolve(deps,name)));
 }
@@ -28,7 +30,8 @@ createServer((req,res)=>{
   let data=files.get(path);
   if(path==='/'||path==='/index.html')data=html();
   if(/^\/(src\/(?:[\w-]+\/)*[\w-]+\.(js|css)|manifest\.json|icon-(192|512)\.png)$/.test(path)){
-    data=readFileSync('.'+path);
+    if(path.endsWith('.test.js'))throw Error();
+    data=path.startsWith('/icon-')?readFileSync('.'+path):readFileSync('.'+path,'utf8').replaceAll(workspace,'demo-workspace-lp2027');
     if(path==='/src/lib/supabase.js')data=data.toString().replace(/^const (SUPA_URL|SUPA_KEY|WORKSPACE_ID) = .*$/gm,"const $1 = 'offline';");
     if(path==='/src/lib/runtime.js')data="export const IS_DEMO=true,IS_PRODUCTION=false,IS_PREVIEW_EXISTING=false,RUNTIME='demo',DEMO_CANONICAL_HOST='',resolveRuntime=()=>RUNTIME,canonicalDemoRedirectUrl=()=>null;";
   }
