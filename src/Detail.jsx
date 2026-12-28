@@ -1,4 +1,4 @@
-import { description, modes } from './pricing'
+import { description } from './pricing'
 import React from 'react'
 import { ArrowRight, Truck, Download, Check } from 'lucide-react'
 import { Status, Events, Step, Empty, money, date, tag } from './ui'
@@ -116,11 +116,7 @@ export default function Detail({ j, tab, ctx }) {
                 · {l.prep} días de preparación · Llegada límite {date(l.latest)}
               </small>
               {equipment(l)}
-              {s.money && l.calculation && (
-                <small>
-                  {modes[j.sheet.lines[l.slot - 1].mode]} · {money(l.price)} por unidad
-                </small>
-              )}
+              {s.money && l.calculation && <small>Venta unitaria con IVA · {money(l.price)}</small>}
             </div>
             {s.money && (
               <div className="right">

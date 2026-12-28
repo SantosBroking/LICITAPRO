@@ -128,7 +128,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .pGrid.prices {
-  grid-template-columns: 0.53fr 1fr 1.13fr 1.31fr 1.33fr;
+  grid-template-columns: 0.55fr 1fr 1fr;
 }
 .pField .pInput {
   position: relative;
@@ -556,7 +556,7 @@
     font-size: 12px;
   }
   .pGrid.prices {
-    grid-template-columns: 0.6fr 1fr 1fr 1.35fr 1.35fr;
+    grid-template-columns: 0.55fr 1fr 1fr;
   }
   .pGrid {
     gap: 11px;

@@ -38,7 +38,7 @@ test('Precio con equipo por unidad, con y sin IVA, por los cuatro métodos', () 
     assert.equal(price.kit, 1260000)
     assert.equal(price.saving, 850000)
   }
-  assert.equal(priceLine(line).gain, 2000000)
+  assert.equal(priceLine({ ...line, mode: 'amount' }).gain, 2000000)
   assert.equal(priceLine({ ...line, mode: 'percent' }).gain, 2220000)
   assert.equal(priceLine({ ...line, mode: 'percent', qty: 39, cost: 538459.37 }).gain, 185323754)
   assert.ok(priceLine({ ...line, mode: 'cap', cap: 10000 }).gain < 0)

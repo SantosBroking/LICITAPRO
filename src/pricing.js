@@ -27,7 +27,7 @@ export const blank = (year, active = false) => ({
   prep: 2,
   cost: '',
   list: '',
-  mode: 'amount',
+  mode: 'direct',
   amount: '',
   percent: '',
   cap: '',

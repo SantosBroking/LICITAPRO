@@ -102,7 +102,6 @@ try {
     'sku-0': 'Patrulla',
     'qty-0': 2,
     'cost-0': 190000,
-    'mode-0': 'direct',
     'price-0': 250000,
   })
   await click('Añadir partida', editor())
@@ -111,7 +110,6 @@ try {
     'sku-1': 'Autobús',
     'qty-1': 1,
     'cost-1': 800000,
-    'mode-1': 'direct',
     'price-1': 920000,
   })
   await show('1,420,000')

@@ -19,17 +19,7 @@ import {
 } from 'lucide-react'
 import { types, add, sum } from './domain'
 import { money, tag } from './ui'
-import {
-  blank,
-  initialSheet,
-  validateLine,
-  priceLine,
-  normalizeSheet,
-  modes,
-  targetLabels,
-  titleOf,
-  lineLimit,
-} from './pricing'
+import { blank, initialSheet, validateLine, priceLine, normalizeSheet, titleOf, lineLimit } from './pricing'
 import Vehicle from './Vehicle'
 import './partidas.css'
 
@@ -186,9 +176,7 @@ function ModelPicker({ models, l, pick, all, setAll }) {
             Volver a la partida
           </button>
         ) : (
-          <b>
-            Modelo de vehículo <small className="pRef">Precios de referencia</small>
-          </b>
+          <b>Modelo de vehículo</b>
         )}
         {all ? (
           <label className="finder">
@@ -223,8 +211,6 @@ function ModelPicker({ models, l, pick, all, setAll }) {
               {all && (
                 <small>
                   {m.year} · {m.version} · {m.spec}
-                  <br />
-                  {m.list ? money(m.list * 100) + ' de lista' : 'Sin precio de lista'}
                 </small>
               )}
               {chosen && (
@@ -240,10 +226,7 @@ function ModelPicker({ models, l, pick, all, setAll }) {
         )}
       </div>
       {all && (
-        <small>
-          Modelos guardados en esta sociedad y ejemplos de prueba. La selección copia la ficha y propone el
-          precio de lista si está vacío.
-        </small>
+        <small>Modelos guardados en esta sociedad y ejemplos de prueba. La selección copia la ficha.</small>
       )}
     </div>
   )
@@ -265,7 +248,14 @@ function VehicleFields({ l, i, update, models, all, setAll }) {
     setAll(false)
     if (!m || all) requestAnimationFrame(() => document.querySelector('[name="brand-' + i + '"]')?.focus())
   }
-  const saving = (Number(l.list) - Number(l.cost)) * 100
+  let unit = l.direct
+  if (l.mode !== 'direct') {
+    try {
+      unit = priceLine(validateLine(l)).unit / 100
+    } catch {
+      unit = ''
+    }
+  }
   return (
     <>
       <ModelPicker key={i} {...{ l, models, pick, all, setAll }} />
@@ -311,20 +301,23 @@ function VehicleFields({ l, i, update, models, all, setAll }) {
           </div>
           <div className="pbar">
             <b>Precio de la partida</b>
-            <small>MXN · Lista y costo con IVA</small>
+            <small>MXN · Importes con IVA</small>
           </div>
           <div className="pGrid prices">
             {field('qty', 'Cantidad', { kind: 'number', min: 1, max: 150 })}
-            {field('list', 'P.U. de lista', { unit: '$' })}
-            {field('cost', 'Costo de flotilla / ud.', { unit: '$' })}
-            {field('mode', 'Modo de precio', { choices: modes })}
-            {field(l.mode, targetLabels[l.mode], { unit: l.mode === 'percent' ? '%' : '$' })}
+            {field('cost', 'Costo unitario con IVA', { unit: '$' })}
+            <Field
+              label="Venta unitaria con IVA"
+              name={'price-' + i}
+              value={unit}
+              unit="$"
+              set={(direct) => update({ mode: 'direct', direct })}
+            />
           </div>
-          {l.cost > 0 && l.list > 0 && Number.isFinite(saving) && (
-            <small className={'pSaving ' + (saving < 0 ? 'loss' : '')}>
-              {saving < 0 ? 'Exceso sobre lista' : 'Ahorro vs. lista'} de{' '}
-              {money(Math.round(Math.abs(saving)))} por unidad ·{' '}
-              {(Math.abs(saving) / Number(l.list)).toFixed(1)} %
+          {l.mode !== 'direct' && (
+            <small>
+              Importe unitario calculado de una cotización anterior. Al modificar el precio, costo, cantidad o
+              equipo se usará el importe unitario mostrado, redondeado a centavos.
             </small>
           )}
         </>
@@ -460,7 +453,7 @@ function Summary({ lines, calcs, select }) {
                 {titleOf(l)}
                 {l.color ? ' · ' + l.color : ''}
                 <small>
-                  {l.qty || 0} {+l.qty === 1 ? 'ud.' : 'uds.'} · {modes[l.mode]}
+                  {l.qty || 0} {+l.qty === 1 ? 'ud.' : 'uds.'}
                 </small>
                 {l.equipment.length > 0 && (
                   <small>{l.equipment.map((e) => e.qty + ' × ' + e.name).join(', ')} por unidad</small>
@@ -549,7 +542,17 @@ export default function Partidas({ ctx, j, close, save }) {
     error('')
   }
   const update = (patch, idx = i) =>
-    change({ lines: lines.map((line, k) => (idx === k ? { ...line, ...patch } : line)) })
+    change({
+      lines: lines.map((line, k) => {
+        if (idx !== k) return line
+        if (line.mode !== 'direct' && ['cost', 'qty', 'equipment'].some((key) => key in patch)) {
+          try {
+            return { ...line, mode: 'direct', direct: priceLine(validateLine(line)).unit / 100, ...patch }
+          } catch {}
+        }
+        return { ...line, ...patch }
+      }),
+    })
   const select = (k, pane = 'Vehículo') => {
     setIndex(k)
     setTab(pane)
@@ -658,9 +661,7 @@ export default function Partidas({ ctx, j, close, save }) {
               ? 'qty'
               : ex.message.includes('ficha')
                 ? 'spec'
-                : lines[index].mode === 'direct'
-                  ? 'price'
-                  : lines[index].mode
+                : 'price'
         requestAnimationFrame(() =>
           area.current
             ?.querySelector(isKit ? '.pKit input:placeholder-shown' : '[name="' + target + '-' + index + '"]')
