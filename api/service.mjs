@@ -149,6 +149,29 @@ async function apply({ q, cmd, a, state: s, today, org }) {
       Object.values(obj),
     )
   }
+  if (k === 'newProduct') {
+    const ref = code(x.code)
+    check(
+      /^[A-Z0-9_-]{1,32}$/.test(ref),
+      'Usa una clave de hasta 32 letras, números, guiones o guiones bajos.',
+    )
+    check(!s.catalog.some((p) => p.id === ref), 'Esta clave de equipo ya existe.', 409)
+    str(x.category, 40)
+    str(x.name)
+    check(typeof x.cost === 'string' || typeof x.cost === 'number')
+    mx(x.cost)
+    integer(x.qty, 0, 1000000)
+    return null
+  }
+  if (k === 'equipmentMove') {
+    const p = find(s.catalog, x.product)
+    check(p.stock !== null, 'El concepto no tiene existencias físicas.')
+    check(['in', 'out'].includes(x.direction))
+    const qty = integer(x.qty, 1, 1000000)
+    check(x.direction === 'in' || qty <= p.stock, 'La salida supera las existencias.')
+    str(x.reason)
+    return null
+  }
   const member = () => find(s.people, x.owner).id
   if (k === 'create' || k === 'revise') {
     const current = k === 'revise' ? find(s.jobs, cmd.job) : null
@@ -182,6 +205,15 @@ async function apply({ q, cmd, a, state: s, today, org }) {
     } catch (e) {
       throw new Denied(e.message)
     }
+    const catalog = new Map(s.catalog.map((p) => [p.id, p.name]))
+    for (const line of sheet.lines)
+      for (const item of line.equipment) {
+        if (item.productId)
+          check(
+            catalog.get(item.productId) === item.name,
+            'La clave y el nombre del equipo deben coincidir con el catálogo de esta sociedad.',
+          )
+      }
     if (current) {
       await q('update jobs set sheet=$1 where id=$2', [sheet, job])
     } else {

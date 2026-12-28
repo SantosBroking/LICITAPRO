@@ -11,6 +11,8 @@ const titles = {
   quote: 'Agregar cotización',
   buy: 'Vincular orden firmada',
   hold: 'Reservar existencias',
+  newProduct: 'Nuevo artículo de equipo',
+  equipmentMove: 'Movimiento de equipo',
   stock: 'Ingresar unidades',
   release: 'Liberar reserva',
   receive: 'Recibir unidades',
@@ -201,6 +203,40 @@ export default function Editor({ ctx, f, save, close }) {
             </small>
           </>
         )
+      case 'newProduct':
+        return (
+          <>
+            <div className="pair">
+              <Field name="code" label="Clave" placeholder="Ej. RAD-04" />
+              <Field name="category" label="Categoría" placeholder="Ej. Radio" />
+            </div>
+            <Field name="name" label="Nombre del artículo" />
+            <div className="pair">
+              <Field kind="mx" min=".01" name="cost" label="Costo por pieza con IVA" />
+              <Field kind="number" name="qty" min={0} max={1000000} init={0} label="Existencia inicial" />
+            </div>
+          </>
+        )
+      case 'equipmentMove':
+        return (
+          <>
+            <p>
+              {r.id} · {r.name} · {r.stock} en existencia
+            </p>
+            <div className="pair">
+              <Field
+                name="direction"
+                label="Movimiento"
+                opts={[
+                  ['in', 'Entrada'],
+                  ['out', 'Salida'],
+                ]}
+              />
+              <Field name="qty" min={1} max={1000000} init={1} kind="number" label="Piezas" />
+            </div>
+            {reason}
+          </>
+        )
       case 'stock':
       case 'receive':
         return (
@@ -358,6 +394,7 @@ export default function Editor({ ctx, f, save, close }) {
     if (l) x.line = l.id
     if (['deliver', 'hold', 'prepare', 'return', 'release'].includes(k)) x.units = data.getAll('units')
     const field = {
+      equipmentMove: 'product',
       buy: 'quote',
       receive: 'order',
       review: 'doc',

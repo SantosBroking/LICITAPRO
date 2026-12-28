@@ -28,6 +28,8 @@ export const names = {
   reject: 'Operación descartada',
   quote: 'Propuesta de proveedor',
   buy: 'Orden vinculada',
+  newProduct: 'Alta de equipo',
+  equipmentMove: 'Movimiento de equipo',
   stock: 'Ingreso a inventario',
   hold: 'Reserva de inventario',
   release: 'Liberación de reserva',

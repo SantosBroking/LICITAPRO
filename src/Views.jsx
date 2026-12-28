@@ -1,3 +1,4 @@
+import { EquipmentCatalog } from './Equipment'
 import React, { useState } from 'react'
 import { ArrowUpRight, Truck, Plus, ArrowRight, ChevronRight } from 'lucide-react'
 import { money, date, Avatar, Empty, tag } from './ui'
@@ -7,6 +8,7 @@ export function Inventory({ ctx }) {
   const { s, can, start, open } = ctx
   const [query, search] = useState(''),
     [filter, pick] = useState('libres')
+  const [equipment, showEquipment] = useState(false)
   const all = s.stock.map((v) => ({
     ...v,
     state: v.returned ? 'Devueltas' : v.delivery ? 'Entregadas' : v.line ? 'Asignadas' : 'Libres',
@@ -21,76 +23,97 @@ export function Inventory({ ctx }) {
     <>
       <div className="top">
         <h1>Inventario</h1>
-        {can('stock') && (
-          <button className="primary" onClick={() => start('stock')}>
-            <Plus />
-            Ingresar unidades
-          </button>
-        )}
+        {equipment
+          ? can('newProduct') && (
+              <button className="primary" onClick={() => start('newProduct')}>
+                <Plus />
+                Nuevo artículo
+              </button>
+            )
+          : can('stock') && (
+              <button className="primary" onClick={() => start('stock')}>
+                <Plus />
+                Ingresar unidades
+              </button>
+            )}
       </div>
-      <div className="toolbar wrap">
-        <div className="switch">
-          {['Libres', 'Asignadas', 'Entregadas', 'Devueltas', 'Todas'].map((x) => (
-            <button
-              key={x}
-              onClick={() => pick(x.toLowerCase())}
-              className={filter === x.toLowerCase() ? 'on' : ''}
-            >
-              {x} {x === 'Todas' ? all.length : all.filter((v) => v.state === x).length}
-            </button>
-          ))}
-        </div>
-        <label className="search">
-          <input
-            placeholder="VIN, ubicación o clase"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
+      <div className="switch eqNav">
+        <button className={!equipment ? 'on' : ''} onClick={() => showEquipment(false)}>
+          Vehículos
+        </button>
+        <button className={equipment ? 'on' : ''} onClick={() => showEquipment(true)}>
+          Equipo
+        </button>
       </div>
-      <div className="sheet">
-        {!rows.length && <Empty />}
-        {rows.map((v) => {
-          const jobs = s.jobs
-            .filter((j) => j.award && j.lines.some((l) => l.sku === v.sku && l.spec === v.spec && l.need))
-            .sort((a, b) => a.due.localeCompare(b.due))
-          return (
-            <div className="item" key={v.id}>
-              <Truck size={20} />
-              <div>
-                <b>
-                  {v.vin} · {types[v.sku]}
-                </b>
-                <small>
-                  {v.location} · {v.spec} · {v.state}
-                  {v.returned ? ' · ' + v.returned : ''}
-                </small>
-              </div>
-              {v.job ? (
-                <button className="link" onClick={() => open(v.job, 'Taller y entrega')}>
-                  {v.job.title}
-                  <ArrowUpRight size={14} />
+      {equipment ? (
+        <EquipmentCatalog ctx={ctx} catalog={s.catalog} />
+      ) : (
+        <>
+          <div className="toolbar wrap">
+            <div className="switch">
+              {['Libres', 'Asignadas', 'Entregadas', 'Devueltas', 'Todas'].map((x) => (
+                <button
+                  key={x}
+                  onClick={() => pick(x.toLowerCase())}
+                  className={filter === x.toLowerCase() ? 'on' : ''}
+                >
+                  {x} {x === 'Todas' ? all.length : all.filter((v) => v.state === x).length}
                 </button>
-              ) : jobs.length ? (
-                <div className="right">
-                  {jobs.map((j) => (
-                    <button className="link" key={j.id} onClick={() => open(j, 'Suministro')}>
-                      {tag(j)} · Necesita{' '}
-                      {sum(
-                        j.lines.filter((l) => l.sku === v.sku && l.spec === v.spec),
-                        (l) => l.need,
-                      )}{' '}
-                      · {date(j.due)} <ArrowRight size={15} />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <small>Sin demanda adjudicada</small>
-              )}
+              ))}
             </div>
-          )
-        })}
-      </div>
+            <label className="search">
+              <input
+                placeholder="VIN, ubicación o clase"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+          </div>
+          <div className="sheet">
+            {!rows.length && <Empty />}
+            {rows.map((v) => {
+              const jobs = s.jobs
+                .filter((j) => j.award && j.lines.some((l) => l.sku === v.sku && l.spec === v.spec && l.need))
+                .sort((a, b) => a.due.localeCompare(b.due))
+              return (
+                <div className="item" key={v.id}>
+                  <Truck size={20} />
+                  <div>
+                    <b>
+                      {v.vin} · {types[v.sku]}
+                    </b>
+                    <small>
+                      {v.location} · {v.spec} · {v.state}
+                      {v.returned ? ' · ' + v.returned : ''}
+                    </small>
+                  </div>
+                  {v.job ? (
+                    <button className="link" onClick={() => open(v.job, 'Taller y entrega')}>
+                      {v.job.title}
+                      <ArrowUpRight size={14} />
+                    </button>
+                  ) : jobs.length ? (
+                    <div className="right">
+                      {jobs.map((j) => (
+                        <button className="link" key={j.id} onClick={() => open(j, 'Suministro')}>
+                          {tag(j)} · Necesita{' '}
+                          {sum(
+                            j.lines.filter((l) => l.sku === v.sku && l.spec === v.spec),
+                            (l) => l.need,
+                          )}{' '}
+                          · {date(j.due)} <ArrowRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <small>Sin demanda adjudicada</small>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </>
+      )}
     </>
   )
 }

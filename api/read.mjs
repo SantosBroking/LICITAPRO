@@ -1,9 +1,10 @@
+import { equipmentCatalog } from './equipment.mjs'
 import { priceLine } from '../src/pricing.js'
 import { add, days, sum, optimize } from '../src/domain.js'
 export const right = {
   director:
-    'create revise assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule workshop',
-  buyer: 'create revise quote stock hold release receive return submit',
+    'create revise newProduct equipmentMove assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule workshop',
+  buyer: 'create revise newProduct equipmentMove quote stock hold release receive return submit',
   workshop: 'hold release receive return prepare submit deliver',
   treasury: 'review invoice promise settle reverse scenario',
   viewer: '',
@@ -186,6 +187,7 @@ export async function read(query, actor, today, rev) {
       )
     : []
   const payload = {
+    catalog: equipmentCatalog(events, money),
     simulations,
     rev,
     org: actor.org,

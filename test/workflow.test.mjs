@@ -316,3 +316,48 @@ test('Dos partidas de la misma clase, cambios de ficha, permisos y entregas al c
     await db.end()
   }
 })
+
+test('Equipo por sociedad, salidas controladas y cotizaciones sin consumo de existencias', async () => {
+  await setup('fleet_test')
+  const db = pool('fleet_app', 'fleet_test')
+  const id = randomUUID().slice(0, 8).toUpperCase()
+  const read = (org = 'BROKING', who = 'sa') => run(db, who, { org, action: 'read' })
+  try {
+    let s = await read()
+    const act = async (action, x, subject = 'sa') =>
+      (s = await run(db, subject, { org: 'BROKING', id: randomUUID(), rev: s.rev, action, x }))
+    const product = () => s.catalog.find((p) => p.id === id)
+    const item = { code: id, category: 'Iluminación', name: 'Lámpara de prueba', cost: 180.5, qty: 6 }
+    await assert.rejects(act('newProduct', item, 'mm'), (e) => e.status === 403)
+    await act('newProduct', item, 'lv')
+    await assert.rejects(act('newProduct', item), /ya existe/)
+    assert.equal(product().stock, 6)
+    assert.equal(
+      (await read('SATHRI')).catalog.some((p) => p.id === id),
+      false,
+    )
+    assert.equal((await read('BROKING', 'mm')).catalog.find((p) => p.id === id).cost, undefined)
+    const out = { product: id, direction: 'out', qty: 4, reason: 'Taller' }
+    await act('equipmentMove', out)
+    await assert.rejects(act('equipmentMove', out), /supera las existencias/)
+    assert.equal(product().stock, 2)
+    const sheet = initialSheet(null, 2027, id)
+    const kit = { name: item.name, cost: item.cost, qty: 2, productId: id, taxable: true }
+    sheet.lines[0] = { ...blank(2027, true), qty: 3, cost: 500000, direct: 605000, equipment: [kit] }
+    const x = { sheet, title: id, customer: 'Ejemplo', terms: 10, due: '2090-01-01', owner: 'sa' }
+    sheet.lines[0].equipment.push(kit)
+    await assert.rejects(act('create', x), /ya está seleccionado/)
+    sheet.lines[0].equipment = [{ ...kit, productId: 'NO-EXISTE' }]
+    await assert.rejects(act('create', x), /catálogo de esta sociedad/)
+    sheet.lines[0].equipment = [kit]
+    await act('create', x)
+    assert.equal(product().stock, 2)
+    const job = (await read()).jobs.find((j) => j.title === id)
+    assert.equal(job.budget, 150108300)
+    assert.equal(job.sheet.lines[0].equipment[0].productId, id)
+    await act('equipmentMove', { ...out, direction: 'in' })
+    assert.equal(product().stock, 6)
+  } finally {
+    await db.end()
+  }
+})

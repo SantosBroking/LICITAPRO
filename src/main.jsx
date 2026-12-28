@@ -324,6 +324,7 @@ function App() {
       </main>
       {tab === 'Partidas' && (id ? selected?.phase === 0 && can('revise') : can('create')) ? (
         <Partidas
+          section={section}
           key={id || 'new'}
           ctx={ctx}
           j={selected}

@@ -18,11 +18,12 @@ Los precios y ahorros son ficticios. La propuesta de suministro compara solo las
 
 ### Captura de partidas
 
-**Operaciones → Nueva operación** abre el editor. La ruta directa es `/nuevo#Partidas`. Cada partida representa un grupo de vehículos con el mismo equipo. P1 se abre activa y P2 a P5 están disponibles. Se pueden cotizar grupos distintos del mismo modelo. **Duplicar** crea una copia independiente con su equipo. **+ Partida** ocupa el primer espacio vacío o añade otro. Desmarcar una partida la excluye de la venta, del suministro y del taller. Sus datos quedan guardados para recuperarla. Solo se puede quitar la última si está inactiva.
+**Operaciones → Nueva operación** abre el editor. La ruta directa es `/nuevo#Partidas` y se puede abrir la pestaña Equipo en `/nuevo#Partidas//Equipo`. Cada partida representa un grupo de vehículos con el mismo equipo. P1 se abre activa y P2 a P5 están disponibles. Se pueden cotizar grupos distintos del mismo modelo. **Duplicar** crea una copia independiente con su equipo. **+ Partida** ocupa el primer espacio vacío o añade otro. Desmarcar una partida la excluye de la venta, del suministro y del taller. Sus datos quedan guardados para recuperarla. Solo se puede quitar la última si está inactiva.
 
 - En **Datos comerciales** se pueden editar el folio, la agencia, el destinatario, el vendedor y el correo. El folio es único por sociedad.
 - En **Vehículo** se puede capturar la ficha a mano o elegirla del catálogo. Las ilustraciones corresponden a la clase de vehículo. Los precios son de prueba. El catálogo incluye fichas guardadas en esa sociedad. La captura de precios utiliza costo unitario y venta unitaria con IVA. La compatibilidad de patio se define por clase y clave de ficha.
-- En **Equipo** se indica el costo de cada pieza, si incluye IVA y cuántas lleva cada unidad. Se puede copiar a las demás partidas activas que todavía carezcan de equipo. La utilidad bruta considera solo vehículos y equipo.
+- En **Equipo → Catálogo** se buscan artículos por nombre, clave o categoría. Se pueden añadir seguidos, agregar en bloque los resultados filtrados o limitar la vista a existencias positivas. Cada selección empieza con una pieza por vehículo. En **Selección** se ajustan cantidades, costos e IVA y también se puede hacer una captura manual. El equipo puede copiarse a las partidas activas que aún no tengan conceptos. La venta unitaria se mantiene fija.
+- **Inventario → Equipo** muestra el catálogo de la sociedad. Los 68 conceptos iniciales conservan nombres y claves del catálogo anterior. Los costos y saldos de apertura son ficticios. Dirección y Compras pueden dar de alta artículos y registrar entradas o salidas con motivo. Las existencias se calculan con la apertura y los movimientos de la bitácora de esa sociedad. El cotizador compara las existencias al momento de la lectura con la suma de piezas de todas las partidas activas por clave. Cotizar no reserva ni descuenta piezas. Los servicios y conceptos manuales sin clave quedan fuera de ese cálculo.
 - En **Resumen** se comprueban cantidades, costos, utilidad bruta y venta con IVA. La venta se captura por unidad con IVA. Los métodos anteriores siguen disponibles para leer cotizaciones guardadas. Al editar costo, cantidad, equipo o venta, se utiliza el importe unitario mostrado, redondeado a centavos. El servidor recalcula los importes al guardar, aplica el IVA de venta del 16 % y reparte las diferencias de redondeo entre las actas parciales.
 - Dirección y Compras pueden volver a **Editar partidas** desde el resumen mientras se evalúa la operación. Un cambio de ficha o la desactivación excluye las ofertas anteriores de las recomendaciones. Al registrar el fallo o descartar la operación queda cerrada la edición.
 
@@ -66,7 +67,7 @@ npm test
 node api/server.mjs --test
 ```
 
-En otra terminal de la misma carpeta, ejecutar `node test/partidas.browser.mjs` y después `node test/browser.mjs`. Los ejercicios generan registros nuevos con identificadores ficticios. La prueba de selección de proveedores espera los precios y fechas iniciales de la semilla. Al repetir en fechas posteriores utilizar un laboratorio nuevo.
+En otra terminal de la misma carpeta, ejecutar en secuencia `node test/partidas.browser.mjs`, `node test/equipment.browser.mjs` y `node test/browser.mjs`. Los ejercicios generan registros nuevos con identificadores ficticios. La prueba de selección de proveedores espera los precios y fechas iniciales de la semilla. Al repetir en fechas posteriores utilizar un laboratorio nuevo.
 
 ### Evidencia de aceptación
 

@@ -181,11 +181,21 @@ export function validateLine(input) {
       key === 'percent' ? 10000 : undefined,
     )
   assert(Array.isArray(l.equipment) && l.equipment.length <= 60, 'Se admiten hasta 60 conceptos por partida.')
+  const products = new Set()
   line.equipment = l.equipment.map((e) => {
     assert(e && typeof e.taxable === 'boolean', 'Verifica el IVA del equipo.')
     const name = text(e.name, 100)
+    if (e.productId !== undefined) {
+      assert(
+        typeof e.productId === 'string' && /^[A-Z0-9_-]{1,32}$/.test(e.productId),
+        'Verifica la clave del equipo.',
+      )
+      assert(!products.has(e.productId), 'El equipo ya está seleccionado. Ajusta la cantidad por vehículo.')
+      products.add(e.productId)
+    }
     assert(name || !l.active, 'Escribe el nombre del equipo.')
     return {
+      ...(e.productId ? { productId: e.productId } : {}),
       name,
       taxable: e.taxable,
       qty: integer(e.qty, 1, 1000, 'La cantidad de equipo'),

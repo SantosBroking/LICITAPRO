@@ -21,6 +21,7 @@ import { types, add, sum } from './domain'
 import { money, tag } from './ui'
 import { blank, initialSheet, validateLine, priceLine, normalizeSheet, titleOf, lineLimit } from './pricing'
 import Vehicle from './Vehicle'
+import { EquipmentCatalog, Shortages } from './Equipment'
 import './partidas.css'
 
 // Illustrative options only. No external catalog or live seller prices.
@@ -325,82 +326,118 @@ function VehicleFields({ l, i, update, models, all, setAll }) {
     </>
   )
 }
-function Equip({ l, update, copy, other }) {
+function Equip({ l, update, copy, other, catalog, lines, review, setReview }) {
+  const pieces = sum(l.equipment, (e) => Number(e.qty || 0)) * Number(l.qty || 0)
+  const kit = sum(l.equipment, (e) => Number(e.qty || 0) * Math.round(Number(e.cost || 0) * 100))
+  const manual = () => {
+    setReview(true)
+    update({ equipment: [...l.equipment, { name: '', qty: 1, cost: '', taxable: true }] })
+    requestAnimationFrame(() => document.querySelector('[name="item-' + l.equipment.length + '"]')?.focus())
+  }
   const patch = (i, fields) =>
     update({ equipment: l.equipment.map((e, k) => (i === k ? { ...e, ...fields } : e)) })
   return (
     <div className="pEquipment">
       <div className="pbar">
-        <h3>Equipo por vehículo</h3>
-        <button
-          className="tinted"
-          type="button"
-          onClick={() =>
-            update({ equipment: [...l.equipment, { name: '', qty: 1, cost: '', taxable: true }] })
-          }
-          disabled={l.equipment.length >= 60}
-        >
-          <Plus />
-          Agregar equipo
-        </button>
-      </div>
-      <p>
-        Los costos se multiplican por la cantidad de piezas y vehículos. Si el costo ya incluye IVA, deja
-        marcada la casilla.
-      </p>
-      {!l.equipment.length && (
-        <div className="pEmpty">
-          <PackagePlus size={24} />
-          Agrega los accesorios que comparten estos vehículos.
-        </div>
-      )}
-      {l.equipment.map((e, k) => (
-        <div key={k} className="pKit">
-          <Field
-            name={'item-' + k}
-            label="Concepto"
-            value={e.name}
-            limit={100}
-            set={(name) => patch(k, { name })}
-            placeholder="Ej. Radio móvil"
-          />
-          <Field
-            name={'count-' + k}
-            label="Pzas. / ud."
-            kind="number"
-            min={1}
-            value={e.qty}
-            set={(qty) => patch(k, { qty })}
-          />
-          <Field
-            name={'itemcost-' + k}
-            label="Costo por pieza"
-            unit="$"
-            value={e.cost}
-            set={(cost) => patch(k, { cost })}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={e.taxable}
-              onChange={(ev) => patch(k, { taxable: ev.target.checked })}
-            />
-            Incluye IVA
-          </label>
-          <div>
-            <small>Total de piezas</small>
-            <b>{Number(e.qty || 0) * Number(l.qty || 0)}</b>
-          </div>
-          <button
-            className="soft"
-            type="button"
-            aria-label={'Quitar equipo ' + (k + 1)}
-            onClick={() => update({ equipment: l.equipment.filter((_, i) => i !== k) })}
-          >
-            <Trash2 size={16} />
+        <div className="switch eqSwitch">
+          <button type="button" className={!review ? 'on' : ''} onClick={() => setReview(false)}>
+            <LayoutGrid size={15} />
+            Catálogo
+          </button>
+          <button type="button" className={review ? 'on' : ''} onClick={() => setReview(true)}>
+            Selección ({l.equipment.length})
           </button>
         </div>
-      ))}
+        <button
+          type="button"
+          className="link eqManual"
+          aria-label="Agregar equipo"
+          title="Agregar equipo manualmente"
+          onClick={manual}
+          disabled={l.equipment.length >= 60}
+        >
+          <Plus size={16} />
+          Captura manual
+        </button>
+      </div>
+      {!review ? (
+        <EquipmentCatalog catalog={catalog} lines={lines} line={l} update={update} />
+      ) : (
+        <>
+          <small>Indica las piezas por vehículo. Marca la casilla si el costo ya incluye IVA.</small>
+          <Shortages catalog={catalog} lines={lines} />
+          {!l.equipment.length && (
+            <div className="pEmpty">
+              <PackagePlus size={24} />
+              <button type="button" className="link" onClick={() => setReview(false)}>
+                Elegir artículos del catálogo
+              </button>
+            </div>
+          )}
+          {l.equipment.map((e, k) => (
+            <div key={k} className="pKit">
+              <Field
+                name={'item-' + k}
+                disabled={!!e.productId}
+                label={e.productId || 'Concepto'}
+                value={e.name}
+                limit={100}
+                set={(name) => patch(k, { name })}
+                placeholder="Ej. Radio móvil"
+              />
+              <Field
+                name={'count-' + k}
+                label="Pzas. / ud."
+                kind="number"
+                min={1}
+                value={e.qty}
+                set={(qty) => patch(k, { qty })}
+              />
+              <Field
+                name={'itemcost-' + k}
+                label="Costo por pieza"
+                unit="$"
+                value={e.cost}
+                set={(cost) => patch(k, { cost })}
+              />
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={e.taxable}
+                  onChange={(ev) => patch(k, { taxable: ev.target.checked })}
+                />
+                Incluye IVA
+              </label>
+              <div>
+                <small>Total de piezas</small>
+                <b>{Number(e.qty || 0) * Number(l.qty || 0)}</b>
+              </div>
+              <button
+                className="soft"
+                type="button"
+                aria-label={'Quitar equipo ' + (k + 1)}
+                onClick={() => update({ equipment: l.equipment.filter((_, i) => i !== k) })}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+      <div className="eqFooter" aria-live="polite">
+        <span>
+          <b>
+            {pieces} {pieces === 1 ? 'pieza' : 'piezas'}
+          </b>{' '}
+          en {l.qty || 0} {+l.qty === 1 ? 'vehículo' : 'vehículos'}
+        </span>
+        <span>
+          Equipo por vehículo <b>{Number.isFinite(kit) ? money(kit) : '—'}</b>
+        </span>
+        <span>
+          Total de equipo <b>{Number.isFinite(kit) ? money(kit * Number(l.qty || 0)) : '—'}</b>
+        </span>
+      </div>
       {other && l.equipment.length > 0 && (
         <button className="link" type="button" onClick={copy}>
           <Copy size={15} />
@@ -437,12 +474,13 @@ function Results({ calc, l }) {
     </div>
   )
 }
-function Summary({ lines, calcs, select }) {
+function Summary({ lines, calcs, select, catalog }) {
   const total = (key) => sum(calcs, (v) => v?.[key] || 0)
   const ready = lines.every((l, i) => !l.active || calcs[i])
   return (
     <div className="pSummary">
       <h3>Resumen de la cotización</h3>
+      <Shortages catalog={catalog} lines={lines} />
       <p>Importes en MXN para todas las partidas activas. Selecciona una para revisarla.</p>
       {lines.map(
         (l, i) =>
@@ -491,7 +529,7 @@ function Summary({ lines, calcs, select }) {
   )
 }
 
-export default function Partidas({ ctx, j, close, save }) {
+export default function Partidas({ ctx, j, close, save, section }) {
   const { s } = ctx,
     year = Number(s.today.slice(0, 4))
   const [sheet, setSheet] = useState(() => initialSheet(j, year, j?.number || 1001 + s.jobs.length))
@@ -503,7 +541,8 @@ export default function Partidas({ ctx, j, close, save }) {
     terms: 30,
   })
   const [i, setIndex] = useState(() => sheet.lines.findIndex((l) => l.active))
-  const [tab, setTab] = useState('Vehículo'),
+  const [review, setReview] = useState(false)
+  const [tab, setTab] = useState(section === 'Equipo' ? 'Equipo' : 'Vehículo'),
     [all, setAll] = useState(false),
     [more, setMore] = useState(false)
   const [err, error] = useState(''),
@@ -541,20 +580,23 @@ export default function Partidas({ ctx, j, close, save }) {
     setSheet((old) => ({ ...old, ...patch }))
     error('')
   }
+  const patchLine = (line, patch) => {
+    if (line.mode !== 'direct' && ['cost', 'qty', 'equipment'].some((key) => key in patch)) {
+      try {
+        return { ...line, mode: 'direct', direct: priceLine(validateLine(line)).unit / 100, ...patch }
+      } catch {
+        return { ...line, mode: 'direct', direct: '', ...patch }
+      }
+    }
+    return { ...line, ...patch }
+  }
   const update = (patch, idx = i) =>
     change({
-      lines: lines.map((line, k) => {
-        if (idx !== k) return line
-        if (line.mode !== 'direct' && ['cost', 'qty', 'equipment'].some((key) => key in patch)) {
-          try {
-            return { ...line, mode: 'direct', direct: priceLine(validateLine(line)).unit / 100, ...patch }
-          } catch {}
-        }
-        return { ...line, ...patch }
-      }),
+      lines: lines.map((line, k) => (k === idx ? patchLine(line, patch) : line)),
     })
   const select = (k, pane = 'Vehículo') => {
     setIndex(k)
+    if (pane !== 'Equipo') setReview(false)
     setTab(pane)
     setAll(false)
     if (area.current)
@@ -563,13 +605,20 @@ export default function Partidas({ ctx, j, close, save }) {
         area.current.querySelector('.pHead')?.offsetHeight || 0,
       )
   }
+  useEffect(() => {
+    if (section === 'Equipo') select(i, 'Equipo')
+  }, [section])
   const toggle = (k) => {
     if (lines[k].active && count === 1) {
       error('Se requiere al menos una partida activa. Activa otra antes de desmarcar esta.')
       return
     }
     update({ active: !lines[k].active }, k)
-    if (k === i && lines[k].active) select(lines.findIndex((v, n) => n !== k && v.active))
+    if (k === i && lines[k].active)
+      select(
+        lines.findIndex((v, n) => n !== k && v.active),
+        tab === 'Equipo' ? 'Equipo' : 'Vehículo',
+      )
     else if (!lines[k].active) select(k)
   }
   const insert = (duplicate) => {
@@ -652,6 +701,7 @@ export default function Partidas({ ctx, j, close, save }) {
       if (slot && lines[Number(slot[1]) - 1]?.active) {
         const index = Number(slot[1]) - 1
         const isKit = ex.message.includes('equipo')
+        if (isKit) setReview(true)
         select(index, isKit ? 'Equipo' : 'Vehículo')
         const target = isKit
           ? null
@@ -774,7 +824,9 @@ export default function Partidas({ ctx, j, close, save }) {
                     />
                     <button
                       type="button"
-                      onClick={() => (v.active ? select(k) : toggle(k))}
+                      onClick={() =>
+                        v.active ? select(k, tab === 'Equipo' ? 'Equipo' : 'Vehículo') : toggle(k)
+                      }
                       aria-current={i === k ? 'true' : undefined}
                     >
                       <span className="slotNo">P{k + 1}</span>
@@ -835,6 +887,10 @@ export default function Partidas({ ctx, j, close, save }) {
                   <VehicleFields {...{ l, i, update, models, all, setAll }} />
                 ) : tab === 'Equipo' ? (
                   <Equip
+                    catalog={s.catalog}
+                    lines={lines}
+                    review={review}
+                    setReview={setReview}
                     l={l}
                     update={update}
                     other={lines.some((v, k) => i !== k && v.active && !v.equipment.length)}
@@ -842,14 +898,14 @@ export default function Partidas({ ctx, j, close, save }) {
                       change({
                         lines: lines.map((v) =>
                           v.active && !v.equipment.length
-                            ? { ...v, equipment: structuredClone(l.equipment) }
+                            ? patchLine(v, { equipment: structuredClone(l.equipment) })
                             : v,
                         ),
                       })
                     }
                   />
                 ) : (
-                  <Summary lines={lines} calcs={calcs} select={select} />
+                  <Summary catalog={s.catalog} lines={lines} calcs={calcs} select={select} />
                 )}
                 {tab !== 'Resumen' && !all && <Results calc={calcs[i]} l={l} />}
               </div>

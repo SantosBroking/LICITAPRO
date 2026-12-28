@@ -19,7 +19,10 @@ let p = await fresh(url + 'nuevo#Partidas')
 const btn = (name) => p.locator('dialog[open]').getByRole('button', { name, exact: true }).first()
 const click = (name) => btn(name).click()
 const field = (name) => p.locator('.pForm [name="' + name + '"]')
-const fill = async (name, value) => { await field(name).focus(); await field(name).fill(String(value)) }
+const fill = async (name, value) => {
+  await field(name).focus()
+  await field(name).fill(String(value))
+}
 const toggle = (i) =>
   p
     .locator('.pForm')
@@ -82,6 +85,7 @@ try {
   await fill('color-1', 'Azul')
   await fill('price-1', 640000)
   await click('Equipo (1)')
+  await click('Selección (1)')
   await fill('count-0', 1)
   await fill('item-0', 'Barra de luces')
   await toggle(2)
@@ -107,6 +111,7 @@ try {
   assert.equal(await field('model-2').inputValue(), 'Alternativa')
   await toggle(3)
   await click('Equipo (1)')
+  await click('Selección (1)')
   assert.equal(await field('item-0').inputValue(), 'Radio móvil')
   assert.equal(await field('count-0').inputValue(), '2')
   await click('Vehículo')
