@@ -105,4 +105,4 @@ export async function seed(db='fleet_lab'){
   }
  }finally{await p.end()}
 }
-if(import.meta.url===pathToFileURL(process.argv[1]).href){await setup();await seed()}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){await setup();await seed()}
