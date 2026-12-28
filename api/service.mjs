@@ -1,3 +1,11 @@
+import {
+  initialSheet,
+  normalizeSheet,
+  priceLine,
+  technicalKey,
+  totalForUnits,
+  blank,
+} from '../src/pricing.js'
 import { randomUUID, createHash } from 'node:crypto'
 import { impact } from '../src/workshop.js'
 import { read, right } from './read.mjs'
@@ -112,6 +120,8 @@ export async function run(pool, subject, cmd, today = dateMX()) {
     return result
   } catch (e) {
     await q('rollback').catch(() => {})
+    if (e.constraint === 'quote_folio')
+      throw new Denied('Este folio ya existe en la sociedad. Elige otro.', 409)
     if (e.code === '23505')
       throw new Denied('Referencia, VIN o partida duplicados. Se canceló toda la captura.', 409)
     if (['55P03', '40P01', '40001'].includes(e.code))
@@ -140,31 +150,84 @@ async function apply({ q, cmd, a, state: s, today, org }) {
     )
   }
   const member = () => find(s.people, x.owner).id
-  if (k === 'create') {
-    check(Array.isArray(x.lines) && x.lines.length && x.lines.length <= 8, 'Agrega de una a ocho partidas.')
-    await addRow('jobs', {
-      title: str(x.title, 70),
-      customer: str(x.customer, 70),
-      owner: member(),
-      due: day(x.due, today),
-      terms: integer(x.terms, 0, 365),
-      number: 1001 + s.jobs.length,
-      created: today,
-    })
-    for (const l of x.lines) {
-      check(Object.hasOwn(types, l.sku), 'Modelo no válido.')
-      await addRow('lines', {
-        id: randomUUID(),
-        job: id,
-        sku: l.sku,
-        spec: code(l.spec || 'BASE'),
-        qty: integer(l.qty),
-        price: mx(l.price),
-        cost: mx(l.cost),
-        prep: integer(l.prep, 0, 90),
+  if (k === 'create' || k === 'revise') {
+    const current = k === 'revise' ? find(s.jobs, cmd.job) : null
+    check(
+      !current || current.phase === 0,
+      'Las partidas se fijan al registrar el fallo o descartar la operación.',
+      409,
+    )
+    const job = current?.id || id
+    const number = current?.number ?? 1001 + s.jobs.length
+    const year = Number(today.slice(0, 4))
+    let input = x.sheet
+    // Backwards-compatible import of a direct unit-price request from the first build.
+    if (!current && !input && Array.isArray(x.lines)) {
+      input = initialSheet(null, year, number)
+      input.lines = x.lines.map((l) => ({
+        ...blank('', true),
+        sku: l?.sku,
+        type: types[l?.sku],
+        spec: l?.spec || 'BASE',
+        qty: l?.qty,
+        cost: l?.cost,
+        prep: l?.prep,
+        mode: 'direct',
+        direct: l?.price,
+      }))
+    }
+    let sheet
+    try {
+      sheet = normalizeSheet(input)
+    } catch (e) {
+      throw new Denied(e.message)
+    }
+    if (current) {
+      await q('update jobs set sheet=$1 where id=$2', [sheet, job])
+    } else {
+      await addRow('jobs', {
+        title: str(x.title, 70),
+        customer: str(x.customer, 70),
+        owner: member(),
+        due: day(x.due, today),
+        terms: integer(x.terms, 0, 365),
+        number,
+        created: today,
+        sheet,
       })
     }
-    return id
+    const old = current ? initialSheet(current, year, number).lines : []
+    const saved = await q('select slot,id,enabled from lines where job=$1', [job])
+    for (const row of saved) {
+      if (row.enabled && !sheet.lines[row.slot - 1]?.active)
+        await q('update lines set enabled=false,edition=edition+1 where id=$1', [row.id])
+    }
+    for (const [index, l] of sheet.lines.entries()) {
+      if (!l.active) continue
+      const slot = index + 1
+      const row = saved.find((r) => r.slot === slot)
+      const price = priceLine(l)
+      if (row) {
+        const invalidate = row.enabled && technicalKey(old[index]) !== technicalKey(l)
+        await q(
+          'update lines set enabled=true, sku=$2,spec=$3,qty=$4,prep=$5,cost=$6,price=$7,sale_total=$8,edition=edition+$9 where id=$1',
+          [row.id, l.sku, l.spec, l.qty, l.prep, price.cost, price.unit, price.total, invalidate ? 1 : 0],
+        )
+      } else
+        await addRow('lines', {
+          id: randomUUID(),
+          job,
+          slot,
+          sku: l.sku,
+          spec: l.spec,
+          qty: l.qty,
+          prep: l.prep,
+          cost: price.cost,
+          price: price.unit,
+          sale_total: price.total,
+        })
+    }
+    return job
   }
   if (k === 'workshop') {
     const candidate = x.candidate || null,
@@ -214,6 +277,7 @@ async function apply({ q, cmd, a, state: s, today, org }) {
     check(l.need > 0 && l.quotes.length < 60, 'Sin necesidad abierta o se alcanzó el límite de propuestas.')
     await addRow('quotes', {
       line: l.id,
+      edition: l.edition,
       supplier: str(x.supplier),
       qty: integer(x.qty),
       cost: mx(x.cost),
@@ -299,12 +363,18 @@ async function apply({ q, cmd, a, state: s, today, org }) {
       'Selecciona los VIN del acta.',
     )
     const units = j.lines.flatMap((l) => l.units).filter((v) => v.ready && !v.delivery)
-    let amount = 0
+    // Allocate any rounding remainder across partial acts without changing the approved lot total.
+    const counts = new Map()
     for (const u of x.units) {
       const unit = find(units, u)
-      // Even the workshop can register delivery without being shown the sale price.
-      const [line] = await q('select price from lines where id=$1', [unit.line])
-      amount += line.price
+      counts.set(unit.line, 1 + (counts.get(unit.line) || 0))
+    }
+    let amount = 0
+    for (const [lineId, count] of counts) {
+      const { qty, shipped } = find(j.lines, lineId)
+      const [row] = await q('select sale_total from lines where id=$1', [lineId])
+      amount +=
+        totalForUnits(row.sale_total, qty, shipped + count) - totalForUnits(row.sale_total, qty, shipped)
     }
     await addRow('deliveries', { job: j.id, amount, ref: code(x.ref), issued: today })
     await q('update vehicles set delivery=$1 where id=any($2::uuid[])', [id, x.units])

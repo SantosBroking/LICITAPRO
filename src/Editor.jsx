@@ -1,10 +1,9 @@
 import React, { useState } from 'react'
-import { Plus, Trash2, Paperclip, Check } from 'lucide-react'
+import { Paperclip, Check } from 'lucide-react'
 import { add, types } from './domain'
 import { money } from './ui'
 const titles = {
   workshop: 'Guardar carga del taller',
-  create: 'Nueva operación',
   assign: 'Asignar responsable',
   reschedule: 'Revisar fecha de entrega',
   reject: 'Descartar operación',
@@ -65,8 +64,7 @@ export default function Editor({ ctx, f, save, close }) {
   const { s, refresh } = ctx,
     { k, j, line: l, extra: r } = f,
     t = s.today
-  const [lines, setLines] = useState([0]),
-    [demo, sample] = useState(false),
+  const [demo, sample] = useState(false),
     [err, error] = useState(''),
     [busy, wait] = useState(false),
     [n, count] = useState(r.qty || 1)
@@ -107,16 +105,17 @@ export default function Editor({ ctx, f, save, close }) {
   const select = (rows) => (
     <div className="units">
       <b>Selecciona los VIN</b>
-      {rows.map((v, i) => (
+      {rows.map((v) => (
         <label key={v.id} className="check">
           <input
             type="checkbox"
             name="units"
             value={v.id}
-            defaultChecked={k === 'hold' ? i < l.need : ['prepare', 'deliver'].includes(k)}
+            defaultChecked={k === 'hold' ? l.suggested.includes(v.id) : ['prepare', 'deliver'].includes(k)}
           />
           {v.vin}
           <small>
+            {k === 'deliver' && 'P' + j.lines.find((line) => line.id === v.line).slot + ' · '}
             {types[v.sku]} · {v.location}
           </small>
         </label>
@@ -125,54 +124,6 @@ export default function Editor({ ctx, f, save, close }) {
   )
   const inputs = () => {
     switch (k) {
-      case 'create':
-        return (
-          <>
-            <Field name="title" label="Nombre de la operación" placeholder="Ej. Renovación de flotilla" />
-            <div className="pair">
-              <Field name="customer" label="Cliente" placeholder="Razón social" />
-              {owner}
-            </div>
-            <div className="pair">
-              {due}
-              <Field name="terms" kind="number" label="Días de crédito" min={0} max={365} init={30} />
-            </div>
-            <div>
-              <b>Partidas</b>
-              <small>MXN con IVA por vehículo. Usa una partida por clase.</small>
-            </div>
-            {lines.map((i, z) => (
-              <div className="linebox" key={i}>
-                <div className="pair">
-                  {sku('sku-' + i, z)}
-                  <Field name={'qty-' + i} label="Unidades" kind="number" init={1} min={1} max={150} />
-                  {lines.length > 1 && (
-                    <button
-                      aria-label="Quitar partida"
-                      type="button"
-                      className="soft"
-                      onClick={() => setLines(lines.filter((v) => v !== i))}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                </div>
-                <Field name={'spec-' + i} label="Ficha técnica compatible" init="BASE" />
-                <div className="pair">
-                  <Field name={'cost-' + i} label="Costo previsto" kind="mx" min=".01" />
-                  <Field name={'price-' + i} label="Venta" kind="mx" min=".01" />
-                  <Field name={'prep-' + i} label="Días en taller" kind="number" init={2} min={0} max={90} />
-                </div>
-              </div>
-            ))}
-            {lines.length < 8 && (
-              <button className="link" type="button" onClick={() => setLines([...lines, lines.at(-1) + 1])}>
-                <Plus size={16} />
-                Añadir partida
-              </button>
-            )}
-          </>
-        )
       case 'assign':
         return (
           <>
@@ -405,17 +356,6 @@ export default function Editor({ ctx, f, save, close }) {
       x = Object.fromEntries(data)
     delete x.pdf
     if (l) x.line = l.id
-    if (k === 'create') {
-      x.lines = lines.map((i) =>
-        Object.fromEntries(
-          ['sku', 'qty', 'cost', 'price', 'prep', 'spec'].map((key) => {
-            const v = x[key + '-' + i]
-            delete x[key + '-' + i]
-            return [key, v]
-          }),
-        ),
-      )
-    }
     if (['deliver', 'hold', 'prepare', 'return', 'release'].includes(k)) x.units = data.getAll('units')
     const field = {
       buy: 'quote',
@@ -442,7 +382,7 @@ export default function Editor({ ctx, f, save, close }) {
     <form onSubmit={submit} className="editor">
       <div>
         <span className="eyebrow">
-          {s.org} · {l ? types[l.sku] : j?.title || 'Laboratorio'}
+          {s.org} · {l ? 'P' + l.slot + ' · ' + types[l.sku] : j?.title || 'Laboratorio'}
         </span>
         <h2>{titles[k]}</h2>
       </div>
@@ -478,13 +418,7 @@ export default function Editor({ ctx, f, save, close }) {
         </button>
         <button disabled={busy} className="primary" type="submit">
           <Check size={16} />
-          {busy
-            ? 'Guardando…'
-            : k === 'create'
-              ? 'Crear operación'
-              : k === 'scenario'
-                ? 'Guardar escenario'
-                : 'Confirmar registro'}
+          {busy ? 'Guardando…' : k === 'scenario' ? 'Guardar escenario' : 'Confirmar registro'}
         </button>
       </div>
     </form>

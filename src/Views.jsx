@@ -75,8 +75,12 @@ export function Inventory({ ctx }) {
                 <div className="right">
                   {jobs.map((j) => (
                     <button className="link" key={j.id} onClick={() => open(j, 'Suministro')}>
-                      {tag(j)} · Necesita {j.lines.find((l) => l.sku === v.sku && l.spec === v.spec).need} ·{' '}
-                      {date(j.due)} <ArrowRight size={15} />
+                      {tag(j)} · Necesita{' '}
+                      {sum(
+                        j.lines.filter((l) => l.sku === v.sku && l.spec === v.spec),
+                        (l) => l.need,
+                      )}{' '}
+                      · {date(j.due)} <ArrowRight size={15} />
                     </button>
                   ))}
                 </div>

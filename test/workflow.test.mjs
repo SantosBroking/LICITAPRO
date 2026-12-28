@@ -221,3 +221,98 @@ test('La propuesta urgente desplaza el trabajo existente con un puesto, con dos 
   assert.equal(impact(s, 1, 'B')[0].extraLate, 1)
   assert.equal(impact(s, 2, 'B')[0].extraLate, 0)
 })
+
+import { blank, initialSheet } from '../src/pricing.js'
+test('Dos partidas de la misma clase, cambios de ficha, permisos y entregas al centavo', async () => {
+  await setup('fleet_test')
+  const db = pool('fleet_app', 'fleet_test'),
+    org = 'BROKING',
+    key = randomUUID().slice(0, 8).toUpperCase()
+  const send = (cmd, actor = 'sa') => run(db, actor, { org, ...cmd }, '2027-01-01')
+  try {
+    const pdf = await testPDF()
+    let state = await send({ action: 'read' }),
+      job
+    const pick = () => state.jobs.find((j) => j.id === job)
+    const act = async (action, x, actor) => {
+      const id = randomUUID()
+      state = await send({ job, action, id, x, pdf, rev: state.rev }, actor)
+      return id
+    }
+    const sheet = initialSheet(null, 2027, key)
+    const common = { ...blank(2027, true), brand: 'Prueba', model: 'Modelo', cost: 232000, spec: key }
+    sheet.lines[0] = {
+      ...common,
+      qty: 3,
+      mode: 'cap',
+      cap: 900000.01,
+      equipment: [{ name: 'Bocina', qty: 2, cost: 5800, taxable: true }],
+    }
+    sheet.lines[2] = { ...common, qty: 2, mode: 'percent', percent: 10 }
+    sheet.lines[3] = { ...common, active: false, model: 'Alternativa' }
+    const x = { title: key, customer: 'Prueba', owner: 'sa', due: '2027-02-10', terms: 30, sheet }
+    job = await act('create', x)
+    assert.equal(pick().sale, 141040001)
+    assert.equal(pick().budget, 119480000)
+    assert.deepEqual(
+      pick().lines.map((l) => l.slot),
+      [1, 3],
+    )
+    const [first, third] = pick().lines
+    await assert.rejects(act('create', x), /folio/)
+    await assert.rejects(act('revise', { sheet }, 'mm'), (e) => e.status === 403)
+    const restricted = (await send({ action: 'read' }, 'mm')).jobs.find((j) => j.id === job)
+    assert.doesNotMatch(
+      JSON.stringify(restricted),
+      /"(sale_total|sheet|calculation|price|cost|budget|sale)":/,
+    )
+    assert.deepEqual(restricted.lines[0].equipment, [{ name: 'Bocina', qty: 2 }])
+    await act('quote', {
+      line: third.id,
+      supplier: 'Prueba',
+      arrival: '2027-01-10',
+      valid: '2027-01-04',
+      qty: 2,
+      cost: 230000,
+      freight: 0,
+    })
+    sheet.lines[2].percent = 12
+    await act('revise', { sheet }, 'lv')
+    assert.equal(pick().lines[1].quotes[0].issue, '')
+    sheet.lines[2].version = 'Nacional'
+    await act('revise', { sheet })
+    assert.equal(pick().lines[1].quotes[0].issue, 'Ficha anterior')
+    sheet.lines[2].active = false
+    await act('revise', { sheet })
+    assert.equal(pick().qty, 3)
+    assert.equal(pick().sheet.lines[3].model, 'Alternativa')
+    sheet.lines[2].active = true
+    await act('revise', { sheet })
+    assert.equal(pick().lines[1].id, third.id)
+    assert.equal(pick().lines[1].plan.qty, 0)
+    await act('award', { ref: key })
+    await assert.rejects(act('revise', { sheet }), (e) => e.status === 409)
+    await act('stock', {
+      sku: 'pickup',
+      spec: key,
+      vins: [1, 2, 3, 4].map((n) => key + n).join(','),
+      ref: key,
+      location: 'Patio',
+    })
+    assert.equal(pick().free, 4)
+    assert.equal(new Set(pick().lines.flatMap((l) => l.suggested)).size, 4)
+    const units = pick().lines[0].suggested
+    await act('hold', { line: first.id, units })
+    await act('prepare', { line: first.id, units, reason: 'Lista' })
+    const doc = await act('submit', { label: 'Acta', expires: '2027-02-10' })
+    await act('review', { doc, result: 'yes', reason: 'Completo' }, 'cr')
+    for (const [i, id] of units.entries()) await act('deliver', { units: [id], ref: key + '-E' + i }, 'mm')
+    state = await send({ action: 'read' })
+    assert.equal(
+      pick().deliveries.reduce((acc, d) => acc + d.amount, 0),
+      90000001,
+    )
+  } finally {
+    await db.end()
+  }
+})

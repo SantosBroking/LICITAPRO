@@ -2,6 +2,8 @@ import React, { useId } from 'react'
 
 // Small independent vector scenes. The variant follows the vehicle class of the order.
 const themes = {
+  motorcycle: ['#d2dfed', '#f7fcff', '#88aacb', '#ee643e', '#c43218', '#ef6349'],
+  other: ['#dce3ed', '#fafaff', '#a1b7d6', '#597493', '#2d455f', '#233956'],
   rescue: ['#c4e4ee', '#effafd', '#82bbcc', '#e8f4f7', '#b1cad4', '#f04b39'],
   pickup: ['#f9d3ae', '#fff2db', '#dc996f', '#225692', '#103266', '#264c72'],
   van: ['#cfdbfc', '#f4f6ff', '#9dafe1', '#f2b83d', '#c58120', '#ec9a22'],
@@ -122,135 +124,181 @@ export default function Vehicle({ type }) {
         mountains={truck || type === 'suv'}
         city={med || type === 'patrol' || type === 'service'}
       />
-      <g
-        transform={'translate(' + (160 - 154 * scale) + ' ' + (105 - 105 * scale) + ') scale(' + scale + ')'}
-      >
-        <path d="M56 75H251V95H56Z" fill="#18273c" />
-        <path
-          d={d}
-          fill={paint}
-          stroke="#27394a"
-          strokeOpacity=".43"
-          strokeWidth=".85"
-          strokeLinejoin="round"
-        />
-        {truck && (
-          <>
-            <path fill="#132638" d="M50 54h65v4H50ZM115 55h2v34h-2Z" />
-            <path fill={glass} stroke="#152743" strokeWidth="2" d="M123 43h25v17h-26ZM154 43h24l20 17h-44Z" />
-            <path d="M150 63v25M198 62v26M67 62h39" stroke="#102b47" fill="none" opacity=".7" />
-            <path d="M123 66h7m26 0h7M196 40" stroke="#a7bed3" strokeWidth="2" />
-            <path d="m125 44 11 0-11 15h-2ZM159 44h13l-12 15h-5Z" fill="#fff" opacity=".12" />
-          </>
-        )}
-        {car && (
-          <>
-            <path
-              d="M84 64 97 49Q99 48 108 48H165L171 50 195 65Z"
-              fill={glass}
-              stroke="#1d2e42"
-              strokeWidth="2"
-            />
-            <path d="M118 47v17M148 47l-2 18" stroke="#142840" strokeWidth="4" />
-            <path d="m101 50 11-1-13 14H90ZM157 50h8l10 7-6 7h-21Z" opacity=".2" fill="white" />
-            <path d="M112 65 101 71 116 90M146 66v25M190 65v22" opacity=".66" stroke="#657285" fill="none" />
-            {type === 'patrol' && (
-              <>
-                <path d="M55 73 253 76V87H56Z" fill="#183160" />
-                <path d="M110 70h85l-7 18h-75Z" fill="#214889" />
-                <text
-                  x="151"
-                  y="83"
-                  fontSize="10"
-                  fontWeight="900"
-                  textAnchor="middle"
-                  fill="#fff"
-                  letterSpacing="1.6"
-                >
-                  POLICÍA
-                </text>
-              </>
-            )}
-          </>
-        )}
-        {van && (
-          <>
-            {bus ? (
-              <>
-                {[58, 91, 124, 157, 190, 223].map((x) => (
-                  <rect key={x} x={x} y="31" width="28" height="27" rx="2" fill={glass} />
-                ))}
-              </>
-            ) : (
-              <>
-                <path d="M157 39H181L196 59H157Z" fill={glass} stroke="#24374b" strokeWidth="2" />
-                <path d="M163 40h10l-11 18h-4Z" fill="white" opacity=".16" />
-                <path d="M152 34v52M199 62v25" stroke="#304665" opacity=".55" />
-              </>
-            )}
-            {type === 'van' && (
-              <>
-                {[66, 95, 124].map((x) => (
-                  <path
-                    key={x}
-                    d={'M' + x + ' 37h26v22h-26Z'}
-                    fill={glass}
-                    stroke="#273644"
-                    strokeWidth="2"
-                  />
-                ))}
-                <path d="M60 76h188v4H60Z" fill="#233751" />
-              </>
-            )}
-            {med && (
-              <>
-                <path d="M58 65H239L251 70H58Z" fill="#e1333b" />
-                <path d="M59 72H252V76H59Z" fill="#f26c47" />
-                <path d="M97 33h10v9h9v10h-9v9H97v-9h-9V42h9Z" fill="#e63840" />
-                <rect x="64" y="27" width="13" height="4" rx="1" fill="#ea3d43" />
-                <path d="M73 81h66" stroke="#bfcdd6" strokeWidth="2" />
-              </>
-            )}
-            {type === 'service' && <path d="M58 72h80l18-25h-22l-10 15H58Z" fill={c[5]} />}
-          </>
-        )}
-        {box && (
-          <>
-            <path d="M47 23H178V84H47Z" fill="#edf4f6" stroke="#718c9d" />
-            {Array.from({ length: 18 }, (_, i) => (
-              <path key={i} d={'M' + (52 + i * 7) + ' 26v55'} stroke="#c6d2de" strokeWidth="2" />
-            ))}
-            <path d="M186 50h30l14 21h-44Z" fill={glass} />
-          </>
-        )}
-        {(type === 'patrol' || med) && (
-          <g transform={'translate(' + (med ? 161 : 140) + ' ' + (med ? 24 : 44) + ')'}>
-            <path d="M-14 0v-3h28v3" fill="#152942" />
-            <path d="M-12-3v-4H0v4" fill="#ff4744" />
-            <path d="M0-3v-4h12v4" fill="#317dff" />
-          </g>
-        )}
-        <path d={'M' + (truck ? 51 : car ? 57 : box ? 46 : bus ? 47 : 57) + ' 87h202v6H56Z'} fill="#22344a" />
-        <path d="M111 89h86" stroke="#acbed5" strokeWidth="1.5" />
-        <path d="M238 73h13l2 6h-11Z" fill="#fff7cf" />
-        <rect x={truck ? 51 : 57} y="68" width="5" height="13" rx="1" fill="#d33136" />
-        <rect
-          x={car ? 183 : bus ? 233 : box ? 220 : 192}
-          y={car ? 60 : truck ? 55 : 51}
-          width="10"
-          height="6"
-          rx="2"
-          fill="#1b3044"
-        />
-        <path
-          d="M65 90a19 19 0 0 1 38 0m99 0a19 19 0 0 1 38 0"
-          stroke="#1a293f"
-          strokeWidth="3.5"
-          fill="#142132"
-        />
-        <Wheel x={84} />
-        <Wheel x={221} />
-      </g>
+      {type === 'motorcycle' ? (
+        <g>
+          <Wheel x={113} />
+          <Wheel x={205} />
+          <path
+            d="M113 92 151 86 169 66M205 92 178 38H165"
+            fill="none"
+            stroke="#263448"
+            strokeWidth="6"
+            strokeLinejoin="round"
+          />
+          <path d="M146 91 128 63H186L174 91Z" fill="#25394a" />
+          <path d="M91 52 127 56 145 63 159 49 177 48 187 60 171 74 138 71 100 62Z" fill={paint} />
+          <path d="M93 46 117 49 133 55H151L146 64H126L98 54Z" fill="#213145" />
+          <path d="M178 35 196 39 199 54 189 57Z" fill="#263448" />
+          <path d="M189 41 196 43 198 51H192Z" fill="#ffedb9" />
+          <circle cx="157" cy="79" r="8" fill="#718095" />
+          <path d="M107 81 147 91H170" stroke="#ced7de" strokeWidth="5" fill="none" />
+          <path d="M187 79Q202 64 220 76" fill="none" stroke={c[3]} strokeWidth="5" />
+        </g>
+      ) : type === 'other' ? (
+        <g fill={paint}>
+          <path d="M98 78 106 52Q108 45 117 45H204Q212 45 214 52L222 78V96H98Z" />
+          <path d="M110 67 116 51H204L210 67Z" fill="#edf4ff" />
+          <rect x="103" y="92" width="15" height="13" rx="4" />
+          <rect x="202" y="92" width="15" height="13" rx="4" />
+          <path d="M107 78H125M195 78H213" stroke="#fff1cc" strokeWidth="6" />
+          <path d="M137 79H183M137 85H183" stroke="#192b42" strokeWidth="3" />
+        </g>
+      ) : (
+        <g
+          transform={
+            'translate(' + (160 - 154 * scale) + ' ' + (105 - 105 * scale) + ') scale(' + scale + ')'
+          }
+        >
+          <path d="M56 75H251V95H56Z" fill="#18273c" />
+          <path
+            d={d}
+            fill={paint}
+            stroke="#27394a"
+            strokeOpacity=".43"
+            strokeWidth=".85"
+            strokeLinejoin="round"
+          />
+          {truck && (
+            <>
+              <path fill="#132638" d="M50 54h65v4H50ZM115 55h2v34h-2Z" />
+              <path
+                fill={glass}
+                stroke="#152743"
+                strokeWidth="2"
+                d="M123 43h25v17h-26ZM154 43h24l20 17h-44Z"
+              />
+              <path d="M150 63v25M198 62v26M67 62h39" stroke="#102b47" fill="none" opacity=".7" />
+              <path d="M123 66h7m26 0h7M196 40" stroke="#a7bed3" strokeWidth="2" />
+              <path d="m125 44 11 0-11 15h-2ZM159 44h13l-12 15h-5Z" fill="#fff" opacity=".12" />
+            </>
+          )}
+          {car && (
+            <>
+              <path
+                d="M84 64 97 49Q99 48 108 48H165L171 50 195 65Z"
+                fill={glass}
+                stroke="#1d2e42"
+                strokeWidth="2"
+              />
+              <path d="M118 47v17M148 47l-2 18" stroke="#142840" strokeWidth="4" />
+              <path d="m101 50 11-1-13 14H90ZM157 50h8l10 7-6 7h-21Z" opacity=".2" fill="white" />
+              <path
+                d="M112 65 101 71 116 90M146 66v25M190 65v22"
+                opacity=".66"
+                stroke="#657285"
+                fill="none"
+              />
+              {type === 'patrol' && (
+                <>
+                  <path d="M55 73 253 76V87H56Z" fill="#183160" />
+                  <path d="M110 70h85l-7 18h-75Z" fill="#214889" />
+                  <text
+                    x="151"
+                    y="83"
+                    fontSize="10"
+                    fontWeight="900"
+                    textAnchor="middle"
+                    fill="#fff"
+                    letterSpacing="1.6"
+                  >
+                    POLICÍA
+                  </text>
+                </>
+              )}
+            </>
+          )}
+          {van && (
+            <>
+              {bus ? (
+                <>
+                  {[58, 91, 124, 157, 190, 223].map((x) => (
+                    <rect key={x} x={x} y="31" width="28" height="27" rx="2" fill={glass} />
+                  ))}
+                </>
+              ) : (
+                <>
+                  <path d="M157 39H181L196 59H157Z" fill={glass} stroke="#24374b" strokeWidth="2" />
+                  <path d="M163 40h10l-11 18h-4Z" fill="white" opacity=".16" />
+                  <path d="M152 34v52M199 62v25" stroke="#304665" opacity=".55" />
+                </>
+              )}
+              {type === 'van' && (
+                <>
+                  {[66, 95, 124].map((x) => (
+                    <path
+                      key={x}
+                      d={'M' + x + ' 37h26v22h-26Z'}
+                      fill={glass}
+                      stroke="#273644"
+                      strokeWidth="2"
+                    />
+                  ))}
+                  <path d="M60 76h188v4H60Z" fill="#233751" />
+                </>
+              )}
+              {med && (
+                <>
+                  <path d="M58 65H239L251 70H58Z" fill="#e1333b" />
+                  <path d="M59 72H252V76H59Z" fill="#f26c47" />
+                  <path d="M97 33h10v9h9v10h-9v9H97v-9h-9V42h9Z" fill="#e63840" />
+                  <rect x="64" y="27" width="13" height="4" rx="1" fill="#ea3d43" />
+                  <path d="M73 81h66" stroke="#bfcdd6" strokeWidth="2" />
+                </>
+              )}
+              {type === 'service' && <path d="M58 72h80l18-25h-22l-10 15H58Z" fill={c[5]} />}
+            </>
+          )}
+          {box && (
+            <>
+              <path d="M47 23H178V84H47Z" fill="#edf4f6" stroke="#718c9d" />
+              {Array.from({ length: 18 }, (_, i) => (
+                <path key={i} d={'M' + (52 + i * 7) + ' 26v55'} stroke="#c6d2de" strokeWidth="2" />
+              ))}
+              <path d="M186 50h30l14 21h-44Z" fill={glass} />
+            </>
+          )}
+          {(type === 'patrol' || med) && (
+            <g transform={'translate(' + (med ? 161 : 140) + ' ' + (med ? 24 : 44) + ')'}>
+              <path d="M-14 0v-3h28v3" fill="#152942" />
+              <path d="M-12-3v-4H0v4" fill="#ff4744" />
+              <path d="M0-3v-4h12v4" fill="#317dff" />
+            </g>
+          )}
+          <path
+            d={'M' + (truck ? 51 : car ? 57 : box ? 46 : bus ? 47 : 57) + ' 87h202v6H56Z'}
+            fill="#22344a"
+          />
+          <path d="M111 89h86" stroke="#acbed5" strokeWidth="1.5" />
+          <path d="M238 73h13l2 6h-11Z" fill="#fff7cf" />
+          <rect x={truck ? 51 : 57} y="68" width="5" height="13" rx="1" fill="#d33136" />
+          <rect
+            x={car ? 183 : bus ? 233 : box ? 220 : 192}
+            y={car ? 60 : truck ? 55 : 51}
+            width="10"
+            height="6"
+            rx="2"
+            fill="#1b3044"
+          />
+          <path
+            d="M65 90a19 19 0 0 1 38 0m99 0a19 19 0 0 1 38 0"
+            stroke="#1a293f"
+            strokeWidth="3.5"
+            fill="#142132"
+          />
+          <Wheel x={84} />
+          <Wheel x={221} />
+        </g>
+      )}
     </svg>
   )
 }

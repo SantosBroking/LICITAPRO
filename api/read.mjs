@@ -1,8 +1,9 @@
+import { priceLine } from '../src/pricing.js'
 import { add, days, sum, optimize } from '../src/domain.js'
 export const right = {
   director:
-    'create assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule workshop',
-  buyer: 'create quote stock hold release receive return submit',
+    'create revise assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule workshop',
+  buyer: 'create revise quote stock hold release receive return submit',
   workshop: 'hold release receive return prepare submit deliver',
   treasury: 'review invoice promise settle reverse scenario',
   viewer: '',
@@ -29,8 +30,17 @@ export async function read(query, actor, today, rev) {
     j.docs = docs.filter((d) => d.job === j.id).sort((a, b) => b.expires.localeCompare(a.expires))
     j.valid = j.docs.some((d) => d.verdict && d.expires >= today)
     j.deliveries = deliveries.filter((d) => d.job === j.id)
-    j.lines = lines.filter((l) => l.job === j.id)
+    j.lines = lines.filter((l) => l.job === j.id && l.enabled).sort((a, b) => a.slot - b.slot)
+    // Matching lots share one pool. Never promise the same free VIN to two lines of this job.
+    const allotted = new Set()
     for (const l of j.lines) {
+      const spec = j.sheet?.lines[l.slot - 1]
+      if (spec) {
+        const { brand, model, year, version, color, type } = spec
+        Object.assign(l, { brand, model, year, version, color, type })
+        l.equipment = spec.equipment.map((e) => ({ name: e.name, qty: e.qty }))
+        if (money) l.calculation = priceLine(spec)
+      }
       l.quotes = quotes.filter((q) => q.line === l.id)
       l.orders = orders.filter((o) => l.quotes.some((q) => q.id === o.quote))
       l.units = stock.filter((v) => v.line === l.id && !v.returned)
@@ -47,17 +57,25 @@ export async function read(query, actor, today, rev) {
       }
       l.inbound = sum(l.orders, (o) => o.left)
       l.need = l.qty - l.onHand - l.inbound
-      l.free = Math.min(l.available.length, l.need)
+      l.suggested = l.available
+        .filter((v) => !allotted.has(v.id))
+        .slice(0, l.need)
+        .map((v) => v.id)
+      l.suggested.forEach((id) => allotted.add(id))
+      l.free = l.suggested.length
       for (const q of l.quotes) {
-        q.issue = l.orders.some((o) => o.quote === q.id)
-          ? 'Utilizada'
-          : q.valid < today
-            ? 'Vencida'
-            : q.arrival < today
-              ? 'Reconfirmar'
-              : q.arrival > l.latest
-                ? 'Fuera de plazo'
-                : ''
+        q.issue =
+          q.edition !== l.edition
+            ? 'Ficha anterior'
+            : l.orders.some((o) => o.quote === q.id)
+              ? 'Utilizada'
+              : q.valid < today
+                ? 'Vencida'
+                : q.arrival < today
+                  ? 'Reconfirmar'
+                  : q.arrival > l.latest
+                    ? 'Fuera de plazo'
+                    : ''
       }
       l.plan = optimize(
         l.quotes.filter((q) => !q.issue),
@@ -68,8 +86,8 @@ export async function read(query, actor, today, rev) {
     }
     for (const k of ['qty', 'onHand', 'ready', 'shipped', 'need', 'inbound', 'free', 'gap', 'commit'])
       j[k] = sum(j.lines, (l) => l[k])
-    j.sale = sum(j.lines, (l) => l.qty * l.price)
-    j.budget = sum(j.lines, (l) => l.qty * l.cost)
+    j.sale = sum(j.lines, (l) => l.sale_total)
+    j.budget = sum(j.lines, (l) => l.calculation?.budget ?? l.qty * l.cost)
     j.missing = j.qty - j.shipped
     j.orders = j.lines.flatMap((l) => l.orders)
     const rows = [...j.orders, ...j.deliveries.filter((d) => d.invoice)]
@@ -185,9 +203,11 @@ export async function read(query, actor, today, rev) {
   if (!money) {
     // Remove both money fields and sensitive file references before serialization.
     for (const j of jobs) {
-      for (const k of ['budget', 'sale', 'commit', 'entries', 'terms', 'payable', 'receivable']) delete j[k]
+      for (const k of ['sheet', 'budget', 'sale', 'commit', 'entries', 'terms', 'payable', 'receivable'])
+        delete j[k]
       for (const l of j.lines) {
-        for (const k of ['price', 'cost', 'plan', 'quotes', 'commit']) delete l[k]
+        for (const k of ['sale_total', 'calculation', 'price', 'cost', 'plan', 'quotes', 'commit'])
+          delete l[k]
         for (const o of l.orders) {
           delete o.amount
           delete o.balance

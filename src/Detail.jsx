@@ -1,6 +1,6 @@
+import { description, modes } from './pricing'
 import React from 'react'
 import { ArrowRight, Truck, Download, Check } from 'lucide-react'
-import { types } from './domain'
 import { Status, Events, Step, Empty, money, date, tag } from './ui'
 import Vehicle from './Vehicle'
 const tabs = ['Resumen', 'Suministro', 'Taller y entrega', 'Finanzas', 'Actividad']
@@ -40,6 +40,10 @@ export default function Detail({ j, tab, ctx }) {
       <ArrowRight size={14} />
     </button>
   )
+  const equipment = (l) =>
+    !!l.equipment?.length && (
+      <small>Equipo por unidad · {l.equipment.map((e) => e.qty + ' × ' + e.name).join(', ')}</small>
+    )
   const owner = person(j.owner)
   const next = j.phase === 1 ? 1 : j.phase === 2 || j.missing ? 2 : 3
   const quick = () =>
@@ -84,22 +88,44 @@ export default function Detail({ j, tab, ctx }) {
           </div>
         )}
       </div>
-      <Box title="Partidas" button={jump(1, 'Analizar suministro')}>
+      <Box
+        title="Partidas"
+        button={
+          j.phase === 0 && can('revise')
+            ? button('revise', 'Editar partidas', null, null, 'tinted')
+            : jump(1, 'Analizar suministro')
+        }
+      >
+        {j.sheet && (
+          <div>
+            <b>{j.sheet.folio}</b>
+            <small>
+              {[j.sheet.agency, j.sheet.recipient, j.sheet.seller, j.sheet.email].filter(Boolean).join(' · ')}
+            </small>
+          </div>
+        )}
         {j.lines.map((l) => (
           <article className="item" key={l.id}>
             <Truck size={19} />
             <div>
-              <b>
-                {l.qty} × {types[l.sku]}
-              </b>
+              <b>{description(l)}</b>
               <small>
-                Ficha {l.spec} · {l.prep} días de preparación · Llegada límite {date(l.latest)}
+                <b>
+                  {l.qty} uds. · {[l.year, l.color, l.spec].filter(Boolean).join(' · ')}
+                </b>{' '}
+                · {l.prep} días de preparación · Llegada límite {date(l.latest)}
               </small>
+              {equipment(l)}
+              {s.money && l.calculation && (
+                <small>
+                  {modes[j.sheet.lines[l.slot - 1].mode]} · {money(l.price)} por unidad
+                </small>
+              )}
             </div>
             {s.money && (
               <div className="right">
-                <b>{money(l.price * l.qty)}</b>
-                <small>{money(l.cost * l.qty)} previstos</small>
+                <b>{money(l.sale_total)}</b>
+                <small>{money(l.calculation?.budget ?? l.cost * l.qty)} previstos</small>
               </div>
             )}
           </article>
@@ -164,14 +190,14 @@ export default function Detail({ j, tab, ctx }) {
     </>
   )
   const sourcing = j.lines.map((l) => {
-    const full = l.quotes
+    const full = (l.quotes || [])
       .filter((q) => !q.issue && q.qty >= l.plan?.qty)
       .map((q) => q.cost * l.plan.qty + q.freight)
     const saving = full.length && l.plan?.qty ? Math.min(...full) - l.plan.cost : 0
     return (
       <Box
         key={l.id}
-        title={types[l.sku] + ' · ' + l.qty + ' uds. · ' + l.spec}
+        title={description(l) + ' · ' + l.qty + ' uds. · ' + l.spec}
         button={l.need > 0 && button('quote', 'Agregar cotización', l)}
       >
         <div className="kv compact">
@@ -290,9 +316,10 @@ export default function Detail({ j, tab, ctx }) {
       {j.lines.map((l) => (
         <Box
           key={l.id}
-          title={types[l.sku]}
+          title={description(l)}
           button={l.units.some((v) => !v.ready) && button('prepare', 'Confirmar preparación', l)}
         >
+          {equipment(l)}
           {!l.units.length && <p>Sin unidades asignadas. {jump(1, 'Ir a suministro')}</p>}
           {l.units.map((v) => (
             <article className="item" key={v.id}>

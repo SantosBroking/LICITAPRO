@@ -26,7 +26,7 @@ const click = async (name, area = p) => btn(name, area).click()
 const tab = (name) => click(name, p.locator('.tabs'))
 const show = (text) => drawer().getByText(text, { exact: false }).first().waitFor()
 const today = dateMX()
-async function save(values = {}) {
+async function fill(values = {}) {
   const form = editor()
   await form.waitFor()
   for (const [k, v] of Object.entries(values)) {
@@ -34,6 +34,10 @@ async function save(values = {}) {
     if ((await el.evaluate((e) => e.tagName)) === 'SELECT') await el.selectOption(v)
     else await el.fill(String(v))
   }
+}
+async function save(values = {}) {
+  const form = editor()
+  await fill(values)
   const sample = form.locator('.upload input[type=checkbox]')
   if (await sample.count()) await sample.check()
   const next = p.waitForResponse((r) => r.url() === url + 'lab')
@@ -91,19 +95,23 @@ try {
   await click('Cerrar', drawer())
   await p.locator('.search input').fill('')
   await click('Nueva operación')
-  await click('Añadir partida', editor())
-  await widths()
-  await save({
+  await fill({
     title: key,
     customer: 'Ejemplo',
     terms: 10,
-    'sku-0': 'patrol',
+    'sku-0': 'Patrulla',
     'qty-0': 2,
     'cost-0': 190000,
+    'mode-0': 'direct',
     'price-0': 250000,
-    'sku-1': 'bus',
+  })
+  await click('Añadir partida', editor())
+  await widths()
+  await save({
+    'sku-1': 'Autobús',
     'qty-1': 1,
     'cost-1': 800000,
+    'mode-1': 'direct',
     'price-1': 920000,
   })
   await show('1,420,000')

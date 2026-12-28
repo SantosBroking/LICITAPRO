@@ -35,6 +35,22 @@ export function local(setup = false) {
       ])
   }
   if (!existsSync(dir + '/PG_VERSION')) throw Error('Falta npm run setup')
+  // A preview and a local command can have different PID namespaces.
+  // Check the private socket first so both processes share a single server.
+  const status = spawnSync(bin('pg_isready'), [
+    '-q',
+    '-h',
+    host,
+    '-p',
+    '55436',
+    '-U',
+    'postgres',
+    '-d',
+    'postgres',
+  ]).status
+  if (status === 0) return
+  if (status === 1) throw Error('PostgreSQL está iniciando o en mantenimiento.')
+  if (status !== 2) throw Error('No se pudo comprobar el servidor local con pg_isready.')
   if (spawnSync(bin('pg_ctl'), ['-D', dir, 'status']).status !== 0)
     launch('pg_ctl', [
       '-D',

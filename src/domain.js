@@ -8,6 +8,8 @@ export const types = {
   service: 'Van de servicio',
   bus: 'Autobús',
   sedan: 'Sedán',
+  motorcycle: 'Motocicleta',
+  other: 'Otro',
 }
 export const phases = [
   'En evaluación',
@@ -20,6 +22,7 @@ export const phases = [
 export const names = {
   workshop: 'Carga del taller simulada',
   create: 'Alta de operación',
+  revise: 'Partidas actualizadas',
   assign: 'Cambio de responsable',
   award: 'Fallo registrado',
   reject: 'Operación descartada',
@@ -43,7 +46,7 @@ export const names = {
 }
 export const add = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
 export const days = (d, ref) => Math.round((Date.parse(d) - Date.parse(ref)) / 86400000)
-export const sum = (arr, fn) => arr.reduce((a, x) => a + fn(x), 0)
+export const sum = (arr, fn) => arr.reduce((a, x, i) => a + fn(x, i), 0)
 export function optimize(quotes, need) {
   // Bounded allocation, with a single freight charge per chosen quote.
   let dp = Array(need + 1).fill(null)

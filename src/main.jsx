@@ -28,6 +28,7 @@ import {
 import { types, phases, names } from './domain'
 import { Avatar, Empty, Modal, Events, Status, tag, date, money, roles } from './ui'
 import Vehicle from './Vehicle'
+import Partidas from './Partidas'
 import Detail from './Detail'
 import Editor from './Editor'
 import { Inventory, Agenda, Treasury } from './Views'
@@ -137,15 +138,17 @@ function App() {
   const open = (j, part = 'Resumen') => go(main, j.id, part)
   const can = (k) => s.permissions.includes(k)
   const start = (k, j, line, extra = {}) => {
+    if (k === 'create' || k === 'revise') return go('Partidas', j?.id || '')
     edit({ k, j, line, extra: extra || {}, id: crypto.randomUUID(), rev: s.rev })
     pop('')
   }
-  const save = async (x, file) => {
-    const { k, id, j, rev } = form
+  const save = async (x, file, action = form) => {
+    const { k, id, j, rev } = action
     const data = await post({ action: k, id, x, ...file, org: s.org, rev, job: j?.id }, auth.token)
     set(data)
     edit(null)
     notify(names[k] + ' · #' + data.rev)
+    if (k === 'revise') go('Operaciones', j.id, 'Resumen')
     if (k === 'create') go('Operaciones', id, 'Resumen')
   }
   const download = async (e) => {
@@ -319,10 +322,20 @@ function App() {
           </span>
         </footer>
       </main>
-      {selected && (
-        <Modal wide close={() => go(main)}>
-          <Detail key={selected.id} j={selected} tab={section} ctx={ctx} />
-        </Modal>
+      {tab === 'Partidas' && (id ? selected?.phase === 0 && can('revise') : can('create')) ? (
+        <Partidas
+          key={id || 'new'}
+          ctx={ctx}
+          j={selected}
+          save={save}
+          close={() => (selected ? open(selected) : go('Operaciones'))}
+        />
+      ) : (
+        selected && (
+          <Modal wide close={() => go(main)}>
+            <Detail key={selected.id} j={selected} tab={section} ctx={ctx} />
+          </Modal>
+        )
       )}
       {form && (
         <Modal close={() => edit(null)}>
@@ -375,7 +388,8 @@ function Board({ ctx }) {
           j.title,
           j.customer,
           tag(j),
-          ...j.lines.map((l) => types[l.sku]),
+          j.sheet?.folio,
+          ...j.lines.flatMap((l) => [types[l.sku], l.brand, l.model, l.spec, l.version]),
           ...j.lines.flatMap((l) => l.units.map((v) => v.vin)),
         ].join(' '),
       ).includes(norm(text)),
