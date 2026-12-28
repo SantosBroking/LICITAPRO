@@ -1,6 +1,6 @@
 import {add,days,sum,optimize} from '../src/domain.js'
 export const right={
- director:'create assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule',
+ director:'create assign award reject quote buy stock hold release receive return prepare submit review deliver invoice promise settle reverse scenario reschedule workshop',
  buyer:'create quote stock hold release receive return submit',
  workshop:'hold release receive return prepare submit deliver',
  treasury:'review invoice promise settle reverse scenario',viewer:''
@@ -23,7 +23,7 @@ export async function read(query,actor,today,rev){
    l.orders=orders.filter(o=>l.quotes.some(q=>q.id===o.quote))
    l.units=stock.filter(v=>v.line===l.id&&!v.returned)
    l.onHand=l.units.length
-   l.available=stock.filter(v=>v.sku===l.sku&&!v.line&&!v.returned)
+   l.available=stock.filter(v=>v.sku===l.sku&&v.spec===l.spec&&!v.line&&!v.returned)
    l.ready=l.units.filter(v=>v.ready&&!v.delivery).length
    l.shipped=l.units.filter(v=>v.delivery).length
    l.latest=add(j.due,-l.prep)
@@ -71,7 +71,8 @@ export async function read(query,actor,today,rev){
  }
  const events=await query('select e.id,e.revision,e.actor,e.job,e.action,e.at,e.detail,f.sha from events e left join files f using(org,id) order by e.revision desc')
  const trials=money?await query('select t.* from trials t join events e using(org,id) order by e.revision desc limit 30'):[]
- const payload={rev,org:actor.org,actor,people,today,permissions:right[actor.role].split(' '),money,stock,jobs,flows,trials,events}
+ const simulations=money?await query('select s.* from simulations s join events e using(org,id) order by e.revision desc limit 20'):[]
+ const payload={simulations,rev,org:actor.org,actor,people,today,permissions:right[actor.role].split(' '),money,stock,jobs,flows,trials,events}
  if(!money){
   // Remove both money fields and sensitive file references before serialization.
   for(const j of jobs){

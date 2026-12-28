@@ -17,7 +17,7 @@ async function post(body,token){
  return data
 }
 const nav=[['Operaciones',Layers],['Inventario',Warehouse],['Agenda',CalendarDays],['Tesorería',ChartNoAxesCombined],['Actividad',History]]
-function route(){return decodeURIComponent(location.hash.slice(1)).split('/')}
+function route(){try{return location.hash.slice(1).split('/').map(decodeURIComponent)}catch{return []}}
 function go(...parts){location.hash=parts.map(encodeURIComponent).join('/')}
 function App(){
  const [s,set]=useState(null),[auth,session]=useState(null),[err,error]=useState(''),[note,toast]=useState(''),[form,edit]=useState(null),[menu,pop]=useState(''),[link,path]=useState(route)
@@ -47,7 +47,7 @@ function App(){
  const person=id=>s.people.find(m=>m.id===id),selected=s.jobs.find(j=>j.id===id)
  const open=(j,part='Resumen')=>go(main,j.id,part)
  const can=k=>s.permissions.includes(k)
- const start=(k,j,line,extra={})=>{edit({k,j,line,extra,id:crypto.randomUUID(),rev:s.rev});pop('')}
+ const start=(k,j,line,extra={})=>{edit({k,j,line,extra:extra||{},id:crypto.randomUUID(),rev:s.rev});pop('')}
  const save=async(x,file)=>{
   const {k,id,j,rev}=form
   const data=await post({action:k,id,x,...file,org:s.org,rev,job:j?.id},auth.token)
@@ -63,7 +63,7 @@ function App(){
   }catch(e){notify(e.message)}
  }
  const refresh=()=>{edit(null);load(s.org)}
- const ctx={s,person,can,start,open,download,refresh,menu,pop}
+ const ctx={simulate:j=>go("Agenda","",j.id),s,person,can,start,open,download,refresh,menu,pop}
  const links=nav.filter(([t])=>t!=='Tesorería'||s.money).map(([t,I])=><button key={t} className={main===t?'active':''} onClick={()=>{go(t);pop('')}}><I size={17}/>{t}</button>)
  const alerts=s.jobs.filter(j=>j.risk).sort((a,b)=>a.delta-b.delta)
  const toggle=k=>pop(menu===k?'':k)
@@ -72,6 +72,7 @@ function App(){
   <button className="brand" onClick={()=>go('Operaciones')}><img src="/mark.svg"/>LicitaPro</button>
   <nav>{links}</nav>
   <div className="tools" data-menu>
+  <span className="labtag">Datos de prueba</span>
   <button className="company" onClick={()=>toggle('company')}><Building2 size={16}/>{s.org==='BROKING'?'Broking':'Sathri'}<ChevronDown size={14}/></button>
   <button className="soft bell" aria-label="Alertas" onClick={()=>toggle('bell')}><Bell size={19}/>{alerts.length>0&&<i/>}</button>
   <button className="profile" aria-label="Cambiar perfil de prueba" onClick={()=>toggle('profile')}><Avatar who={s.actor}/><ChevronDown size={14}/></button>
@@ -84,7 +85,7 @@ function App(){
  </div></header>
  <main>
  {err&&<div className="warn">{err} <button onClick={refresh}>Actualizar</button></div>}
- {main==='Operaciones'?<Board ctx={ctx}/>:main==='Inventario'?<Inventory ctx={ctx}/>:main==='Agenda'?<Agenda ctx={ctx}/>:main==='Tesorería'&&s.money?<Treasury ctx={ctx}/>:<><div className="top"><h1>Actividad</h1><button className="secondary" onClick={refresh}><RefreshCw/>Actualizar</button></div><div className="sheet"><Events ctx={ctx}/></div></>}
+ {main==='Operaciones'?<Board ctx={ctx}/>:main==='Inventario'?<Inventory ctx={ctx}/>:main==='Agenda'?<Agenda ctx={ctx} key={section} candidate={section}/>:main==='Tesorería'&&s.money?<Treasury ctx={ctx}/>:<><div className="top"><h1>Actividad</h1><button className="secondary" onClick={refresh}><RefreshCw/>Actualizar</button></div><div className="sheet"><Events ctx={ctx}/></div></>}
  <footer><span><i/> Entorno de prueba · Datos ficticios</span><span>{s.org} · {s.actor.name} · Rev. {s.rev}</span></footer>
  </main>
  {selected&&<Modal wide close={()=>go(main)}><Detail key={selected.id} j={selected} tab={section} ctx={ctx}/></Modal>}

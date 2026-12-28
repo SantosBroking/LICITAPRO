@@ -1,4 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto'
+import {impact} from '../src/workshop.js'
 import {read,right} from './read.mjs'
 import {add,cash,types} from '../src/domain.js'
 export function dateMX(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date())}
@@ -76,9 +77,15 @@ async function apply({q,cmd,a,state:s,today,org}){
   await addRow('jobs',{title:str(x.title,70),customer:str(x.customer,70),owner:member(),due:day(x.due,today),terms:integer(x.terms,0,365),number:1001+s.jobs.length,created:today})
   for(const l of x.lines){
    check(Object.hasOwn(types,l.sku),'Modelo no válido.')
-   await addRow('lines',{id:randomUUID(),job:id,sku:l.sku,qty:integer(l.qty),price:mx(l.price),cost:mx(l.cost),prep:integer(l.prep,0,90)})
+   await addRow('lines',{id:randomUUID(),job:id,sku:l.sku,spec:code(l.spec||'BASE'),qty:integer(l.qty),price:mx(l.price),cost:mx(l.cost),prep:integer(l.prep,0,90)})
   }
   return id
+ }
+ if(k==='workshop'){
+  const candidate=x.candidate||null,bays=integer(x.bays,1,50)
+  if(candidate)check(find(s.jobs,candidate).phase===0,'Se necesita una propuesta en evaluación.')
+  await addRow('simulations',{candidate,bays,day:today,rows:JSON.stringify(impact(s,bays,candidate))})
+  return candidate
  }
  if(k==='scenario'){
   const params={opening:mx(x.opening,true),delay:integer(x.delay,0,365),today}
@@ -114,7 +121,7 @@ async function apply({q,cmd,a,state:s,today,org}){
   const vins=String(x.vins||'').toUpperCase().trim().split(/[\s,;]+/)
   check(vins.length<= (o?o.left:150)&&vins.every(v=>/^[A-Z0-9-]{5,24}$/.test(v)),'Verifica los VIN y la cantidad pendiente.')
   str(x.ref)
-  for(const vin of vins)await addRow('vehicles',{id:randomUUID(),sku,vin,location:str(x.location),line:l?.id||null,purchase:o?.id||null})
+  for(const vin of vins)await addRow('vehicles',{id:randomUUID(),sku,vin,spec:l?.spec||code(x.spec||'BASE'),location:str(x.location),line:l?.id||null,purchase:o?.id||null})
  }else if(k==='hold'||k==='prepare'||k==='release'||k==='return'){
   const pool=k==='hold'?l.available:l.units.filter(u=>!u.delivery)
   check(Array.isArray(x.units)&&x.units.length&&new Set(x.units).size===x.units.length,'Elige unidades distintas.')

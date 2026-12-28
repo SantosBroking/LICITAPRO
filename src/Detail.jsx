@@ -21,8 +21,9 @@ export default function Detail({j,tab,ctx}){
   <div className="scene"><Vehicle type={j.lines[0].sku}/><div><span className="eyebrow">Siguiente paso</span><h3>{j.next}</h3>{j.phase<4&&quick()}</div></div>
   <div className="kv"><div><small>Responsable</small><b>{owner?.name}</b>{button('assign','Cambiar',null,null,'link')}</div><div><small>Entrega prevista</small><b>{date(j.due)} · {j.due.slice(0,4)}</b>{!!j.missing&&button('reschedule','Reprogramar',null,null,'link')}</div><div><small>Entregadas</small><b>{j.shipped} de {j.qty}</b></div>{s.money&&<div><small>Venta con IVA</small><b>{money(j.sale)}</b></div>}</div>
   <Box title="Partidas" button={jump(1,'Analizar suministro')}>
-   {j.lines.map(l=><article className="item" key={l.id}><Truck size={19}/><div><b>{l.qty} × {types[l.sku]}</b><small>{l.prep} días de preparación · Llegada límite {date(l.latest)}</small></div>{s.money&&<div className="right"><b>{money(l.price*l.qty)}</b><small>{money(l.cost*l.qty)} previstos</small></div>}</article>)}
+   {j.lines.map(l=><article className="item" key={l.id}><Truck size={19}/><div><b>{l.qty} × {types[l.sku]}</b><small>Ficha {l.spec} · {l.prep} días de preparación · Llegada límite {date(l.latest)}</small></div>{s.money&&<div className="right"><b>{money(l.price*l.qty)}</b><small>{money(l.cost*l.qty)} previstos</small></div>}</article>)}
    {s.money&&<p className="hint">Diferencia entre venta y costo previsto de {money(j.sale-j.budget)} con IVA. No incluye otros gastos o impuestos.</p>}
+   {s.money&&j.phase===0&&<button className="tinted" onClick={()=>ctx.simulate(j)}>Probar carga del taller <ArrowRight/></button>}
   </Box>
   {j.rejected?<div className="warn">Descartada · {j.rejected}</div>:<Box title="Recorrido">
    <Step done={j.award} action={j.award?pdf(s.events.find(e=>e.job===j.id&&e.action==='award')?.id):button('reject','Descartar',null,null,'danger')}>{j.award?'Fallo '+j.award:'Decisión de participación'}<small>{j.award?'Adjudicación documentada':'Compara disponibilidad y precios antes del fallo.'}</small></Step>
@@ -35,7 +36,7 @@ export default function Detail({j,tab,ctx}){
  const sourcing=j.lines.map(l=>{
   const full=l.quotes.filter(q=>!q.issue&&q.qty>=l.plan?.qty).map(q=>q.cost*l.plan.qty+q.freight)
   const saving=full.length&&l.plan?.qty?Math.min(...full)-l.plan.cost:0
-  return <Box key={l.id} title={types[l.sku]+' · '+l.qty+' uds.'} button={l.need>0&&button('quote','Agregar cotización',l)}>
+  return <Box key={l.id} title={types[l.sku]+' · '+l.qty+' uds. · '+l.spec} button={l.need>0&&button('quote','Agregar cotización',l)}>
    <div className="kv compact">{[[l.onHand,'Asignadas'],[l.inbound,'En camino'],[l.need,'Por cubrir'],[l.free,'Disponibles']].map(([n,t])=><div key={t}><small>{t}</small><b>{n}</b></div>)}</div>
    {l.free>0&&<div className="notice between"><span>{l.free} unidades de patio pueden cubrir esta partida.{!j.award&&' La reserva se habilita con el fallo.'}</span>{j.award&&button('hold','Reservar',l,null,'primary')}</div>}
    {s.money&&l.need>0&&<>

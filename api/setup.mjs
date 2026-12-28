@@ -25,7 +25,7 @@ export async function setup(db='fleet_lab'){
  }finally{await root.end()}
  const admin=pool('postgres',db)
  try{
-  await admin.query(await readFile(new URL('../sql/001.sql',import.meta.url),'utf8'))
+  for(const file of ['001','002'])await admin.query(await readFile(new URL('../sql/'+file+'.sql',import.meta.url),'utf8'))
   for(const org of ['BROKING','SATHRI']){
    await admin.query('insert into companies(org) values($1) on conflict do nothing',[org])
    for(const m of members){

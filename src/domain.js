@@ -3,7 +3,7 @@ export const types={
 }
 export const phases=['En evaluación','Abastecimiento','Preparación','Entrega y cobro','Finalizadas','Descartadas']
 export const names={
- create:'Alta de operación',assign:'Cambio de responsable',award:'Fallo registrado',reject:'Operación descartada',quote:'Propuesta de proveedor',buy:'Orden vinculada',stock:'Ingreso a inventario',hold:'Reserva de inventario',release:'Liberación de reserva',receive:'Recepción de compra',return:'Devolución al proveedor',prepare:'Preparación terminada',submit:'Expediente presentado',review:'Revisión de expediente',deliver:'Entrega registrada',invoice:'Factura vinculada',promise:'Promesa de cobro',settle:'Movimiento registrado',reverse:'Movimiento corregido',scenario:'Escenario de liquidez',reschedule:'Fecha de entrega revisada'
+ workshop:'Carga del taller simulada',create:'Alta de operación',assign:'Cambio de responsable',award:'Fallo registrado',reject:'Operación descartada',quote:'Propuesta de proveedor',buy:'Orden vinculada',stock:'Ingreso a inventario',hold:'Reserva de inventario',release:'Liberación de reserva',receive:'Recepción de compra',return:'Devolución al proveedor',prepare:'Preparación terminada',submit:'Expediente presentado',review:'Revisión de expediente',deliver:'Entrega registrada',invoice:'Factura vinculada',promise:'Promesa de cobro',settle:'Movimiento registrado',reverse:'Movimiento corregido',scenario:'Escenario de liquidez',reschedule:'Fecha de entrega revisada'
 }
 export const add=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
 export const days=(d,ref)=>Math.round((Date.parse(d)-Date.parse(ref))/86400000)
